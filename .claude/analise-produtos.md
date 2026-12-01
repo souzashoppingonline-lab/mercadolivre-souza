@@ -1,5 +1,7 @@
 # Análise de Produtos
 
+> **v194 (01/12/2026): a página `pages/analise-produtos.html` foi removida a pedido do usuário.** Backend, tabelas, extensão e o job `sync-monitor-analise` continuam (ver `decisions.md` v194 e `todo.md`).
+
 Módulo de **decisão de compra**: cadastra um produto (com custos reais), coleta
 anúncios concorrentes do Mercado Livre via **extensão Chrome**, e (fases futuras)
 cruza tudo com IA pra dizer se vale vender, preço ideal, margem e volume.

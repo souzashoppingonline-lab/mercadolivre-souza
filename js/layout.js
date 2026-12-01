@@ -13,10 +13,7 @@ const NAV_ITEMS = [
   { section: 'Operação', items: [
     { href: 'anuncios.html', icon: 'fa-tag', label: 'Anúncios' },
     { href: 'rankeamento.html', icon: 'fa-ranking-star', label: 'Rankeamento' },
-    { href: 'pedidos.html', icon: 'fa-box', label: 'Pedidos' },
     { href: 'embalagem.html', icon: 'fa-barcode', label: 'Embalagem' },
-    { href: 'vendas.html', icon: 'fa-chart-line', label: 'Vendas Totais' },
-    { href: 'vendas-detalhadas.html', icon: 'fa-list', label: 'Vendas Detalhadas' },
     { href: 'vendas-por-loja.html', icon: 'fa-store', label: 'Vendas por Loja' },
     { href: 'promocoes.html', icon: 'fa-tags', label: 'Promoções' },
     { href: 'perguntas.html', icon: 'fa-question-circle', label: 'Perguntas' },
@@ -27,12 +24,8 @@ const NAV_ITEMS = [
   { section: 'Análises', items: [
     { href: 'horarios.html', icon: 'fa-clock', label: 'Horários' },
     { href: 'diasemana.html', icon: 'fa-calendar-week', label: 'Dias da Semana' },
-    { href: 'produtos.html', icon: 'fa-cubes', label: 'Produtos' },
     { href: 'performance.html', icon: 'fa-rocket', label: 'Performance' },
     { href: 'estoque-parado.html', icon: 'fa-box-open', label: 'Estoque Parado' },
-    { href: 'publicidade.html', icon: 'fa-bullhorn', label: 'Publicidade' },
-    { href: 'concorrentes.html', icon: 'fa-users-slash', label: 'Concorrentes' },
-    { href: 'analise-produtos.html', icon: 'fa-flask', label: 'Análise de Produtos' },
   ]},
   { section: 'Comparativos', items: [
     { href: 'periodo.html', icon: 'fa-calendar-alt', label: 'Período vs Período' },
@@ -42,14 +35,12 @@ const NAV_ITEMS = [
   ]},
   { section: 'Alertas', items: [
     { href: 'reposicao.html', icon: 'fa-boxes', label: 'Reposição' },
-    { href: 'cancelamentos.html', icon: 'fa-times-circle', label: 'Cancelamentos' },
     { href: 'devolucoes.html', icon: 'fa-undo', label: 'Devoluções' },
     { href: 'anuncios-problema.html', icon: 'fa-exclamation-triangle', label: 'Anúncios Problema' },
     { href: 'qualidade-anuncio.html', icon: 'fa-star-half-alt', label: 'Qualidade de Anúncio' },
     { href: 'alteracoes.html', icon: 'fa-history', label: 'Alterações' },
   ]},
   { section: 'Financeiro', items: [
-    { href: 'vendas-turbo.html', icon: 'fa-file-excel', label: 'Vendas ML Turbo' },
     { href: 'conciliacao-bancaria.html', icon: 'fa-money-check-alt', label: 'Conciliação Bancária' },
   ]},
   { section: 'Sistema', items: [
@@ -539,7 +530,7 @@ function initAlerts() {
       `🎉 Nova Venda! ${payload.loja || ''}`.trim(),
       linha || 'Você fez uma venda no Mercado Livre',
       '🛒',
-      { color: '#22c55e', link: '../pages/vendas.html', tag: 'ml-venda' }
+      { color: '#22c55e', link: '../pages/top-vendas-online.html', tag: 'ml-venda' }
     );
   });
 }

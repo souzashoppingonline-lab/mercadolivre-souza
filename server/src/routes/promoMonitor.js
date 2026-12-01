@@ -14,8 +14,10 @@ router.get('/', async (req, res) => {
       `SELECT pm.item_id, pm.store_id, pm.em_promo, pm.preco_atual, pm.preco_cheio, pm.desconto_pct, pm.promo_tipo,
               pm.ultimo_preco_promo, pm.entrou_em, pm.saiu_em, pm.verificado_em, pm.erro,
               i.title, i.thumbnail, i.permalink, i.available_quantity, s.nickname AS loja,
-              v.u7, v.u30
+              v.u7, v.u30,
+              pd.preco AS preco_desejado, pd.obs AS preco_desejado_obs, pd.atualizado_por AS preco_desejado_por, pd.atualizado_em AS preco_desejado_em
          FROM promo_monitor pm
+         LEFT JOIN preco_desejado pd ON pd.item_id = pm.item_id
          JOIN items i ON i.ml_id = pm.item_id
          LEFT JOIN stores s ON s.id = pm.store_id
          LEFT JOIN LATERAL (SELECT COALESCE(SUM(quantity) FILTER (WHERE date_created >= now() - interval '7 days'), 0)::int AS u7,
@@ -37,10 +39,36 @@ router.get('/', async (req, res) => {
       resumo: { total: rows.length, em_promo: rows.filter((r) => r.em_promo).length, sem_promo: rows.filter((r) => !r.em_promo).length,
         saiu_hoje: ev.saiu_hoje, entrou_hoje: ev.entrou_hoje, verificado_em: ultima },
       itens: rows.map((r) => ({ ...r, preco_atual: num(r.preco_atual), preco_cheio: num(r.preco_cheio), desconto_pct: num(r.desconto_pct),
-        ultimo_preco_promo: num(r.ultimo_preco_promo) })),
+        ultimo_preco_promo: num(r.ultimo_preco_promo), preco_desejado: num(r.preco_desejado) })),
     });
   } catch (e) {
     console.error('[api/promo-monitor]', e.message);
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// Preço desejado (v193.2, pedido do usuário): o dono grava o preço em que quer o anúncio; o
+// analista vê na tela e replica no ML. preco vazio/null = apaga. Quem gravou = usuário logado.
+router.patch('/preco-desejado/:itemId', async (req, res) => {
+  try {
+    const itemId = String(req.params.itemId || '').trim();
+    if (!/^[A-Z]{3}\d{5,15}$/i.test(itemId)) return res.status(400).json({ error: 'MLB inválido' });
+    const bruto = req.body && req.body.preco;
+    if (bruto === null || bruto === '' || bruto === undefined) {
+      await pool.query(`DELETE FROM preco_desejado WHERE item_id = $1`, [itemId]);
+      return res.json({ ok: true, apagado: true });
+    }
+    const preco = Math.round(Number(bruto) * 100) / 100;
+    if (!Number.isFinite(preco) || preco <= 0 || preco > 1000000) return res.status(400).json({ error: 'preço inválido' });
+    const obs = req.body.obs ? String(req.body.obs).trim().slice(0, 300) : null;
+    const por = req.staffUser?.username || null;
+    const { rows } = await pool.query(
+      `INSERT INTO preco_desejado (item_id, preco, obs, atualizado_por, atualizado_em) VALUES ($1,$2,$3,$4, now())
+       ON CONFLICT (item_id) DO UPDATE SET preco = EXCLUDED.preco, obs = EXCLUDED.obs, atualizado_por = EXCLUDED.atualizado_por, atualizado_em = now()
+       RETURNING item_id, preco, obs, atualizado_por, atualizado_em`, [itemId, preco, obs, por]);
+    res.json({ ok: true, ...rows[0], preco: Number(rows[0].preco) });
+  } catch (e) {
+    console.error('[api/promo-monitor/preco-desejado]', e.message);
     res.status(500).json({ error: e.message });
   }
 });

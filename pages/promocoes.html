@@ -39,6 +39,11 @@
     .mn-acoes { display:flex; gap:5px; margin-top:4px; flex-wrap:wrap; }
     .mn-btn { background:var(--bg-card2, #272c35); border:1px solid var(--border); color:var(--text-main); border-radius:6px; padding:2px 8px; font-size:11px; font-weight:700; cursor:pointer; text-decoration:none; white-space:nowrap; }
     .mn-btn:hover { border-color:var(--primary); color:var(--primary); } .mn-btn.ok { border-color:var(--green); color:var(--green); }
+    .mn-pd { display:flex; gap:4px; align-items:center; } .mn-pd input { width:86px; background:var(--bg-card); border:1px solid var(--border); color:var(--text-main); border-radius:6px; padding:5px 6px; font-size:12.5px; text-align:right; }
+    .mn-pd input.sujo { border-color:var(--primary); } .mn-pd button { background:var(--primary); color:#000; border:none; border-radius:6px; padding:5px 7px; font-size:11px; font-weight:800; cursor:pointer; }
+    .mn-pd-info { font-size:10.5px; color:var(--text-muted); margin-top:3px; white-space:nowrap; }
+    .mn-dif { display:inline-block; margin-top:3px; font-size:10.5px; font-weight:800; border-radius:8px; padding:1px 6px; }
+    .mn-dif.acima { background:rgba(231,76,60,.18); color:#ff6b6b; } .mn-dif.abaixo { background:rgba(245,197,24,.18); color:#f5c518; } .mn-dif.igual { background:rgba(46,204,113,.15); color:#2ecc71; }
     .mn-riscado { text-decoration:line-through; color:var(--text-muted); font-size:11.5px; }
     /* Status badges */
     .badge-promo { font-size:11px; font-weight:700; padding:3px 8px; border-radius:4px; white-space:nowrap; }
@@ -101,14 +106,15 @@
               <span class="mn-chip" data-f="saiu" onclick="mnFiltro('saiu')">🔴 Saíram</span>
               <span class="mn-chip" data-f="em" onclick="mnFiltro('em')">🟢 Em promoção</span>
               <span class="mn-chip" data-f="sem" onclick="mnFiltro('sem')">⚪ Sem promoção</span>
+              <span class="mn-chip" data-f="fora" onclick="mnFiltro('fora')">⚠️ Fora do preço desejado</span>
               <select id="mnLoja" onchange="loadMonitor()"><option value="">Todas as lojas</option></select>
               <input id="mnBusca" placeholder="Buscar título ou MLB" oninput="clearTimeout(window._mnT); window._mnT=setTimeout(loadMonitor,400)">
             </div>
           </div>
           <div class="table-responsive">
             <table class="data-table" style="font-size:13px">
-              <thead><tr><th>Anúncio</th><th>Situação</th><th class="tbl-price">Preço agora</th><th class="tbl-price">Preço cheio</th><th class="tbl-price">Desconto</th><th>Vendas</th><th>Estoque</th><th class="time-col">Mudou em</th></tr></thead>
-              <tbody id="mnBody"><tr><td colspan="8" class="empty-state"><div class="spinner" style="margin:auto"></div></td></tr></tbody>
+              <thead><tr><th>Anúncio</th><th>Situação</th><th class="tbl-price">Preço agora</th><th>Preço desejado</th><th class="tbl-price">Preço cheio</th><th class="tbl-price">Desconto</th><th>Vendas</th><th>Estoque</th><th class="time-col">Mudou em</th></tr></thead>
+              <tbody id="mnBody"><tr><td colspan="9" class="empty-state"><div class="spinner" style="margin:auto"></div></td></tr></tbody>
             </table>
           </div>
           <div class="mn-sub" style="padding:10px 4px 0">Conferido direto no Mercado Livre a cada 30 min (anúncios ativos que venderam nos últimos 30 dias). Saiu da promoção → aviso no Telegram (Promoções) na hora. "Saíram" = estava em promoção e agora está com preço cheio.</div>
@@ -452,12 +458,46 @@ async function mnCopiar(btn, mlb) {
   const txt = btn.textContent; btn.textContent = ok ? '✅ Copiado' : '⚠️ Não copiou'; btn.classList.toggle('ok', ok);
   setTimeout(() => { btn.textContent = txt; btn.classList.remove('ok'); }, 1500);
 }
+// ── Preço desejado (v193.2): o dono preenche, o analista replica no ML. Salvo no banco. ──
+function mnDif(x) {
+  if (x.preco_desejado == null || x.preco_atual == null) return null;
+  const d = x.preco_atual - x.preco_desejado;
+  return Math.abs(d) < 0.01 ? 'igual' : d > 0 ? 'acima' : 'abaixo';
+}
+function mnCampoDesejado(x) {
+  const v = x.preco_desejado != null ? String(x.preco_desejado.toFixed(2)).replace('.', ',') : '';
+  const dif = mnDif(x);
+  const selo = dif === 'igual' ? '<span class="mn-dif igual">✅ igual ao anúncio</span>'
+    : dif === 'acima' ? `<span class="mn-dif acima">⚠️ anúncio ${mnBRL(x.preco_atual - x.preco_desejado)} acima</span>`
+    : dif === 'abaixo' ? `<span class="mn-dif abaixo">⚠️ anúncio ${mnBRL(x.preco_desejado - x.preco_atual)} abaixo</span>` : '';
+  const info = x.preco_desejado_em ? `<div class="mn-pd-info">por ${mnEsc(x.preco_desejado_por || '—')} · ${mnQuando(x.preco_desejado_em)}</div>` : '';
+  return `<div class="mn-pd"><input id="pd_${mnEsc(x.item_id)}" inputmode="decimal" placeholder="R$ 0,00" value="${v}" oninput="this.classList.add('sujo')" onkeydown="if(event.key==='Enter') mnSalvarDesejado('${mnEsc(x.item_id)}')">
+    <button onclick="mnSalvarDesejado('${mnEsc(x.item_id)}')" title="Salvar o preço desejado (Enter também salva; vazio apaga)">💾</button></div>${selo ? '<div>' + selo + '</div>' : ''}${info}`;
+}
+function mnLerPreco(txt) {
+  const s = String(txt || '').trim().replace(/[R$\s]/g, '');
+  if (!s) return '';
+  const n = Number(s.includes(',') ? s.replace(/\./g, '').replace(',', '.') : s);
+  return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : null;
+}
+async function mnSalvarDesejado(itemId) {
+  const inp = document.getElementById('pd_' + itemId);
+  const v = mnLerPreco(inp.value);
+  if (v === null) { inp.style.borderColor = 'var(--red)'; inp.title = 'Digite o preço, ex.: 79,90'; inp.focus(); return; }
+  inp.disabled = true;
+  const r = await DB.salvarPrecoDesejado(itemId, v === '' ? null : v);
+  inp.disabled = false;
+  if (!r || r.error) { inp.style.borderColor = 'var(--red)'; alert('Não salvou: ' + ((r && r.error) || DB.lastError || 'sem resposta')); return; }
+  const x = MN && MN.itens.find(i => i.item_id === itemId);
+  if (x) { x.preco_desejado = r.apagado ? null : r.preco; x.preco_desejado_por = r.atualizado_por || null; x.preco_desejado_em = r.atualizado_em || null; }
+  renderMonitor();
+}
 function mnFiltro(f) { mnF = f; document.querySelectorAll('.mn-chip').forEach(c => c.classList.toggle('on', c.dataset.f === f)); renderMonitor(); }
 async function loadMonitor() {
   const params = {}; const loja = document.getElementById('mnLoja').value; const busca = document.getElementById('mnBusca').value.trim();
   if (loja) params.store_id = loja; if (busca) params.busca = busca;
   const d = await DB.getPromoMonitor(params);
-  if (!d || d.error) { document.getElementById('mnBody').innerHTML = `<tr><td colspan="8" class="empty-state">Não consegui carregar: ${mnEsc((d && d.error) || DB.lastError || '')}</td></tr>`; return; }
+  if (!d || d.error) { document.getElementById('mnBody').innerHTML = `<tr><td colspan="9" class="empty-state">Não consegui carregar: ${mnEsc((d && d.error) || DB.lastError || '')}</td></tr>`; return; }
   MN = d; renderMonitor();
 }
 function renderMonitor() {
@@ -467,10 +507,11 @@ function renderMonitor() {
   document.getElementById('mn-sem').textContent = r.sem_promo; document.getElementById('mn-ver').textContent = r.verificado_em ? mnQuando(r.verificado_em) : 'aguardando 1ª conferência';
   let lista = MN.itens.slice();
   if (mnF === 'saiu') lista = lista.filter(mnSaiuRecente); else if (mnF === 'em') lista = lista.filter(x => x.em_promo); else if (mnF === 'sem') lista = lista.filter(x => !x.em_promo);
+  else if (mnF === 'fora') lista = lista.filter(x => mnDif(x) && mnDif(x) !== 'igual');
   // saíram recentemente sempre no topo; depois por vendas
   lista.sort((a, b) => (mnSaiuRecente(b) - mnSaiuRecente(a)) || ((b.u30 || 0) - (a.u30 || 0)));
   const body = document.getElementById('mnBody');
-  if (!lista.length) { body.innerHTML = `<tr><td colspan="8" class="empty-state">${MN.itens.length ? 'Nada nesse filtro.' : 'Ainda sem conferência — o monitor roda a cada 30 min.'}</td></tr>`; return; }
+  if (!lista.length) { body.innerHTML = `<tr><td colspan="9" class="empty-state">${MN.itens.length ? 'Nada nesse filtro.' : 'Ainda sem conferência — o monitor roda a cada 30 min.'}</td></tr>`; return; }
   body.innerHTML = lista.map(x => {
     const saiu = mnSaiuRecente(x);
     const st = saiu ? '<span class="mn-st saiu">🔴 SAIU DA PROMOÇÃO</span>' : x.em_promo ? '<span class="mn-st em">🟢 Em promoção</span>' : '<span class="mn-st sem">⚪ Sem promoção</span>';
@@ -483,6 +524,7 @@ function renderMonitor() {
           ${x.permalink ? `<a class="mn-btn" href="${mnEsc(x.permalink)}" target="_blank" rel="noopener" title="Ver o anúncio como o comprador vê">👁️ Anúncio ↗</a>` : ''}</div></div></div></td>
       <td>${st}</td>
       <td class="tbl-price"><b>${mnBRL(x.preco_atual)}</b>${saiu && x.ultimo_preco_promo ? `<div class="mn-riscado">estava ${mnBRL(x.ultimo_preco_promo)}</div>` : ''}</td>
+      <td>${mnCampoDesejado(x)}</td>
       <td class="tbl-price">${x.em_promo ? mnBRL(x.preco_cheio) : '—'}</td>
       <td class="tbl-price">${x.em_promo && x.desconto_pct ? `−${String(x.desconto_pct).replace('.', ',')}%` : '—'}</td>
       <td>${x.u7 || 0} em 7d<div class="mn-sub">~${dia.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}/dia</div></td>

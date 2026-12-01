@@ -25,6 +25,18 @@
     .ps-card.gray  { border-left:3px solid var(--text-muted); }
     .ps-label { font-size:11px; color:var(--text-muted); text-transform:uppercase; letter-spacing:.5px; margin-bottom:4px; }
     .ps-value { font-size:26px; font-weight:700; }
+    /* v193 — Monitor de Promoções (estado de agora) */
+    .mn-filtros { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:12px; }
+    .mn-filtros input, .mn-filtros select { background:var(--bg-card); border:1px solid var(--border); color:var(--text-main); border-radius:8px; padding:8px 10px; font-size:13px; min-height:38px; }
+    .mn-chip { background:var(--bg-card); border:1px solid var(--border); border-radius:20px; padding:6px 12px; font-size:12.5px; cursor:pointer; color:var(--text-muted); font-weight:700; }
+    .mn-chip.on { color:#000; background:var(--primary); border-color:var(--primary); }
+    .mn-item { display:flex; gap:10px; align-items:center; min-width:240px; } .mn-item img { width:42px; height:42px; object-fit:contain; background:#fff; border-radius:6px; flex:none; }
+    .mn-item a { color:var(--text-main); text-decoration:none; font-weight:600; } .mn-item a:hover { color:var(--primary); }
+    .mn-sub { font-size:11px; color:var(--text-muted); }
+    .mn-st { display:inline-block; border-radius:12px; padding:3px 10px; font-size:11.5px; font-weight:800; white-space:nowrap; }
+    .mn-st.saiu { background:rgba(231,76,60,.18); color:#ff6b6b; border:1px solid rgba(231,76,60,.5); } .mn-st.em { background:rgba(46,204,113,.15); color:#2ecc71; } .mn-st.sem { background:rgba(255,255,255,.06); color:var(--text-muted); }
+    tr.mn-alerta td { background:rgba(231,76,60,.07); }
+    .mn-riscado { text-decoration:line-through; color:var(--text-muted); font-size:11.5px; }
     /* Status badges */
     .badge-promo { font-size:11px; font-weight:700; padding:3px 8px; border-radius:4px; white-space:nowrap; }
     .badge-promo.active   { background:rgba(39,174,96,.15); color:var(--green); }
@@ -65,11 +77,42 @@
 
       <!-- Tabs de visão -->
       <div class="tabs" id="viewTabs">
-        <button class="tab-btn active" data-view="historico" onclick="switchView('historico')">Histórico</button>
+        <button class="tab-btn active" data-view="monitor" onclick="switchView('monitor')">🔎 Monitor (agora)</button>
+        <button class="tab-btn" data-view="historico" onclick="switchView('historico')">Histórico</button>
         <button class="tab-btn" data-view="adicionar" onclick="switchView('adicionar')">Adicionar Promoções</button>
       </div>
 
-      <div id="viewHistorico">
+      <!-- v193: Monitor de Promoções — estado de AGORA de cada anúncio que vende (conferido no ML a cada 30 min) -->
+      <div id="viewMonitor">
+        <div class="promo-summary">
+          <div class="ps-card red"><div class="ps-label"><i class="fas fa-triangle-exclamation"></i> Saíram da promoção hoje</div><div class="ps-value" id="mn-saiu" style="color:var(--red)">—</div></div>
+          <div class="ps-card green"><div class="ps-label"><i class="fas fa-tag"></i> Em promoção agora</div><div class="ps-value" id="mn-em">—</div></div>
+          <div class="ps-card gray"><div class="ps-label"><i class="fas fa-circle-minus"></i> Vendendo sem promoção</div><div class="ps-value" id="mn-sem">—</div></div>
+          <div class="ps-card gray"><div class="ps-label"><i class="fas fa-clock"></i> Última conferência no ML</div><div class="ps-value" id="mn-ver" style="font-size:18px">—</div></div>
+        </div>
+        <div class="card">
+          <div class="card-header" style="flex-wrap:wrap;gap:10px">
+            <h3>Anúncios que vendem — situação de promoção</h3>
+            <div class="mn-filtros" style="margin:0 0 0 auto">
+              <span class="mn-chip on" data-f="todos" onclick="mnFiltro('todos')">Todos</span>
+              <span class="mn-chip" data-f="saiu" onclick="mnFiltro('saiu')">🔴 Saíram</span>
+              <span class="mn-chip" data-f="em" onclick="mnFiltro('em')">🟢 Em promoção</span>
+              <span class="mn-chip" data-f="sem" onclick="mnFiltro('sem')">⚪ Sem promoção</span>
+              <select id="mnLoja" onchange="loadMonitor()"><option value="">Todas as lojas</option></select>
+              <input id="mnBusca" placeholder="Buscar título ou MLB" oninput="clearTimeout(window._mnT); window._mnT=setTimeout(loadMonitor,400)">
+            </div>
+          </div>
+          <div class="table-responsive">
+            <table class="data-table" style="font-size:13px">
+              <thead><tr><th>Anúncio</th><th>Situação</th><th class="tbl-price">Preço agora</th><th class="tbl-price">Preço cheio</th><th class="tbl-price">Desconto</th><th>Vendas</th><th>Estoque</th><th class="time-col">Mudou em</th></tr></thead>
+              <tbody id="mnBody"><tr><td colspan="8" class="empty-state"><div class="spinner" style="margin:auto"></div></td></tr></tbody>
+            </table>
+          </div>
+          <div class="mn-sub" style="padding:10px 4px 0">Conferido direto no Mercado Livre a cada 30 min (anúncios ativos que venderam nos últimos 30 dias). Saiu da promoção → aviso no Telegram (Promoções) na hora. "Saíram" = estava em promoção e agora está com preço cheio.</div>
+        </div>
+      </div>
+
+      <div id="viewHistorico" style="display:none">
         <!-- Tabs por loja -->
         <div class="tabs" id="storeTabs">
           <button class="tab-btn active" onclick="switchTab('')" data-id="">Todas as lojas</button>
@@ -166,6 +209,8 @@ async function initTabs() {
     btn.onclick = () => switchTab(String(s.id));
     tabs.appendChild(btn);
   });
+  const mnSel = document.getElementById('mnLoja');
+  if (mnSel) mnSel.innerHTML = '<option value="">Todas as lojas</option>' + storesList.map(s => `<option value="${s.id}">${s.nickname.replace(/_/g,' ').trim()}</option>`).join('');
   const sel = document.getElementById('apStoreSelect');
   sel.innerHTML = storesList.map(s => `<option value="${s.id}">${s.nickname.replace(/_/g,' ').trim()}</option>`).join('');
 }
@@ -174,6 +219,8 @@ async function initTabs() {
 function switchView(view) {
   document.querySelectorAll('#viewTabs .tab-btn').forEach(b => b.classList.toggle('active', b.dataset.view === view));
   document.getElementById('viewHistorico').style.display = view === 'historico' ? '' : 'none';
+  document.getElementById('viewMonitor').style.display = view === 'monitor' ? '' : 'none';
+  if (view === 'monitor') loadMonitor();
   document.getElementById('viewAdicionar').style.display = view === 'adicionar' ? '' : 'none';
 }
 
@@ -384,9 +431,54 @@ WS.on('_connected', () => {
 
 window.addEventListener('storeChanged', e => switchTab(String(e.detail.storeId)));
 
+// ── v193: Monitor de Promoções ─────────────────────────────
+let MN = null, mnF = 'todos';
+const mnBRL = v => v == null ? '—' : Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const mnEsc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+const mnQuando = iso => { if (!iso) return '—'; const d = new Date(iso), h = new Date(); const mesmoDia = d.toDateString() === h.toDateString();
+  return mesmoDia ? 'hoje ' + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); };
+const mnSaiuRecente = r => !r.em_promo && r.saiu_em && (Date.now() - new Date(r.saiu_em).getTime()) < 3 * 86400000;
+function mnFiltro(f) { mnF = f; document.querySelectorAll('.mn-chip').forEach(c => c.classList.toggle('on', c.dataset.f === f)); renderMonitor(); }
+async function loadMonitor() {
+  const params = {}; const loja = document.getElementById('mnLoja').value; const busca = document.getElementById('mnBusca').value.trim();
+  if (loja) params.store_id = loja; if (busca) params.busca = busca;
+  const d = await DB.getPromoMonitor(params);
+  if (!d || d.error) { document.getElementById('mnBody').innerHTML = `<tr><td colspan="8" class="empty-state">Não consegui carregar: ${mnEsc((d && d.error) || DB.lastError || '')}</td></tr>`; return; }
+  MN = d; renderMonitor();
+}
+function renderMonitor() {
+  if (!MN) return;
+  const r = MN.resumo;
+  document.getElementById('mn-saiu').textContent = r.saiu_hoje; document.getElementById('mn-em').textContent = r.em_promo;
+  document.getElementById('mn-sem').textContent = r.sem_promo; document.getElementById('mn-ver').textContent = r.verificado_em ? mnQuando(r.verificado_em) : 'aguardando 1ª conferência';
+  let lista = MN.itens.slice();
+  if (mnF === 'saiu') lista = lista.filter(mnSaiuRecente); else if (mnF === 'em') lista = lista.filter(x => x.em_promo); else if (mnF === 'sem') lista = lista.filter(x => !x.em_promo);
+  // saíram recentemente sempre no topo; depois por vendas
+  lista.sort((a, b) => (mnSaiuRecente(b) - mnSaiuRecente(a)) || ((b.u30 || 0) - (a.u30 || 0)));
+  const body = document.getElementById('mnBody');
+  if (!lista.length) { body.innerHTML = `<tr><td colspan="8" class="empty-state">${MN.itens.length ? 'Nada nesse filtro.' : 'Ainda sem conferência — o monitor roda a cada 30 min.'}</td></tr>`; return; }
+  body.innerHTML = lista.map(x => {
+    const saiu = mnSaiuRecente(x);
+    const st = saiu ? '<span class="mn-st saiu">🔴 SAIU DA PROMOÇÃO</span>' : x.em_promo ? '<span class="mn-st em">🟢 Em promoção</span>' : '<span class="mn-st sem">⚪ Sem promoção</span>';
+    const dia = (x.u30 || 0) / 30;
+    return `<tr class="${saiu ? 'mn-alerta' : ''}">
+      <td><div class="mn-item">${x.thumbnail ? `<img src="${mnEsc(x.thumbnail)}" alt="" loading="lazy">` : ''}<div>${x.permalink ? `<a href="${mnEsc(x.permalink)}" target="_blank" rel="noopener">${mnEsc(String(x.title || '').slice(0, 70))}</a>` : mnEsc(x.title)}
+        <div class="mn-sub">${mnEsc((x.loja || '').replace(/_/g, ' '))} · ${mnEsc(x.item_id)}${x.erro ? ` · ⚠️ última conferência falhou` : ''}</div></div></div></td>
+      <td>${st}</td>
+      <td class="tbl-price"><b>${mnBRL(x.preco_atual)}</b>${saiu && x.ultimo_preco_promo ? `<div class="mn-riscado">estava ${mnBRL(x.ultimo_preco_promo)}</div>` : ''}</td>
+      <td class="tbl-price">${x.em_promo ? mnBRL(x.preco_cheio) : '—'}</td>
+      <td class="tbl-price">${x.em_promo && x.desconto_pct ? `−${String(x.desconto_pct).replace('.', ',')}%` : '—'}</td>
+      <td>${x.u7 || 0} em 7d<div class="mn-sub">~${dia.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}/dia</div></td>
+      <td>${x.available_quantity ?? '—'}</td>
+      <td class="time-col">${saiu ? 'saiu ' + mnQuando(x.saiu_em) : x.em_promo && x.entrou_em ? 'entrou ' + mnQuando(x.entrou_em) : '—'}</td></tr>`;
+  }).join('');
+}
+WS.on('promo_monitor', () => { if (document.getElementById('viewMonitor').style.display !== 'none') loadMonitor(); });
+
 // ── Init ──────────────────────────────────────────────────
-initTabs().then(load);
+initTabs().then(() => { load(); loadMonitor(); });
 setInterval(load, 60000);
+setInterval(() => { if (document.getElementById('viewMonitor').style.display !== 'none') loadMonitor(); }, 120000);
 </script>
 </body>
 </html>

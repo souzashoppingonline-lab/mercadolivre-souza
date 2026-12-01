@@ -4179,6 +4179,80 @@ async function checkCanceladosDia() {
     console.error('[cancelados-dia] erro:', e.message);
   }
 }
+// ── Monitor de Promoções — a cada 30 min (v193, pedido do usuário) ──────────────
+// Anúncios ML ativos que venderam nos últimos 30 dias: pergunta ao ML o preço de venda atual
+// (/items/:id/sale_price; falhou → /items/:id) e compara com o estado gravado (promo_monitor).
+// SAIU da promoção → evento + aviso na hora (tg_promocoes, aparece na Tela Telegram).
+// Não depende do webhook public_offers (irregular). Regras em ./promoMonitor.js.
+const promoMonitor = require('./promoMonitor');
+let isCheckingPromos = false;
+async function revisarPromocoes() {
+  if (isCheckingPromos) return;
+  isCheckingPromos = true;
+  let checados = 0, saidas = 0, entradas = 0, erros = 0;
+  try {
+    const { rows: itens } = await pool.query(
+      `SELECT i.ml_id, i.store_id, i.title, i.permalink, s.nickname AS loja, v.u30
+         FROM items i JOIN stores s ON s.id = i.store_id
+         JOIN LATERAL (SELECT COALESCE(SUM(quantity), 0)::int AS u30 FROM orders o
+                        WHERE o.item_id = i.ml_id AND o.status <> 'cancelled' AND o.date_created >= now() - interval '30 days') v ON true
+         LEFT JOIN marketplaces m ON m.id = i.marketplace_id
+        WHERE i.status = 'active' AND COALESCE(m.code, 'ML') = 'ML' AND s.access_token IS NOT NULL AND v.u30 > 0
+        ORDER BY v.u30 DESC LIMIT 600`);
+    const { rows: antes } = await pool.query(`SELECT * FROM promo_monitor WHERE item_id = ANY($1::text[])`, [itens.map((i) => i.ml_id)]);
+    const prev = new Map(antes.map((r) => [r.item_id, r]));
+    const bloqueadas = new Set(), falhas429 = new Map();
+    for (const it of itens) {
+      if (bloqueadas.has(it.store_id)) continue;
+      let novo = null, erro = null;
+      try { novo = promoMonitor.classificarSalePrice(await ml.getItemSalePrice(it.ml_id, it.store_id)); }
+      catch (e) { erro = e.message; }
+      if (!novo) {
+        try { novo = promoMonitor.classificarItem(await ml.getItem(it.ml_id, it.store_id)); erro = null; }
+        catch (e) { erro = e.message; }
+      }
+      if (!novo) {
+        erros++;
+        if (String(erro).includes('429')) { const n = (falhas429.get(it.store_id) || 0) + 1; falhas429.set(it.store_id, n); if (n >= 3) bloqueadas.add(it.store_id); }
+        await pool.query(`INSERT INTO promo_monitor (item_id, store_id, erro, verificado_em) VALUES ($1,$2,$3,now())
+                          ON CONFLICT (item_id) DO UPDATE SET erro = EXCLUDED.erro`, [it.ml_id, it.store_id, String(erro || 'sem resposta').slice(0, 300)]);
+        continue;
+      }
+      checados++;
+      const p = prev.get(it.ml_id);
+      const ev = promoMonitor.transicao(p, novo);
+      await pool.query(
+        `INSERT INTO promo_monitor (item_id, store_id, em_promo, preco_atual, preco_cheio, desconto_pct, promo_tipo, ultimo_preco_promo, entrou_em, saiu_em, verificado_em, fonte, erro)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10, now(), $11, NULL)
+         ON CONFLICT (item_id) DO UPDATE SET store_id = EXCLUDED.store_id, em_promo = EXCLUDED.em_promo, preco_atual = EXCLUDED.preco_atual,
+           preco_cheio = EXCLUDED.preco_cheio, desconto_pct = EXCLUDED.desconto_pct, promo_tipo = EXCLUDED.promo_tipo,
+           ultimo_preco_promo = COALESCE(EXCLUDED.ultimo_preco_promo, promo_monitor.ultimo_preco_promo),
+           entrou_em = COALESCE(EXCLUDED.entrou_em, promo_monitor.entrou_em), saiu_em = COALESCE(EXCLUDED.saiu_em, promo_monitor.saiu_em),
+           verificado_em = now(), fonte = EXCLUDED.fonte, erro = NULL`,
+        [it.ml_id, it.store_id, novo.emPromo, novo.precoAtual, novo.precoCheio, novo.descontoPct, novo.tipo,
+         novo.emPromo ? novo.precoAtual : null, ev === 'entrou' || (!p && novo.emPromo) ? new Date() : null, ev === 'saiu' ? new Date() : null, novo.fonte]);
+      // Mantém items.original_price coerente pras outras telas (antes só o sync das 05:00 limpava).
+      await pool.query(`UPDATE items SET original_price = $1 WHERE ml_id = $2`, [novo.emPromo ? novo.precoCheio : 0, it.ml_id]);
+      if (ev) {
+        await pool.query(`INSERT INTO promo_monitor_eventos (item_id, store_id, evento, preco_antes, preco_depois, desconto_pct) VALUES ($1,$2,$3,$4,$5,$6)`,
+          [it.ml_id, it.store_id, ev, p.preco_atual, novo.precoAtual, ev === 'saiu' ? p.desconto_pct : novo.descontoPct]);
+        if (ev === 'saiu') {
+          saidas++;
+          await tgNotify('tg_promocoes', promoMonitor.textoSaiuPromo({ loja: it.loja, titulo: it.title, itemId: it.ml_id, permalink: it.permalink,
+            precoAgora: novo.precoAtual, precoPromo: p.preco_atual, descontoPct: p.desconto_pct, unidades30: it.u30 }));
+        } else entradas++;
+      }
+      await new Promise((r) => setTimeout(r, 250));   // sem rajada na API
+    }
+    if (saidas || entradas) await publish('promo_monitor', { saidas, entradas });
+    console.log(`[promo-monitor] ${checados} conferido(s) · ${saidas} saíram · ${entradas} entraram · ${erros} erro(s)`);
+  } catch (e) { console.error('[promo-monitor] erro:', e.message); }
+  finally { isCheckingPromos = false; }
+}
+async function checkPromocoes() {   // agendada (cadeia única)
+  try { await revisarPromocoes(); } finally { scheduleEveryMinutes(30, checkPromocoes, 'promo-monitor'); }
+}
+
 // ── Rede de segurança dos cancelamentos ML — a cada 15 min (v191) ──────────
 // 1 chamada por loja: /orders/search?order.status=cancelled&order.date_last_updated.from=<36h>.
 // Pedido que está cancelado no ML mas ainda 'paid' no banco (webhook perdido/ignorado) passa
@@ -4460,6 +4534,7 @@ scheduleAt(5, 25,  checkConciliacaoDivergencias, 'conciliacao-divergencias');
 agendarMemoriaMargem();
 agendarCanceladosDia();
 scheduleEveryMinutes(15, checkCancelamentosML, 'cancelamentos-ml');   // v191
+scheduleEveryMinutes(30, checkPromocoes, 'promo-monitor');               // v193
 setTimeout(() => gravarMemoriaMargem(), 2 * 60 * 1000);
 scheduleAt(5, 40,  runMpReports, 'mp-reports');
 scheduleEvery(4,   syncShippingStatus, 'sync-shipping-status');
@@ -4538,6 +4613,7 @@ cmdSub.on('message', (channel, msg) => {
       'queda-produtos': 'checkQuedaProdutos',
       'full-resumo': 'checkFullResumo',
       'cancelamentos-ml': 'checkCancelamentosML',
+      'promo-monitor': 'checkPromocoes',
       'importacao-metrizap': 'runImportacaoMetrizap',
       'dividas-push': 'runDividasPush',
       'dividas-lembrete': 'runDividasLembrete',
@@ -4677,6 +4753,10 @@ cmdSub.on('message', (channel, msg) => {
     if (cmd === 'checkTaxaDevolucaoAlta') {
       console.log('[worker] checkTaxaDevolucaoAlta disparado manualmente');
       checkTaxaDevolucaoAlta().catch(e => console.error('[worker] checkTaxaDevolucaoAlta erro:', e.message));
+    }
+    if (cmd === 'checkPromocoes') {
+      console.log('[worker] checkPromocoes disparado manualmente');
+      revisarPromocoes().catch(e => console.error('[worker] checkPromocoes erro:', e.message));
     }
     if (cmd === 'checkCancelamentosML') {
       console.log('[worker] checkCancelamentosML disparado manualmente');

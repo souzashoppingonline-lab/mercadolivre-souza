@@ -235,6 +235,8 @@ module.exports = {
   // no body → 202). mpReports.js já manda com .slice(0,19)+'Z'.
   createMpReport:   (type, storeId, begin, end) => mpPost(`/v1/account/${type}`, storeId, { begin_date: begin, end_date: end }),
   getItem:             (id, storeId)     => get(`/items/${id}`, storeId),
+  // v193 (Monitor de Promoções): preço de venda atual — regular_amount preenchido = em promoção.
+  getItemSalePrice:    (id, storeId)     => get(`/items/${id}/sale_price?context=channel_marketplace`, storeId),
   getOrder:            (id, storeId)     => get(`/orders/${id}`, storeId),
   getPayment:          (id, storeId)     => get(`/collections/${id}`, storeId),
   getQuestion:         (id, storeId)     => get(`/questions/${id}`, storeId),

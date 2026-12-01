@@ -204,6 +204,14 @@ Pedido do usuário: avisar no Telegram quando um anúncio **sai do Full** ou fic
 - **Tela Telegram**: o bloco "🚦 Rankeamento hoje" **alterna a cada 5 min** com "🏭 Monitor do Full" (pedido do usuário): total de anúncios no Full (`active`/`paused`), quantos por loja, entrou/saiu nas 24h (com nomes) e **estoque em risco** (até 4: 🔴 zerados que venderam em 60 dias, 🟠 estoque para < 7 dias no ritmo de 30 dias, ordenados pelo que acaba antes).
 - Limite conhecido: `handleItem` ignora webhooks do mesmo anúncio dentro de 30 min (guarda anti-rajada existente), então um zeramento logo depois de outra mudança pode só aparecer no resumo das 08:40.
 
+## Monitor de Promoções (v193, `server/src/promoMonitor.js`)
+
+Pedido do usuário: "a maior demanda é ver se o anúncio está ou não na promoção — eles sempre estão saindo, aí fica com preço cheio e não vende". O webhook `public_offers` (aba Histórico) é irregular, por isso o estado passa a ser **conferido ativamente**:
+- **Quem**: anúncios ML `active` que **venderam nos últimos 30 dias** (os que perdem venda com preço cheio), até 600, a cada **30 min**.
+- **Em promoção** = `/items/:id/sale_price` traz `regular_amount` maior que `amount` (preço "de" > preço pago). Plano B se a chamada falhar: `/items/:id` com `sale_price.type='promotion'` ou `original_price > price` (mesmos sinais de `GET /api/items/:id/promotion`).
+- **Saiu** = estava em promoção na conferência anterior e agora não está → evento + **aviso na hora** (`tg_promocoes`). 1ª conferência de um anúncio só registra (sem aviso). **Entrou** só é registrado (aparece na página).
+- Página: aba **🔎 Monitor (agora)** em Promoções (padrão) — "saíram" (até 3 dias) sempre no topo, depois por vendas; filtros Todos/Saíram/Em promoção/Sem promoção, loja e busca.
+
 ## Ruptura iminente — dias restantes por velocidade real (`getRupturaEstoque`, alerta 07:30)
 
 Diferente do alerta de estoque fixo (`≤5`/`≤15`): mede **quando** o item acaba, não só quanto tem. `dias_restantes = available_quantity ÷ (unidades vendidas na janela ÷ dias da janela)`, com a **velocidade real** de `vw_ml_orders` (não `sold_quantity` histórico). Entra na lista só quem **vende bem** (`venda_dia ≥ min_venda_dia`, default 0.2 = ≥1 venda a cada 5 dias) **e** tem `dias_restantes < dias` (default 7, janela 30d). `sugestao_compra = ceil(venda_dia × janela) − estoque` (repor pra cobrir 1 janela). Job `checkRupturaEstoque` (07:30) manda os 12 mais urgentes no Telegram (`tg_reposicao`, respeita silêncio). Objetivo: reagir antes de perder venda por ruptura — complementa a página Reposição (que olha estoque baixo em geral) com "vende bem E vai acabar".

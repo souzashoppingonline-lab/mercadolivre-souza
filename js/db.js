@@ -490,6 +490,7 @@ const DB = {
   // ── Promoções ──────────────────────────────────────────────
   async getPromocoes(params={})          { return this._get('/promocoes', params); },
   async getPromoMonitor(params={})       { return this._get('/promo-monitor', params); },   // v193
+  async conferirPromoAgora(itemId)      { return this._post(`/promo-monitor/conferir/${encodeURIComponent(itemId)}`, {}); },   // v193.4
   async salvarPrecoDesejado(itemId, preco, semPromocao) { return this._patch(`/promo-monitor/preco-desejado/${encodeURIComponent(itemId)}`, { preco, sem_promocao: !!semPromocao }); },   // v193.2/.3
   // Adicionar Promoções (aba) — ver/aderir/sair de campanha, sob demanda.
   async getPromoCampanhas(store_id)      { return this._get('/promocoes/campanhas', { store_id }); },

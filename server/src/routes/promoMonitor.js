@@ -77,4 +77,24 @@ router.patch('/preco-desejado/:itemId', async (req, res) => {
   }
 });
 
+// "🔄 Conferir agora" (v193.4): confere 1 anúncio no ML na hora (ação explícita do usuário —
+// exceção permitida à regra de leitura sem mlClient), grava e avisa entrou/saiu igual ao job.
+router.post('/conferir/:itemId', async (req, res) => {
+  try {
+    const itemId = String(req.params.itemId || '').trim();
+    if (!/^[A-Z]{3}\d{5,15}$/i.test(itemId)) return res.status(400).json({ error: 'MLB inválido' });
+    const pmd = require('../promoMonitorDados');
+    const { rows: [it] } = await pool.query(pmd.SQL_ITENS, [itemId]);
+    if (!it) return res.status(404).json({ error: 'anúncio não encontrado (ativo, ML, loja com token)' });
+    const { rows: [prev] } = await pool.query(`SELECT * FROM promo_monitor WHERE item_id = $1`, [itemId]);
+    const r = await pmd.conferirItem({ pool, ml: require('../mlClient'), tgNotify: require('../notify').tgNotify, it, prev: prev || null });
+    if (!r.ok) return res.status(502).json({ error: 'o Mercado Livre não respondeu: ' + r.erro });
+    if (r.ev) await require('../ws/hub').publish('promo_monitor', { item_id: itemId, evento: r.ev }).catch(() => {});
+    res.json({ ok: true, evento: r.ev, em_promo: r.novo.emPromo, preco_atual: r.novo.precoAtual, preco_cheio: r.novo.precoCheio, desconto_pct: r.novo.descontoPct });
+  } catch (e) {
+    console.error('[api/promo-monitor/conferir]', e.message);
+    res.status(500).json({ error: e.message });
+  }
+});
+
 module.exports = router;

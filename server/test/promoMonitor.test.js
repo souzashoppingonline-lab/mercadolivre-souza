@@ -1,6 +1,13 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { classificarSalePrice, classificarItem, transicao, textoSaiuPromo, nomeTipo } = require('../src/promoMonitor');
+const { classificarSalePrice, classificarItem, transicao, textoSaiuPromo, textoEntrouPromo, nomeTipo } = require('../src/promoMonitor');
+
+test('aviso de entrada compara com o preço desejado', () => {
+  const t = textoEntrouPromo({ loja: 'UNIFULL', titulo: 'Anti Mofo Secar 180g', itemId: 'MLB5162538741', precoAgora: 67.99, precoCheio: 78.99, descontoPct: 13.9, tipo: 'SELLER_CAMPAIGN', precoDesejado: 67.99 });
+  assert.match(t, /ENTROU NA PROMOÇÃO/); assert.match(t, /R\$\s?67,99<\/b> \(−13,9%\) · cheio R\$\s?78,99 · Campanha do vendedor/); assert.match(t, /✅ igual/);
+  assert.match(textoEntrouPromo({ loja: 'L', titulo: 'X', itemId: 'M', precoAgora: 70, precoCheio: 80, precoDesejado: 67.99 }), /anúncio R\$\s?2,01 acima/);
+  assert.match(textoEntrouPromo({ loja: 'L', titulo: 'X', itemId: 'M', precoAgora: 70, precoCheio: 80, semPromocao: true }), /marcado <b>SEM promoção<\/b>/);
+});
 
 test('sale_price: em promoção e sem promoção', () => {
   const p = classificarSalePrice({ amount: 119.99, regular_amount: 139.9, metadata: { promotion_type: 'SELLER_CAMPAIGN' } });

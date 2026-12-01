@@ -52,4 +52,18 @@ function textoSaiuPromo({ loja, titulo, itemId, permalink, precoAgora, precoProm
     + `${ritmo}\n➡️ Recolocar em promoção ou ajustar o preço\n🆔 ${esc(itemId)}${permalink ? `\n🔗 ${permalink}` : ''}`;
 }
 
-module.exports = { classificarSalePrice, classificarItem, transicao, textoSaiuPromo, nomeTipo };
+// v193.4: aviso de ENTRADA (log na Tela Telegram), comparando com o preço desejado do dono.
+function textoEntrouPromo({ loja, titulo, itemId, permalink, precoAgora, precoCheio, descontoPct, tipo, precoDesejado, semPromocao, unidades30 }) {
+  let alvo = '';
+  if (semPromocao) alvo = '\n⚠️ Este anúncio está marcado <b>SEM promoção</b> — conferir se era pra entrar';
+  else if (precoDesejado != null) {
+    const d = Math.round((precoAgora - precoDesejado) * 100) / 100;
+    alvo = `\n🎯 Preço desejado ${BRL(precoDesejado)} → ${Math.abs(d) < 0.01 ? '✅ igual' : `⚠️ anúncio ${BRL(Math.abs(d))} ${d > 0 ? 'acima' : 'abaixo'}`}`;
+  }
+  const ritmo = Number(unidades30) > 0 ? ` · vendia ~${(Number(unidades30) / 30).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}/dia` : '';
+  return `🟢 <b>ENTROU NA PROMOÇÃO</b> — ${esc(loja)}\n📦 ${esc(String(titulo || '').slice(0, 90))}\n`
+    + `💲 Agora <b>${BRL(precoAgora)}</b>${descontoPct ? ` (−${String(descontoPct).replace('.', ',')}%)` : ''} · cheio ${BRL(precoCheio)}${nomeTipo(tipo) ? ` · ${esc(nomeTipo(tipo))}` : ''}${ritmo}`
+    + `${alvo}\n🆔 ${esc(itemId)}${permalink ? `\n🔗 ${permalink}` : ''}`;
+}
+
+module.exports = { classificarSalePrice, classificarItem, transicao, textoSaiuPromo, textoEntrouPromo, nomeTipo };

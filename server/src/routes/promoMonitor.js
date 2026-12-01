@@ -15,7 +15,7 @@ router.get('/', async (req, res) => {
               pm.ultimo_preco_promo, pm.entrou_em, pm.saiu_em, pm.verificado_em, pm.erro,
               i.title, i.thumbnail, i.permalink, i.available_quantity, s.nickname AS loja,
               v.u7, v.u30,
-              pd.preco AS preco_desejado, pd.obs AS preco_desejado_obs, pd.atualizado_por AS preco_desejado_por, pd.atualizado_em AS preco_desejado_em
+              pd.preco AS preco_desejado, pd.sem_promocao, pd.obs AS preco_desejado_obs, pd.atualizado_por AS preco_desejado_por, pd.atualizado_em AS preco_desejado_em
          FROM promo_monitor pm
          LEFT JOIN preco_desejado pd ON pd.item_id = pm.item_id
          JOIN items i ON i.ml_id = pm.item_id
@@ -54,19 +54,23 @@ router.patch('/preco-desejado/:itemId', async (req, res) => {
     const itemId = String(req.params.itemId || '').trim();
     if (!/^[A-Z]{3}\d{5,15}$/i.test(itemId)) return res.status(400).json({ error: 'MLB inválido' });
     const bruto = req.body && req.body.preco;
-    if (bruto === null || bruto === '' || bruto === undefined) {
+    // v193.3: sem_promocao = o dono ranqueia esse anúncio SEM promoção (preço desejado = preço cheio).
+    const semPromocao = !!(req.body && req.body.sem_promocao);
+    const semPreco = bruto === null || bruto === '' || bruto === undefined;
+    if (semPreco && !semPromocao) {
       await pool.query(`DELETE FROM preco_desejado WHERE item_id = $1`, [itemId]);
       return res.json({ ok: true, apagado: true });
     }
-    const preco = Math.round(Number(bruto) * 100) / 100;
-    if (!Number.isFinite(preco) || preco <= 0 || preco > 1000000) return res.status(400).json({ error: 'preço inválido' });
+    const preco = semPreco ? null : Math.round(Number(bruto) * 100) / 100;
+    if (preco !== null && (!Number.isFinite(preco) || preco <= 0 || preco > 1000000)) return res.status(400).json({ error: 'preço inválido' });
     const obs = req.body.obs ? String(req.body.obs).trim().slice(0, 300) : null;
     const por = req.staffUser?.username || null;
     const { rows } = await pool.query(
-      `INSERT INTO preco_desejado (item_id, preco, obs, atualizado_por, atualizado_em) VALUES ($1,$2,$3,$4, now())
-       ON CONFLICT (item_id) DO UPDATE SET preco = EXCLUDED.preco, obs = EXCLUDED.obs, atualizado_por = EXCLUDED.atualizado_por, atualizado_em = now()
-       RETURNING item_id, preco, obs, atualizado_por, atualizado_em`, [itemId, preco, obs, por]);
-    res.json({ ok: true, ...rows[0], preco: Number(rows[0].preco) });
+      `INSERT INTO preco_desejado (item_id, preco, sem_promocao, obs, atualizado_por, atualizado_em) VALUES ($1,$2,$3,$4,$5, now())
+       ON CONFLICT (item_id) DO UPDATE SET preco = EXCLUDED.preco, sem_promocao = EXCLUDED.sem_promocao, obs = EXCLUDED.obs,
+         atualizado_por = EXCLUDED.atualizado_por, atualizado_em = now()
+       RETURNING item_id, preco, sem_promocao, obs, atualizado_por, atualizado_em`, [itemId, preco, semPromocao, obs, por]);
+    res.json({ ok: true, ...rows[0], preco: rows[0].preco == null ? null : Number(rows[0].preco) });
   } catch (e) {
     console.error('[api/promo-monitor/preco-desejado]', e.message);
     res.status(500).json({ error: e.message });

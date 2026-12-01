@@ -4192,8 +4192,9 @@ async function revisarPromocoes() {
   let checados = 0, saidas = 0, entradas = 0, erros = 0;
   try {
     const { rows: itens } = await pool.query(
-      `SELECT i.ml_id, i.store_id, i.title, i.permalink, s.nickname AS loja, v.u30
+      `SELECT i.ml_id, i.store_id, i.title, i.permalink, s.nickname AS loja, v.u30, COALESCE(pd.sem_promocao, false) AS sem_promocao
          FROM items i JOIN stores s ON s.id = i.store_id
+         LEFT JOIN preco_desejado pd ON pd.item_id = i.ml_id
          JOIN LATERAL (SELECT COALESCE(SUM(quantity), 0)::int AS u30 FROM orders o
                         WHERE o.item_id = i.ml_id AND o.status <> 'cancelled' AND o.date_created >= now() - interval '30 days') v ON true
          LEFT JOIN marketplaces m ON m.id = i.marketplace_id
@@ -4238,7 +4239,8 @@ async function revisarPromocoes() {
           [it.ml_id, it.store_id, ev, p.preco_atual, novo.precoAtual, ev === 'saiu' ? p.desconto_pct : novo.descontoPct]);
         if (ev === 'saiu') {
           saidas++;
-          await tgNotify('tg_promocoes', promoMonitor.textoSaiuPromo({ loja: it.loja, titulo: it.title, itemId: it.ml_id, permalink: it.permalink,
+          // v193.3: anúncio marcado "sem promoção" (ranqueado sem promoção) — sair é o esperado, sem aviso.
+          if (!it.sem_promocao) await tgNotify('tg_promocoes', promoMonitor.textoSaiuPromo({ loja: it.loja, titulo: it.title, itemId: it.ml_id, permalink: it.permalink,
             precoAgora: novo.precoAtual, precoPromo: p.preco_atual, descontoPct: p.desconto_pct, unidades30: it.u30 }));
         } else entradas++;
       }

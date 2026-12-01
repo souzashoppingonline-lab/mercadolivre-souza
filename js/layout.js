@@ -83,14 +83,17 @@ async function fetchStaffUser() {
   }
 }
 
-function buildSidebar(activeHref, staffUser) {
+// `base` (window.NAV_BASE): os hrefs do NAV_ITEMS são relativos a pages/. O index.html
+// (na raiz) passa 'pages/' — 'x.html' vira 'pages/x.html' e '../index.html' vira 'index.html'.
+function buildSidebar(activeHref, staffUser, base = '') {
+  const url = (href) => !base ? href : href.startsWith('../') ? href.slice(3) : base + href;
   const sections = navItemsForRole(staffUser?.role).map(({ section, items }) => `
     <div class="nav-section">
       <span class="nav-section-title">${section}</span>
       ${items.map(({ href, icon, label, brand }) => {
         const active = href === activeHref ? 'active' : '';
         const iconClass = brand ? `fab ${icon}` : `fas ${icon}`;
-        return `<a href="${href}" class="nav-item ${active}"><i class="${iconClass}"></i><span>${label}</span></a>`;
+        return `<a href="${url(href)}" class="nav-item ${active}"><i class="${iconClass}"></i><span>${label}</span></a>`;
       }).join('')}
     </div>
   `).join('');
@@ -276,7 +279,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   // Sem sessão staff (auth desligado, ou usuário anônimo em rota pública)
   // fetchStaffUser resolve null e o layout fica exatamente como sempre foi.
   const staffUser = await fetchStaffUser();
-  if (sidebarEl) sidebarEl.outerHTML = buildSidebar(window.ACTIVE_NAV || '', staffUser);
+  if (sidebarEl) sidebarEl.outerHTML = buildSidebar(window.ACTIVE_NAV || '', staffUser, window.NAV_BASE || '');
   if (topbarEl)  topbarEl.outerHTML  = buildTopbar(window.PAGE_TITLE || 'Dashboard', staffUser);
   applyModuleAuth(staffUser); // esconde módulos não autorizados (inclui switcher inline do index.html)
   initStoreSwitcher();

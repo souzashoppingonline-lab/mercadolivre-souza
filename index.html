@@ -20,47 +20,9 @@
 </head>
 <body>
   <div class="app-container">
-    <!-- Sidebar -->
-    <aside class="sidebar" id="sidebar">
-      <div class="sidebar-header">
-        <img src="assets/logo.png" alt="Logo" class="logo" onerror="this.style.display='none'">
-        <h2 class="brand-name">ML Dashboard</h2>
-        <button class="sidebar-toggle" id="sidebarToggle"><i class="fas fa-bars"></i></button>
-      </div>
-      <nav class="sidebar-nav">
-        <div class="nav-section">
-          <span class="nav-section-title">Operação</span>
-          <a href="pages/anuncios.html" class="nav-item"><i class="fas fa-tag"></i><span>Anúncios</span></a>
-          <a href="pages/perguntas.html" class="nav-item"><i class="fas fa-question-circle"></i><span>Perguntas</span></a>
-          <a href="pages/mensagens.html" class="nav-item"><i class="fas fa-envelope"></i><span>Mensagens</span></a>
-          <a href="pages/clientes.html" class="nav-item"><i class="fas fa-users"></i><span>Clientes</span></a>
-          <a href="pages/lojas.html" class="nav-item"><i class="fas fa-store"></i><span>Lojas</span></a>
-        </div>
-        <div class="nav-section">
-          <span class="nav-section-title">Análises</span>
-          <a href="pages/horarios.html" class="nav-item"><i class="fas fa-clock"></i><span>Horários</span></a>
-          <a href="pages/diasemana.html" class="nav-item"><i class="fas fa-calendar-week"></i><span>Dias da Semana</span></a>
-          <a href="pages/performance.html" class="nav-item"><i class="fas fa-rocket"></i><span>Performance</span></a>
-        </div>
-        <div class="nav-section">
-          <span class="nav-section-title">Comparativos</span>
-          <a href="pages/periodo.html" class="nav-item"><i class="fas fa-calendar-alt"></i><span>Período vs Período</span></a>
-          <a href="pages/evolucao.html" class="nav-item"><i class="fas fa-chart-area"></i><span>Evolução Diária</span></a>
-          <a href="pages/curvaABC.html" class="nav-item"><i class="fas fa-sort-amount-down"></i><span>Curva ABC</span></a>
-        </div>
-        <div class="nav-section">
-          <span class="nav-section-title">Alertas</span>
-          <a href="pages/reposicao.html" class="nav-item"><i class="fas fa-boxes"></i><span>Reposição</span></a>
-          <a href="pages/devolucoes.html" class="nav-item"><i class="fas fa-undo"></i><span>Devoluções</span></a>
-          <a href="pages/anuncios-problema.html" class="nav-item"><i class="fas fa-exclamation-triangle"></i><span>Anúncios Problema</span></a>
-        </div>
-        <div class="nav-section">
-          <span class="nav-section-title">Sistema</span>
-          <a href="pages/monitor.html" class="nav-item"><i class="fab fa-telegram"></i><span>Monitor & Telegram</span></a>
-          <a href="pages/schedule.html" class="nav-item"><i class="fas fa-calendar-check"></i><span>Schedule</span></a>
-        </div>
-      </nav>
-    </aside>
+    <!-- Sidebar: montada pelo js/layout.js a partir do NAV_ITEMS (mesmo menu de todas as páginas).
+         Antes era uma lista fixa aqui, desatualizada — o Dashboard mostrava só parte das páginas. -->
+    <div id="app-sidebar"></div>
 
     <!-- Main Content -->
     <main class="main-content">
@@ -207,8 +169,8 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <script src="js/db.js"></script>
   <script src="js/websocket.js"></script>
+  <script>window.ACTIVE_NAV = '../index.html'; window.NAV_BASE = 'pages/';</script>
   <script src="js/layout.js"></script>
   <script src="js/dashboard.js"></script>
-  <script src="js/sidebar.js"></script>
 </body>
 </html>

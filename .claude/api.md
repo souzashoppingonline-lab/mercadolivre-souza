@@ -324,6 +324,7 @@ Página só **analisa/recomenda** — nenhuma destas rotas altera preço no Merc
 ## Promoções
 | Rota | Descrição |
 |---|---|
+| `GET /api/promo-monitor?store_id&busca` (`routes/promoMonitor.js`, v193) | Monitor de Promoções — estado de AGORA (só banco: `promo_monitor` × `items` × vendas): `{resumo:{total,em_promo,sem_promo,saiu_hoje,entrou_hoje,verificado_em}, itens:[{item_id,title,thumbnail,permalink,loja,em_promo,preco_atual,preco_cheio,desconto_pct,promo_tipo,ultimo_preco_promo,entrou_em,saiu_em,verificado_em,erro,available_quantity,u7,u30}]}` — só anúncios `active`, ordenados por vendas 30 d |
 | `GET /api/promocoes?store_id&days` | histórico de `promotions` + resumo (entrou/saiu hoje) |
 
 ### Adicionar Promoções (v108) — aba de `promocoes.html`, ações sob demanda (mesma exceção de `GET /items/:item_id/promotion` acima — chama `mlClient` direto de rota de leitura, nunca em listagem/job). Ver `mercadolivre.md` pro detalhe dos endpoints ML e o aviso de risco.

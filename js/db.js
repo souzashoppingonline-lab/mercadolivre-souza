@@ -489,6 +489,7 @@ const DB = {
 
   // ── Promoções ──────────────────────────────────────────────
   async getPromocoes(params={})          { return this._get('/promocoes', params); },
+  async getPromoMonitor(params={})       { return this._get('/promo-monitor', params); },   // v193
   // Adicionar Promoções (aba) — ver/aderir/sair de campanha, sob demanda.
   async getPromoCampanhas(store_id)      { return this._get('/promocoes/campanhas', { store_id }); },
   async getPromoElegibilidade(promotionId, store_id, item_id) { return this._get(`/promocoes/campanha/${promotionId}/elegibilidade`, { store_id, item_id }); },

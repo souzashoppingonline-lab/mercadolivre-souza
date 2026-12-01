@@ -81,6 +81,7 @@ app.use('/api/print', require('./routes/print'));
 app.use('/api/analise', require('./routes/analise'));
 // Rankeamento de anúncios novos — acompanha cada venda/alteração (ver .claude/rankeamento.md).
 app.use('/api/ranking', require('./routes/ranking'));
+app.use('/api/promo-monitor', require('./routes/promoMonitor'));   // v193 Monitor de Promoções
 // Módulo Financeiro — lê do Supabase separado, read-only (só admin — ver MODULES). Ver .claude/modules.md.
 // Push da página Dívidas do Dia (PWA) — antes de /api/financeiro pra não cair
 // nas rotas genéricas dele; mesmo gate do módulo Financeiro. Ver .claude/api.md.

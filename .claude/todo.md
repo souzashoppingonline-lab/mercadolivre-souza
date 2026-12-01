@@ -250,3 +250,4 @@ Ao iniciar uma sessão nova, além de ler toda a pasta `.claude` (regra em `CLAU
 - [ ] Fase 3 — Simulador Simples × Presumido × Real por empresa (12 meses reais, folha = valores transferidos — informal × formalizado, sublimite/teto, reforma tributária).
 - [ ] Fase 4 — Parecer do contador IA sobre os números calculados + perguntas livres + checklist pro contador.
 - [ ] Confirmar com o contador se os sócios são os mesmos nas empresas (soma do faturamento pros limites do Simples) e cadastrar o CNPJ da TOP MIX no Supabase `stores`.
+- [ ] (v194) Páginas removidas, backend mantido: decidir com o usuário se desliga o job `sync-monitor-analise` (05:45, consulta o ML pros concorrentes da Análise de Produtos, página apagada) e se remove rotas/tabelas mortas (`/api/turbo`, `/api/metrizap` + `metrizap_*`, `/api/analise`). Ver `decisions.md` v194.

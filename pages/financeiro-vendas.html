@@ -17,6 +17,18 @@
     .vc-card { background:var(--bg-card); border:1px solid var(--border); border-radius:14px; padding:16px 18px; margin-bottom:16px; }
     .vc-card-h { display:flex; align-items:center; gap:8px; margin-bottom:14px; flex-wrap:wrap; }
     .vc-card-h h3 { font-size:15px; font-weight:800; margin:0; }
+    /* v192: Dias lançados por empresa (calendário de lançamentos) */
+    .dl-resumo { font-size:13px; margin-bottom:10px; }
+    .dl-tab { overflow-x:auto; padding-bottom:6px; }
+    .dl-lin { display:grid; grid-template-columns:190px auto; gap:10px; align-items:center; padding:6px 0; border-top:1px solid var(--border); }
+    .dl-lin:first-child { border-top:none; }
+    .dl-nome { font-size:12.5px; font-weight:800; line-height:1.35; } .dl-nome small { display:block; font-weight:600; color:var(--text-muted); font-size:11px; }
+    .dl-dias { display:flex; gap:3px; } .dl-d { width:15px; height:22px; border-radius:4px; flex:none; position:relative; cursor:default; }
+    .dl-d.ok { background:#3fb950; } .dl-d.zero { background:#2f6f3e; } .dl-d.meio { background:#f59e0b; } .dl-d.falta { background:#f85149; }
+    .dl-d.dom { box-shadow:inset 0 -3px 0 rgba(255,255,255,.35); }
+    .dl-cab { display:grid; grid-template-columns:190px auto; gap:10px; } .dl-cab .dl-dias span { width:15px; flex:none; font-size:9px; color:var(--text-muted); text-align:center; }
+    .dl-btn { background:none; border:1px solid var(--border); color:#3fb950; border-radius:6px; padding:1px 7px; font-size:11px; font-weight:800; cursor:pointer; margin-top:3px; }
+    .dl-leg { display:flex; flex-wrap:wrap; gap:12px; font-size:11.5px; color:var(--text-muted); margin-top:8px; } .dl-leg i { display:inline-block; width:11px; height:11px; border-radius:3px; margin-right:4px; vertical-align:-1px; }
     .vc-badge { border-radius:999px; padding:2px 10px; font-size:11px; font-weight:800; }
     .vc-badge.ahead{ background:rgba(46,160,67,.15); color:#3fb950;} .vc-badge.risco{ background:rgba(245,158,11,.15); color:#f59e0b;} .vc-badge.atrasado{ background:rgba(239,68,68,.15); color:#f87171;}
     .vc-mg { display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:10px; }
@@ -131,6 +143,15 @@
           <label style="font-size:12px;color:var(--text-muted)">Loja *<select id="fLoja" class="vc-in"><option value="">Selecione…</option></select></label>
         </div>
         <div style="text-align:right;margin-top:12px"><button id="fBtn" onclick="lancar()" style="background:#3fb950;color:#03210d;border:none;border-radius:10px;padding:10px 20px;font-weight:800;cursor:pointer">Lançar</button></div>
+      </div>
+
+      <!-- v192: Dias lançados por empresa — mostra dia faltando no lançamento (pedido do usuário) -->
+      <div class="vc-card">
+        <div class="vc-card-h"><h3>📅 Dias lançados por empresa</h3>
+          <select id="dlDias" class="vc-in" style="margin-left:auto;width:auto" onchange="renderDiasLancados()">
+            <option value="30">Últimos 30 dias</option><option value="45">Últimos 45 dias</option><option value="60">Últimos 60 dias</option>
+          </select></div>
+        <div id="dlCorpo"><div style="color:var(--text-muted);font-size:13px">Carregando…</div></div>
       </div>
 
       <!-- Histórico de Lançamentos (editar/excluir por linha) -->
@@ -283,6 +304,7 @@ const mcDe=e=>rev(e)-custoDe(e);
 function semClass(pct){ if(pct<0) return 'red'; if(pct<15) return 'red'; if(pct<25) return 'amber'; return 'green'; }
 function semColor(pct){ if(pct<0) return '#7f1d1d'; if(pct<15) return '#f87171'; if(pct<25) return '#f59e0b'; return '#3fb950'; }
 
+let ATIVAS=new Set();
 let ALL=[], STORES={}, GOALS_ALL=[], chM, chC, chReceita, chComp, chVR, custoTab='';
 const COLORS={ fees:'#f87171', frete:'#fb923c', cmv:'#f59e0b', adsMl:'#a78bfa', adsEx:'#3b82f6', imp:'#34d399', outros:'#ec4899', ads:'#64748b', margem:'#10b981', rec:'#cbd5e1' };
 function showStatus(t,err){ const el=document.getElementById('vcStatus'); el.style.display='block'; el.style.borderColor=err?'var(--red)':'var(--border)'; el.innerHTML=t; }
@@ -330,6 +352,7 @@ async function init(){
   const rSt = await DB.getFinanceiroDados('stores',500);
   const st = rSt.rows||[];
   st.forEach(s=>{ STORES[s.id]=s.name||s.nome||s.nickname||String(s.id).slice(0,6); });
+  ATIVAS = new Set(st.filter(s=>s.ativa!==false).map(s=>String(s.id)));
   const sel=document.getElementById('vcLoja'), fSel=document.getElementById('fLoja'), iSel=document.getElementById('impLoja');
   Object.entries(STORES).forEach(([id,n])=>{
     sel.insertAdjacentHTML('beforeend',`<option value="${esc(id)}">${esc(n)}</option>`);
@@ -632,7 +655,52 @@ async function doSalvarMeta(m,y,storeId,existingId){
 function monthRows(m,y,loja){ return ALL.filter(e=>{ if(!e.date) return false; const d=new Date(e.date+'T00:00:00'); if(d.getMonth()+1!==m||d.getFullYear()!==y) return false; if(loja&&String(e.store_id)!==loja) return false; return true; }); }
 function totais(rows){ const t={rec:0,custo:0,mc:0,vendas:0}; rows.forEach(r=>{t.rec+=rev(r);t.custo+=custoDe(r);t.mc+=mcDe(r);t.vendas+=+r.quantity_sales||0;}); t.mcPct=t.rec?t.mc/t.rec*100:0; t.ticket=t.vendas?t.rec/t.vendas:0; return t; }
 
+// ── v192: Dias lançados por empresa ──────────────────────────────────────────
+// Janela de N dias até ONTEM (hoje nunca é cobrado — mesma regra do alerta das 19:00,
+// importacaoMetrizap.js). Por loja ativa: verde = lançado; verde escuro = lançado com R$ 0;
+// vermelho = sem lançamento DEPOIS do último dia lançado (falta importar); laranja = buraco no
+// meio (pode ser dia sem venda de verdade — loja pequena —, confira). Só lê ALL (sales_entries).
+function isoDia(d){ return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10); }
+function renderDiasLancados(){
+  const el=document.getElementById('dlCorpo'); if(!el) return;
+  const n=+document.getElementById('dlDias').value||30;
+  const ontem=new Date(); ontem.setDate(ontem.getDate()-1);
+  const dias=[]; for(let i=n-1;i>=0;i--){ const d=new Date(ontem); d.setDate(d.getDate()-i); dias.push(isoDia(d)); }
+  const de=dias[0], ate=dias[dias.length-1];
+  const porLoja={};
+  ALL.forEach(e=>{ const d=String(e.date||'').slice(0,10); if(d<de||d>ate) return; const k=String(e.store_id);
+    (porLoja[k]=porLoja[k]||{})[d]=((porLoja[k]||{})[d]||0)+rev(e); });
+  // último lançamento de todos os tempos (pra saber se a loja parou antes da janela)
+  const ultimoGeral={}; ALL.forEach(e=>{ const k=String(e.store_id), d=String(e.date||'').slice(0,10); if(d<=ate && (!ultimoGeral[k]||d>ultimoGeral[k])) ultimoGeral[k]=d; });
+  const lojas=[...ATIVAS].filter(id=>ultimoGeral[id]).sort((a,b)=>String(STORES[a]).localeCompare(String(STORES[b])));
+  if(!lojas.length){ el.innerHTML='<div style="color:var(--text-muted);font-size:13px">Nenhum lançamento encontrado.</div>'; return; }
+  const ddmm=iso=>iso.slice(8,10)+'/'+iso.slice(5,7);
+  let comFalta=0;
+  const linhas=lojas.map(id=>{
+    const m=porLoja[id]||{}, ult=ultimoGeral[id];
+    let falta=0, meio=0; const faltaDias=[];
+    const cel=dias.map(d=>{
+      const dom=new Date(d+'T12:00:00').getDay()===0?' dom':'';
+      if(m[d]!=null){ return `<i class="dl-d ${m[d]>0?'ok':'zero'}${dom}" title="${ddmm(d)} · lançado ${BRL(m[d])}"></i>`; }
+      if(d>ult){ falta++; faltaDias.push(d); return `<i class="dl-d falta${dom}" title="${ddmm(d)} · NÃO LANÇADO (depois do último lançamento)"></i>`; }
+      meio++; return `<i class="dl-d meio${dom}" title="${ddmm(d)} · sem lançamento (dia sem venda? confira)"></i>`;
+    }).join('');
+    if(falta) comFalta++;
+    const info = falta ? `<small style="color:#f85149">⛔ faltam ${falta} dia(s): ${faltaDias.length<=4?faltaDias.map(ddmm).join(', '):ddmm(faltaDias[0])+' a '+ddmm(faltaDias[faltaDias.length-1])}</small><button class="dl-btn" onclick="irImportar('${esc(id)}')">📤 Importar</button>`
+      : `<small style="color:#3fb950">✅ em dia · último ${ddmm(ult)}</small>`;
+    return `<div class="dl-lin"><div class="dl-nome">${esc(STORES[id])}${info}${meio?`<small style="color:#f59e0b">🟠 ${meio} dia(s) vazio(s) no meio</small>`:''}</div><div class="dl-dias">${cel}</div></div>`;
+  }).join('');
+  const cab=`<div class="dl-cab"><div></div><div class="dl-dias">${dias.map((d,i)=>`<span>${i%3===0||i===dias.length-1?d.slice(8,10):''}</span>`).join('')}</div></div>`;
+  el.innerHTML=`<div class="dl-resumo">${comFalta?`⚠️ <b style="color:#f85149">${comFalta} empresa(s)</b> com dia faltando até ontem (${ddmm(ate)}).`:`✅ Todas as empresas lançadas até ontem (${ddmm(ate)}).`}</div>
+    <div class="dl-tab">${cab}${linhas}</div>
+    <div class="dl-leg"><span><i style="background:#3fb950"></i>Lançado</span><span><i style="background:#2f6f3e"></i>Lançado com R$ 0</span><span><i style="background:#f85149"></i>Falta lançar (depois do último dia)</span><span><i style="background:#f59e0b"></i>Vazio no meio (dia sem venda? confira)</span><span>▁ domingo</span></div>`;
+}
+function irImportar(id){
+  const s=document.getElementById('impLoja'); if(s){ s.value=id; s.dispatchEvent(new Event('change')); s.scrollIntoView({behavior:'smooth',block:'center'}); s.focus(); }
+}
+
 function render(){
+  renderDiasLancados();
   const m=+document.getElementById('vcMes').value, y=+document.getElementById('vcAno').value, loja=document.getElementById('vcLoja').value;
   const rows=monthRows(m,y,loja);
   const gStore=goalsByStore(m,y);

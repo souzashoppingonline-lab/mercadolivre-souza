@@ -496,6 +496,9 @@ Um insert por item a cada execução do job `sync-catalog-competition` (append-o
 ### `promo_monitor` / `promo_monitor_eventos` — v136: Monitor de Promoções
 `migrate-v136.sql`. **`promo_monitor`** (1 linha por anúncio, `item_id` PK): `store_id`, `em_promo`, `preco_atual` (o que o comprador paga), `preco_cheio`, `desconto_pct`, `promo_tipo`, `ultimo_preco_promo` (preço da última promoção — "estava R$ X"), `entrou_em`, `saiu_em`, `verificado_em`, `fonte` (`sale_price`|`item`), `erro`. **`promo_monitor_eventos`**: `item_id`, `store_id`, `evento` (`entrou`|`saiu`), `preco_antes`, `preco_depois`, `desconto_pct`, `em`. Gravadas só pelo job `checkPromocoes` (worker, 30 min). Índices: `promo_monitor(saiu_em DESC) WHERE em_promo=false`, `promo_monitor_eventos(em DESC)`.
 
+### `preco_desejado` — v137: preço em que o dono quer o anúncio (Monitor de Promoções)
+`migrate-v137.sql`. `item_id` TEXT PK, `preco` NUMERIC > 0, `obs`, `atualizado_por` (username do login), `atualizado_em`. Gravada só por `PATCH /api/promo-monitor/preco-desejado/:itemId` (o job `checkPromocoes` nunca escreve aqui). Lida em `GET /api/promo-monitor` (LEFT JOIN).
+
 ### `promotions` — histórico de status de promoções por oferta
 ```
 id SERIAL PK, store_id BIGINT, offer_id TEXT, item_id, item_title TEXT

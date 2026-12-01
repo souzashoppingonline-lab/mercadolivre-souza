@@ -19,6 +19,7 @@
   .chip { background:var(--card2); border:1px solid var(--border); border-radius:20px; padding:4px 11px; color:var(--muted); }
   .chip b { color:var(--txt); }
   .chip a { color:var(--blue); text-decoration:none; }
+  button.chip { cursor:pointer; color:var(--txt); font:inherit; font-weight:700; } button.chip:hover { border-color:var(--blue); color:var(--blue); } button.chip:disabled { opacity:.6; cursor:wait; }
   .resumo { margin:16px 0; background:rgba(255,230,0,.07); border:1px solid rgba(255,230,0,.35); border-radius:14px; padding:14px 18px; font-size:15px; line-height:1.7; }
   .resumo b { color:var(--primary); }
   .kpis { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px; }
@@ -290,6 +291,15 @@ async function criarTarefa(acao, prioridade) {
   msg.className = 'msg ok'; msg.innerHTML = `✅ Tarefa "${esc(acao)}" criada em A Fazer — Manual. <a href="agenda-trello.html" target="_blank" rel="noopener" style="color:var(--blue)">Abrir Agenda ↗</a>`;
 }
 
+// v193.4: mesmo "🔄 Conferir agora" do Monitor de Promoções (POST /api/promo-monitor/conferir/:itemId).
+async function conferirPromo(btn) {
+  const txt = btn.textContent; btn.disabled = true; btn.textContent = '⏳ Conferindo…';
+  const r = await DB.conferirPromoAgora(RX.item.ml_id);
+  btn.disabled = false;
+  if (!r || r.error) { btn.textContent = txt; alert('Não conferiu: ' + ((r && r.error) || DB.lastError || 'sem resposta')); return; }
+  const estado = r.em_promo ? `🟢 Em promoção ${brl(r.preco_atual)}${r.desconto_pct ? ` (−${String(r.desconto_pct).replace('.', ',')}%)` : ''}` : `⚪ Sem promoção ${brl(r.preco_atual)}`;
+  btn.textContent = (r.evento === 'entrou' ? '🟢 Entrou — avisado · ' : r.evento === 'saiu' ? '🔴 Saiu — avisado · ' : '✅ ') + estado;
+}
 function render(d) {
   const it = d.item, c = d.cobertura || {}, p = d.previsao, t7 = seta(d.tendencia.unidades_7), t15 = seta(d.tendencia.unidades_15), tv = seta(d.tendencia.visitas_7);
   document.title = `Raio-X · ${it.title}`;
@@ -312,6 +322,7 @@ function render(d) {
           <span class="chip">📦 Estoque <b>${num(it.available_quantity)}</b></span>
           <span class="chip">${esc(it.ml_id)}</span>
           ${it.permalink ? `<span class="chip"><a href="${esc(it.permalink)}" target="_blank" rel="noopener">Ver no Mercado Livre ↗</a></span>` : ''}
+          ${it.marketplace === 'ML' ? `<button class="chip" onclick="conferirPromo(this)" title="Consulta só este anúncio no Mercado Livre agora (1 chamada, sem rate limit) — entrou/saiu da promoção → aviso no Telegram">🔄 Conferir promoção agora</button>` : ''}
         </div>
       </div>
     </div>

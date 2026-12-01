@@ -541,7 +541,8 @@ function renderMonitor() {
         <div class="mn-acoes"><button class="mn-btn mn-conf" onclick="mnConferir(this, '${mnEsc(x.item_id)}')" title="Perguntar ao Mercado Livre agora se o anúncio está em promoção (sem esperar os 30 min). Mudou → aviso no Telegram">🔄 Conferir agora</button>
           <button class="mn-btn" onclick="mnCopiar(this, '${mnEsc(x.item_id)}')" title="Copiar o código do anúncio">📋 Copiar MLB</button>
           <a class="mn-btn" href="https://www.mercadolivre.com.br/anuncios/${mnEsc(String(x.item_id).replace(/^MLB/i, 'MLB-'))}" target="_blank" rel="noopener" title="Abrir o anúncio no painel de vendedor do Mercado Livre (promoções, preço)">✏️ Painel ML ↗</a>
-          ${x.permalink ? `<a class="mn-btn" href="${mnEsc(x.permalink)}" target="_blank" rel="noopener" title="Ver o anúncio como o comprador vê">👁️ Anúncio ↗</a>` : ''}</div></div></div></td>
+          ${x.permalink ? `<a class="mn-btn" href="${mnEsc(x.permalink)}" target="_blank" rel="noopener" title="Ver o anúncio como o comprador vê">👁️ Anúncio ↗</a>` : ''}
+          <a class="mn-btn" href="anuncio-raio-x.html?item=${encodeURIComponent(x.item_id)}" target="_blank" rel="noopener" title="Abrir o Raio-X do anúncio (vendas, margem, concorrência)">🔬 Raio-X ↗</a></div></div></div></td>
       <td>${st}</td>
       <td class="tbl-price"><b>${mnBRL(x.preco_atual)}</b>${saiu && x.ultimo_preco_promo ? `<div class="mn-riscado">estava ${mnBRL(x.ultimo_preco_promo)}</div>` : ''}</td>
       <td>${mnCampoDesejado(x)}</td>

@@ -36,6 +36,9 @@
     .mn-st { display:inline-block; border-radius:12px; padding:3px 10px; font-size:11.5px; font-weight:800; white-space:nowrap; }
     .mn-st.saiu { background:rgba(231,76,60,.18); color:#ff6b6b; border:1px solid rgba(231,76,60,.5); } .mn-st.em { background:rgba(46,204,113,.15); color:#2ecc71; } .mn-st.sem { background:rgba(255,255,255,.06); color:var(--text-muted); }
     tr.mn-alerta td { background:rgba(231,76,60,.07); }
+    .mn-acoes { display:flex; gap:5px; margin-top:4px; flex-wrap:wrap; }
+    .mn-btn { background:var(--bg-card2, #272c35); border:1px solid var(--border); color:var(--text-main); border-radius:6px; padding:2px 8px; font-size:11px; font-weight:700; cursor:pointer; text-decoration:none; white-space:nowrap; }
+    .mn-btn:hover { border-color:var(--primary); color:var(--primary); } .mn-btn.ok { border-color:var(--green); color:var(--green); }
     .mn-riscado { text-decoration:line-through; color:var(--text-muted); font-size:11.5px; }
     /* Status badges */
     .badge-promo { font-size:11px; font-weight:700; padding:3px 8px; border-radius:4px; white-space:nowrap; }
@@ -438,6 +441,17 @@ const mnEsc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':
 const mnQuando = iso => { if (!iso) return '—'; const d = new Date(iso), h = new Date(); const mesmoDia = d.toDateString() === h.toDateString();
   return mesmoDia ? 'hoje ' + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); };
 const mnSaiuRecente = r => !r.em_promo && r.saiu_em && (Date.now() - new Date(r.saiu_em).getTime()) < 3 * 86400000;
+// Copia o MLB (v193.1, pedido do usuário). navigator.clipboard só funciona em https/localhost —
+// fallback com textarea pra garantir.
+async function mnCopiar(btn, mlb) {
+  let ok = false;
+  try { await navigator.clipboard.writeText(mlb); ok = true; } catch (_) {
+    const t = document.createElement('textarea'); t.value = mlb; t.style.position = 'fixed'; t.style.opacity = '0'; document.body.appendChild(t); t.select();
+    try { ok = document.execCommand('copy'); } catch (_) {} t.remove();
+  }
+  const txt = btn.textContent; btn.textContent = ok ? '✅ Copiado' : '⚠️ Não copiou'; btn.classList.toggle('ok', ok);
+  setTimeout(() => { btn.textContent = txt; btn.classList.remove('ok'); }, 1500);
+}
 function mnFiltro(f) { mnF = f; document.querySelectorAll('.mn-chip').forEach(c => c.classList.toggle('on', c.dataset.f === f)); renderMonitor(); }
 async function loadMonitor() {
   const params = {}; const loja = document.getElementById('mnLoja').value; const busca = document.getElementById('mnBusca').value.trim();
@@ -463,7 +477,10 @@ function renderMonitor() {
     const dia = (x.u30 || 0) / 30;
     return `<tr class="${saiu ? 'mn-alerta' : ''}">
       <td><div class="mn-item">${x.thumbnail ? `<img src="${mnEsc(x.thumbnail)}" alt="" loading="lazy">` : ''}<div>${x.permalink ? `<a href="${mnEsc(x.permalink)}" target="_blank" rel="noopener">${mnEsc(String(x.title || '').slice(0, 70))}</a>` : mnEsc(x.title)}
-        <div class="mn-sub">${mnEsc((x.loja || '').replace(/_/g, ' '))} · ${mnEsc(x.item_id)}${x.erro ? ` · ⚠️ última conferência falhou` : ''}</div></div></div></td>
+        <div class="mn-sub">${mnEsc((x.loja || '').replace(/_/g, ' '))} · ${mnEsc(x.item_id)}${x.erro ? ` · ⚠️ última conferência falhou` : ''}</div>
+        <div class="mn-acoes"><button class="mn-btn" onclick="mnCopiar(this, '${mnEsc(x.item_id)}')" title="Copiar o código do anúncio">📋 Copiar MLB</button>
+          <a class="mn-btn" href="https://www.mercadolivre.com.br/anuncios/${mnEsc(String(x.item_id).replace(/^MLB/i, 'MLB-'))}" target="_blank" rel="noopener" title="Abrir o anúncio no painel de vendedor do Mercado Livre (promoções, preço)">✏️ Painel ML ↗</a>
+          ${x.permalink ? `<a class="mn-btn" href="${mnEsc(x.permalink)}" target="_blank" rel="noopener" title="Ver o anúncio como o comprador vê">👁️ Anúncio ↗</a>` : ''}</div></div></div></td>
       <td>${st}</td>
       <td class="tbl-price"><b>${mnBRL(x.preco_atual)}</b>${saiu && x.ultimo_preco_promo ? `<div class="mn-riscado">estava ${mnBRL(x.ultimo_preco_promo)}</div>` : ''}</td>
       <td class="tbl-price">${x.em_promo ? mnBRL(x.preco_cheio) : '—'}</td>

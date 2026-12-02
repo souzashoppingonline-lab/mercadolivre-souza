@@ -29,3 +29,21 @@ test('cliente de uma compra só e nomes de pagamento', () => {
   assert.strictEqual(nomePagamento('account_money', 'account_money'), 'Saldo Mercado Pago');
   assert.strictEqual(nomePagamento(null, null), null);
 });
+
+test('perfil de compras: horário, dia, ritmo e atraso (v197)', () => {
+  const { perfilCompras } = require('../src/clienteResumo');
+  // 4 voltas a cada ~30 dias, sempre por volta de 20h (SP = 23h UTC), começo do mês
+  const ped = ['2026-07-02T23:10:00Z', '2026-08-01T23:30:00Z', '2026-08-01T23:40:00Z', '2026-09-02T22:50:00Z', '2026-10-03T23:05:00Z']
+    .map((d) => ({ date_created: d }));
+  const p = perfilCompras(ped, new Date('2026-12-02T15:00:00Z').getTime());
+  assert.strictEqual(p.compras, 5); assert.strictEqual(p.dias_de_compra, 4);
+  assert.deepStrictEqual(p.intervalos_dias, [30, 32, 31]); assert.strictEqual(p.intervalo_mediano, 31);
+  assert.strictEqual(p.regularidade, 'regular');
+  assert.strictEqual(p.turno_mais_comum.turno, 'noite'); assert.strictEqual(p.hora_mais_comum.hora, 20);
+  assert.strictEqual(p.periodo_mes_mais_comum.periodo, 'início do mês (1–10)');
+  assert.strictEqual(p.dias_entre_primeira_e_ultima, 93);
+  assert.strictEqual(p.proxima_compra_esperada, '2026-11-03');
+  assert.strictEqual(p.dias_sem_comprar, 59); assert.strictEqual(p.atraso_dias, 28); assert.strictEqual(p.situacao, 'atrasado');
+  assert.strictEqual(perfilCompras([]), null);
+  assert.strictEqual(perfilCompras([{ date_created: '2026-11-30T12:00:00Z' }], new Date('2026-12-02T12:00:00Z').getTime()).situacao, 'só uma volta');
+});

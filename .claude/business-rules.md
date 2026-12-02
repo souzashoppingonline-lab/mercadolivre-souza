@@ -674,3 +674,10 @@ Pedido do usuário: lembrar de mandar a lista de transmissão focando em quem n�
 - **O que comunicar** = os 12 anúncios que mais clientes sumidos compravam (com status/estoque/promoção atuais) — base pra escolher produto/cupom da comunicação.
 - **Lembrete** às 10:05 nos dias escolhidos (padrão seg e qui), por loja, só se houver sumidos e a loja não marcou envio hoje. Marcar "✅ Enviei hoje" grava quem/quando/o quê (`transmissao_envios`).
 - O ML também tem "Cupom de recompra" automático pros seguidores que compraram nos últimos 120 dias (configurado no painel) — complementa, não substitui.
+
+## Perfil do comprador (v197) — o que cada número significa
+
+- **Horários/dias** no fuso de São Paulo, sobre os pedidos não cancelados. Turnos: madrugada 0–6h, manhã 6–12h, tarde 12–18h, noite 18–24h. Período do mês: início 1–10, meio 11–20, fim 21–31.
+- **Ritmo** = intervalos entre **dias distintos** de compra; usa a **mediana** (não a média — uma volta muito atrasada não distorce). Regularidade pelo desvio relativo: < 0,35 regular, ≤ 0,8 variável, acima irregular (precisa de 3+ dias de compra).
+- **Próxima compra esperada** = último dia de compra + mediana. **Situação**: atrasado se passou mais que max(15 dias, metade do ritmo); "quase na hora" se passou até isso; senão "no ritmo".
+- **IA**: só quando o usuário pede (botão); a análise fica salva por comprador/escopo. A IA é instruída que o Canal de transmissão vai pra **todos os seguidores** (sem envio individual nem contato fora do ML) — a estratégia trata o comprador como representante de um grupo e diz quando/o que comunicar. O apelido do comprador não vai pra IA.

@@ -120,6 +120,7 @@ async function handleShipment({ resource, storeId }) {
        shipping_seller_reembolso = COALESCE($10, shipping_seller_reembolso),
        buyer_state_id = COALESCE($11, buyer_state_id),
        buyer_state_name = COALESCE($12, buyer_state_name),
+       buyer_city_name = COALESCE($13, buyer_city_name),
        updated_at = now()
      WHERE store_id = $7 AND shipping_id = $8
      RETURNING ml_id`,
@@ -136,6 +137,7 @@ async function handleShipment({ resource, storeId }) {
       sellerCost != null ? sellerReembolso : null, // só atualiza reembolso junto de um custo confirmado
       state?.id || null,
       state?.name || null,
+      ship?.receiver_address?.city?.name || null,   // v197: cidade (perfil do comprador)
     ]
   );
   if (!rows.length) return;
@@ -2362,12 +2364,14 @@ async function syncShippingStatus() {
                date_shipped=$5, date_delivered=$6, shipping_last_updated=$7,
                buyer_state_id = COALESCE($8, buyer_state_id),
                buyer_state_name = COALESCE($9, buyer_state_name),
+               buyer_city_name = COALESCE($10, buyer_city_name),
                updated_at=now()
              WHERE ml_id=$1`,
             [
               o.ml_id, ship?.status || null, ship?.substatus || null,
               sh.date_ready_to_ship || null, sh.date_shipped || null, sh.date_delivered || null,
               ship?.last_updated || null, state?.id || null, state?.name || null,
+              ship?.receiver_address?.city?.name || null,
             ]
           );
           updated++;

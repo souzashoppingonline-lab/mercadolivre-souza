@@ -88,6 +88,29 @@
     .rv-quem { background:none; border:1px solid var(--border); color:var(--primary); border-radius:6px; padding:1px 7px; font-size:11px; cursor:pointer; margin-top:4px; }
     .rv-ordem { background:var(--bg-card); color:#fff; border:1px solid var(--border); border-radius:8px; padding:5px 8px; font-size:12px; cursor:pointer; }
     .rv-dias-cel { font-weight:800; } .rv-dias-cel.f30 { color:#f2c94c; } .rv-dias-cel.f60 { color:#f2994a; } .rv-dias-cel.f90 { color:#ff7a6b; }
+    /* v197: perfil do comprador + estratégia da IA */
+    .pf-grade { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; margin-bottom:10px; }
+    .pf-it { background:rgba(255,255,255,.03); border:1px solid var(--border); border-radius:8px; padding:8px 10px; font-size:12px; color:var(--text-muted); }
+    .pf-it b { display:block; color:#fff; font-size:14px; margin-top:2px; } .pf-it b.verm { color:#ff8a7a; } .pf-it b.verde { color:#5fd38d; } .pf-it b.amar { color:#f2c94c; }
+    .pf-barras { display:grid; grid-template-columns:1fr 1.6fr; gap:14px; margin-top:6px; }
+    .pf-bar { display:flex; align-items:center; gap:6px; font-size:11.5px; color:var(--text-muted); margin:3px 0; }
+    .pf-bar span:first-child { width:62px; } .pf-bar .b { flex:1; height:8px; background:rgba(255,255,255,.05); border-radius:4px; overflow:hidden; }
+    .pf-bar .b i { display:block; height:100%; background:var(--primary); border-radius:4px; } .pf-bar span:last-child { width:18px; text-align:right; color:#fff; }
+    .pf-datas { display:flex; flex-wrap:wrap; gap:4px; margin-top:8px; } .pf-datas span { font-size:11px; background:rgba(255,255,255,.05); border-radius:5px; padding:2px 6px; color:#ddd; }
+    .pf-datas span small { color:var(--text-muted); }
+    .ia-btn { background:linear-gradient(135deg,#7c3aed,#2563eb); color:#fff; border:none; border-radius:9px; padding:10px 16px; font-weight:800; cursor:pointer; font-size:14px; }
+    .ia-btn:disabled { opacity:.65; cursor:wait; } .ia-btn.sec { background:none; border:1px solid var(--border); color:var(--text-muted); font-size:12px; padding:5px 10px; font-weight:600; }
+    .ia-caixa { border:1px solid rgba(124,58,237,.5); background:rgba(124,58,237,.06); border-radius:10px; padding:12px 14px; }
+    .ia-tipo { font-size:16px; font-weight:800; margin-bottom:4px; } .ia-perfil { font-size:13px; color:#ddd; margin-bottom:10px; line-height:1.45; }
+    .ia-quando { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin-bottom:10px; }
+    .ia-quando div { background:rgba(255,230,0,.07); border:1px solid rgba(255,230,0,.35); border-radius:8px; padding:8px 10px; font-size:11.5px; color:var(--text-muted); }
+    .ia-quando b { display:block; color:var(--primary); font-size:15px; margin-top:2px; }
+    .ia-sec { font-size:12px; color:var(--primary); font-weight:700; margin:10px 0 4px; } .ia-caixa ul { margin:0; padding-left:18px; font-size:13px; color:#ddd; } .ia-caixa li { margin:2px 0; }
+    .ia-msg { background:rgba(255,255,255,.05); border-left:3px solid var(--primary); border-radius:6px; padding:8px 10px; font-size:13px; color:#fff; white-space:pre-wrap; }
+    .ia-risco { font-size:11px; border-radius:5px; padding:2px 7px; font-weight:800; margin-left:6px; vertical-align:middle; }
+    .ia-risco.alto { background:rgba(231,76,60,.2); color:#ff8a7a; } .ia-risco.médio { background:rgba(242,201,76,.18); color:#f2c94c; } .ia-risco.baixo { background:rgba(39,174,96,.18); color:#5fd38d; }
+    .ia-meta { font-size:11px; color:var(--text-muted); margin-top:8px; display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; align-items:center; }
+    @media (max-width:760px) { .pf-grade { grid-template-columns:repeat(2,minmax(0,1fr)); } .pf-barras, .ia-quando { grid-template-columns:1fr; } }
     @media (max-width:760px) { .cm-kpis { grid-template-columns:repeat(2,minmax(0,1fr)); } .cm-grade { grid-template-columns:1fr; } .cm-caixa { padding:16px 14px; } }
   </style>
 </head>
@@ -220,6 +243,67 @@ async function abrirCliente(nick) {
   if (!d || d.error || !d.resumo) { corpo.innerHTML = `<div class="cm-nome">${esc(nick)}</div><div class="cm-vazio">Não consegui carregar: ${esc((d && d.error) || DB.lastError || 'sem resposta')}</div>`; return; }
   corpo.innerHTML = htmlCliente(d, st);
 }
+// ── v197: Perfil do comprador (calculado, sem IA) ──
+let CLI_ATUAL = null;
+const DS_CURTO = { domingo: 'Dom', segunda: 'Seg', 'terça': 'Ter', quarta: 'Qua', quinta: 'Qui', sexta: 'Sex', 'sábado': 'Sáb' };
+function htmlPerfil(r) {
+  const p = r.perfil; if (!p) return '';
+  const it = (l, v, cls = '') => `<div class="pf-it">${l}<b class="${cls}">${v}</b></div>`;
+  const sit = p.situacao === 'atrasado' ? ['verm', `⚠️ Atrasado ${p.atraso_dias} dias`] : p.situacao === 'quase na hora' ? ['amar', '⏰ Na hora de voltar'] : p.situacao === 'no ritmo' ? ['verde', '✅ Dentro do ritmo'] : ['', p.situacao === 'sumido' ? 'Sumido (1 volta só)' : 'Comprou num dia só'];
+  const ritmo = p.intervalo_mediano ? `a cada ~${p.intervalo_mediano} dias` : '—';
+  const pagto = (r.pagamentos[0] || {}).nome;
+  const grade = [
+    it('🕗 Horário que mais compra', p.hora_mais_comum ? `${String(p.hora_mais_comum.hora).padStart(2, '0')}h · ${p.turno_mais_comum.turno} (${p.turno_mais_comum.pct}%)` : '—'),
+    it('📅 Dia da semana', p.dia_semana_mais_comum ? `${p.dia_semana_mais_comum.dia} (${p.dia_semana_mais_comum.pct}%)` : '—'),
+    it('🗓️ Período do mês', p.periodo_mes_mais_comum ? `${p.periodo_mes_mais_comum.periodo.replace(' do mês', '')} (${p.periodo_mes_mais_comum.pct}%)` : '—'),
+    it('📍 Cidade / estado', esc([r.cidade, r.estado].filter(Boolean).join(' · ') || '—')),
+    it('🔁 Volta a comprar', `${ritmo}${p.regularidade ? ` · ${p.regularidade}` : ''}${p.intervalo_min != null && p.intervalo_max !== p.intervalo_min ? `<small style="display:block;color:var(--text-muted);font-weight:400;font-size:11px">entre ${p.intervalo_min} e ${p.intervalo_max} dias</small>` : ''}`),
+    it('↔️ 1ª → última compra', `${p.dias_entre_primeira_e_ultima} dias${p.compras_por_mes ? ` · ${String(p.compras_por_mes).replace('.', ',')}/mês` : ''}`),
+    it('⏳ Sem comprar há', `${p.dias_sem_comprar} dias${p.proxima_compra_esperada ? `<small style="display:block;color:var(--text-muted);font-weight:400;font-size:11px">esperado ${fmtD(p.proxima_compra_esperada + 'T12:00:00')}</small>` : ''}`),
+    it('📊 Situação', sit[1], sit[0]),
+    it('💳 Pagamento', esc(pagto || '—')),
+    it('↩️ Devoluções', r.devolucoes.length ? `${r.devolucoes.length} (${esc(r.devolucoes[0].reason || '—')})` : 'nenhuma', r.devolucoes.length ? 'verm' : 'verde'),
+  ].join('');
+  const maxT = Math.max(1, ...p.por_turno.map(x => x.n)), maxD = Math.max(1, ...p.por_dia_semana.map(x => x.n));
+  const bar = (l, n, max) => `<div class="pf-bar"><span>${l}</span><div class="b"><i style="width:${Math.round(100 * n / max)}%"></i></div><span>${n}</span></div>`;
+  return `<div class="cm-bloco"><h4>🧭 Perfil do comprador</h4><div class="pf-grade">${grade}</div>
+    <div class="pf-barras"><div>${p.por_turno.map(x => bar(x.turno, x.n, maxT)).join('')}</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;column-gap:12px">${p.por_dia_semana.map(x => bar(DS_CURTO[x.dia] || x.dia, x.n, maxD)).join('')}</div></div>
+    <div class="pf-datas">${p.datas.slice(-24).map((dt, i, arr) => { const k = p.datas.length - arr.length + i; const gap = k > 0 ? p.intervalos_dias[k - 1] : null; return `<span>${fmtD(dt + 'T12:00:00')}${gap != null ? ` <small>+${gap}d</small>` : ''}</span>`; }).join('')}</div></div>`;
+}
+// ── v197: Estratégia da IA (sob demanda; fica salva) ──
+function htmlIa(ia) {
+  if (!ia || !ia.analise) return `<h4>🧠 Estratégia de envio com IA</h4>
+    <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><button class="ia-btn" onclick="analisarIa(this)">🧠 Analisar perfil e montar estratégia</button>
+    <span class="cm-vazio">A IA lê datas, horários, ritmo, local, pagamento e devoluções e diz o melhor dia/horário pra mandar a comunicação no Canal de transmissão. Fica salvo.</span></div>`;
+  const a = ia.analise, lis = (l) => l && l.length ? `<ul>${l.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '';
+  return `<h4>🧠 Estratégia de envio com IA</h4><div class="ia-caixa">
+    <div class="ia-tipo">${esc(a.tipo || 'Perfil')}${a.risco_perda ? `<span class="ia-risco ${esc(a.risco_perda)}">risco de perder: ${esc(a.risco_perda)}</span>` : ''}</div>
+    <div class="ia-perfil">${esc(a.perfil)}${a.motivo_risco ? `<br><small style="color:var(--text-muted)">${esc(a.motivo_risco)}</small>` : ''}</div>
+    <div class="ia-quando"><div>📅 Melhor dia<b>${esc(a.melhor_dia_semana || '—')}</b></div><div>🕗 Melhor horário<b>${esc(a.melhor_horario || '—')}</b></div>
+      <div>🎯 Enviar em<b>${a.data_sugerida ? fmtD(a.data_sugerida + 'T12:00:00') : '—'}</b></div></div>
+    ${a.por_que_essa_data ? `<div class="cm-vazio" style="margin:-4px 0 6px">${esc(a.por_que_essa_data)}</div>` : ''}
+    ${a.padroes && a.padroes.length ? `<div class="ia-sec">🔎 Padrões</div>${lis(a.padroes)}` : ''}
+    ${a.estrategia && a.estrategia.length ? `<div class="ia-sec">🧭 Estratégia</div>${lis(a.estrategia)}` : ''}
+    ${a.mensagem_sugerida ? `<div class="ia-sec">✉️ Mensagem sugerida <button class="ia-btn sec" style="margin-left:6px" onclick="copiarMsgIa(this)">📋 Copiar</button></div><div class="ia-msg" id="iaMsg">${esc(a.mensagem_sugerida)}</div>` : ''}
+    ${a.produtos_destacar && a.produtos_destacar.length ? `<div class="ia-sec">📦 Destacar</div>${lis(a.produtos_destacar)}` : ''}
+    ${a.oferta_sugerida ? `<div class="ia-sec">🏷️ Oferta</div><div style="font-size:13px;color:#ddd">${esc(a.oferta_sugerida)}</div>` : ''}
+    ${a.alertas && a.alertas.length ? `<div class="ia-sec" style="color:#ff8a7a">⚠️ Atenção</div>${lis(a.alertas)}` : ''}
+    <div class="ia-meta"><span>Análise de ${fmtD(ia.gerado_em)}${ia.gerado_por ? ` · por ${esc(ia.gerado_por)}` : ''} · ${ia.pedidos || '?'} pedido(s)${a.confianca ? ` · confiança ${esc(a.confianca)}` : ''}</span>
+      <button class="ia-btn sec" onclick="analisarIa(this)">🔄 Refazer análise</button></div></div>`;
+}
+async function analisarIa(btn) {
+  if (!CLI_ATUAL) return;
+  const txt = btn.textContent; btn.disabled = true; btn.textContent = '⏳ A IA está analisando… (até 30 s)';
+  const r = await DB.analisarPerfilCliente(CLI_ATUAL.nick, CLI_ATUAL.st);
+  if (!r || r.error) { btn.disabled = false; btn.textContent = txt; alert('Não analisou: ' + ((r && r.error) || DB.lastError || 'sem resposta')); return; }
+  document.getElementById('iaBloco').innerHTML = htmlIa(r.ia);
+}
+async function copiarMsgIa(btn) {
+  const t = document.getElementById('iaMsg').textContent; let ok = false;
+  try { await navigator.clipboard.writeText(t); ok = true; } catch (_) { const x = document.createElement('textarea'); x.value = t; document.body.appendChild(x); x.select(); try { ok = document.execCommand('copy'); } catch (_) {} x.remove(); }
+  btn.textContent = ok ? '✅ Copiado' : '⚠️ Não copiou'; setTimeout(() => { btn.textContent = '📋 Copiar'; }, 1500);
+}
 function fecharCliente() { document.getElementById('cmFundo').classList.remove('on'); document.body.style.overflow = ''; }
 document.addEventListener('keydown', e => { if (e.key === 'Escape') fecharCliente(); });
 
@@ -228,7 +312,7 @@ function htmlCliente(d, st) {
   const novo = r.primeira && (Date.now() - new Date(r.primeira).getTime()) < 31 * 86400000 && r.dias_compra <= 1;
   const diasSem = r.ultima ? Math.floor((Date.now() - new Date(r.ultima).getTime()) / 86400000) : null;
   const tags = [
-    r.estado ? `<span class="cm-tag">📍 <b>${esc(r.estado)}</b></span>` : '',
+    r.estado || r.cidade ? `<span class="cm-tag">📍 <b>${esc([r.cidade, r.estado].filter(Boolean).join(' · '))}</b></span>` : '',
     r.dias_compra > 1 ? `<span class="cm-tag verde">🔁 Recorrente · comprou em <b>${r.dias_compra}</b> dias diferentes</span>` : novo ? '<span class="cm-tag verde">🆕 Cliente novo</span>' : '<span class="cm-tag">1 compra</span>',
     r.lojas.length > 1 ? `<span class="cm-tag">🏪 Compra em <b>${r.lojas.length}</b> lojas</span>` : '',
     r.cancelados.qtd ? `<span class="cm-tag verm">⊗ ${r.cancelados.qtd} cancelado(s) · ${fmt(r.cancelados.valor)}</span>` : '',
@@ -250,8 +334,11 @@ function htmlCliente(d, st) {
   const pags = r.pagamentos.length ? r.pagamentos.map(p => `<div class="cm-lin"><span>${esc(p.nome)}</span><span>${p.n}×</span></div>`).join('') : '<div class="cm-vazio">Sem dado de pagamento (só pedidos com pagamento sincronizado).</div>';
   const devs = r.devolucoes.length ? r.devolucoes.slice(0, 6).map(v => `<div class="cm-lin"><span>${esc(String(v.title || '').slice(0, 40))}<br><small style="color:var(--text-muted)">${esc(v.reason || '—')} · ${fmtD(v.date)}</small></span><span>${v.amount == null ? '' : fmt(v.amount)}</span></div>`).join('') : '<div class="cm-vazio">Nenhuma devolução. 👍</div>';
   const peds = (d.pedidos || []).slice(0, 15).map(p => `<tr class="${p.status === 'cancelled' ? 'canc' : ''}"><td>${fmtD(p.date_created)}</td><td>${esc(String(p.title || '').slice(0, 46))}</td><td>${esc(nomeLoja(p.loja))}</td><td>${p.quantity || 1}</td><td>${fmt(p.total_amount)}</td><td>${p.status === 'cancelled' ? '⊗ cancelado' : '✅'}</td></tr>`).join('');
+  CLI_ATUAL = { nick: d.nickname, st };
   return `<div class="cm-nome">👤 ${esc(d.nickname)}</div><div class="cm-tags">${tags}</div>
     <div class="cm-kpis">${kpis}</div>
+    ${htmlPerfil(r)}
+    <div class="cm-bloco" id="iaBloco">${htmlIa(d.ia)}</div>
     <div class="cm-grade">
       <div><div class="cm-bloco"><h4>🛒 O que comprou</h4>${prods}</div></div>
       <div>
@@ -288,7 +375,7 @@ function paramsLista() {
 }
 async function loadReativar() {
   const d = await DB.getReativar(paramsLista());
-  if (!d || d.error) { document.getElementById('rvLojas').innerHTML = `<div class="cm-vazio">Não consegui carregar: ${esc((d && d.error) || DB.lastError || '')}</div>`; return; }
+  if (!d || d.error || !d.lojas) { document.getElementById('rvLojas').innerHTML = `<div class="cm-vazio">Não consegui carregar: ${esc((d && d.error) || DB.lastError || '')}</div>`; return; }
   RV = d; document.getElementById('rvMinCompras').value = d.min_compras || 3;
   document.getElementById('rvMinTxt').textContent = (d.min_compras || 3) > 1 ? `${d.min_compras || 3}+ vezes` : '';
   renderReativar();

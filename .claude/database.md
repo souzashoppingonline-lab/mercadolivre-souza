@@ -179,6 +179,8 @@ buyer_state_id TEXT                      -- v104: state.id do comprador (ex. "BR
                                    -- ML (Shopee não expõe). Usado pro aviso "embale bem"
                                    -- fora de SP na Embalagem — ver embalagem.md.
 buyer_state_name TEXT                    -- v104: state.name (ex. "Bahia"), mesma origem acima
+buyer_city_name TEXT                     -- v140: receiver_address.city.name (mesma chamada do estado — handleShipment/syncShippingStatus;
+                                   -- pedido antigo sem cidade até o próximo webhook do envio). Perfil do comprador (modal de Clientes).
 updated_at TIMESTAMPTZ
 ```
 Campos exclusivos de cada marketplace **não** ficam em `orders` — vão para uma tabela auxiliar por marketplace (`amazon_order_data`, `shopee_order_data`). `orders` só guarda os campos comuns entre marketplaces.
@@ -495,6 +497,17 @@ Um insert por item a cada execução do job `sync-catalog-competition` (append-o
 
 ### `promo_monitor` / `promo_monitor_eventos` — v136: Monitor de Promoções
 `migrate-v136.sql`. **`promo_monitor`** (1 linha por anúncio, `item_id` PK): `store_id`, `em_promo`, `preco_atual` (o que o comprador paga), `preco_cheio`, `desconto_pct`, `promo_tipo`, `ultimo_preco_promo` (preço da última promoção — "estava R$ X"), `entrou_em`, `saiu_em`, `verificado_em`, `fonte` (`sale_price`|`item`), `erro`. **`promo_monitor_eventos`**: `item_id`, `store_id`, `evento` (`entrou`|`saiu`), `preco_antes`, `preco_depois`, `desconto_pct`, `em`. Gravadas só pelo job `checkPromocoes` (worker, 30 min). Índices: `promo_monitor(saiu_em DESC) WHERE em_promo=false`, `promo_monitor_eventos(em DESC)`.
+
+### `cliente_perfil_ia` — v140: última análise da IA do perfil do comprador (modal de Clientes)
+```
+buyer_nickname TEXT, escopo TEXT DEFAULT 'todas'  -- PK (buyer_nickname, escopo); escopo = store_id filtrado ou 'todas'
+analise JSONB     -- resposta normalizada (clientePerfilIa.normalizar): perfil, tipo, confianca, padroes, risco_perda, motivo_risco,
+                  -- melhor_dia_semana, melhor_horario, data_sugerida, por_que_essa_data, estrategia, mensagem_sugerida,
+                  -- produtos_destacar, oferta_sugerida, alertas
+base JSONB        -- o que a IA recebeu (montarEntrada — sem o apelido)
+pedidos INT, modelo TEXT, gerado_por TEXT, gerado_em TIMESTAMPTZ
+```
+v140 também recria `vw_ml_orders` (mesma definição) pra view enxergar `buyer_city_name` no mesmo `migrate`.
 
 ### `transmissao_envios` — v139: registro de envio no Canal de transmissão do ML (aba 📣 Reativar)
 ```

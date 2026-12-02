@@ -161,6 +161,7 @@ const DB = {
   async salvarLembreteTransmissao(dias)   { return this._patch('/transmissao/lembrete', { dias }); },
   async salvarMinComprasTransmissao(n)    { return this._patch('/transmissao/lembrete', { min_compras: n }); },   // v196.3
   async getCliente(id, params = {}) { return this._get(`/clientes/${encodeURIComponent(id)}`, params); },   // v195: modal do cliente
+  async analisarPerfilCliente(id, storeId) { return this._post(`/clientes/${encodeURIComponent(id)}/perfil-ia${storeId ? '?store_id=' + encodeURIComponent(storeId) : ''}`, {}); },   // v197: IA
 
   // ── Lojas ──────────────────────────────────────────────────
   async getLojas()                { return this._get('/lojas'); },

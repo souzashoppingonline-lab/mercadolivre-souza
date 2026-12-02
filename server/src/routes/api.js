@@ -2136,34 +2136,82 @@ router.get('/clientes', async (req, res) => {
 
 // v195: tudo do comprador pro modal da página Clientes (todo o histórico; `store_id` opcional).
 // `pedidos` (até 300, com loja/foto/pagamento) + `resumo` calculado em clienteResumo.js.
+// v197: + `resumo.perfil` (datas/horários/ritmo), `resumo.cidade` e a última análise da IA salva (`ia`).
+async function carregarCliente(nick, storeId) {
+  const [ped, dev, msg, ia] = await Promise.all([
+    pool.query(
+      `SELECT o.ml_id, o.item_id, o.title, o.quantity, o.unit_price, o.total_amount, o.status, o.date_created, o.store_id,
+              o.buyer_state_name, o.buyer_city_name, o.shipping_status, o.shipping_id, s.nickname AS loja, i.thumbnail, i.permalink,
+              pg.payment_type, pg.payment_method_id, pg.installments
+         FROM vw_ml_orders o
+         LEFT JOIN stores s ON s.id = o.store_id
+         LEFT JOIN items i ON i.ml_id = o.item_id
+         LEFT JOIN LATERAL (SELECT payment_type, payment_method_id, installments FROM ml_payments
+                             WHERE order_id = o.ml_id ORDER BY date_created DESC NULLS LAST LIMIT 1) pg ON true
+        WHERE o.buyer_nickname = $1 AND ($2 = '' OR o.store_id = $2::bigint)
+        ORDER BY o.date_created DESC LIMIT 300`, [nick, storeId]),
+    pool.query(
+      `SELECT title, reason, status, amount, date FROM returns
+        WHERE buyer_nickname = $1 AND ($2 = '' OR store_id = $2::bigint) ORDER BY date DESC NULLS LAST LIMIT 50`, [nick, storeId]),
+    pool.query(
+      `SELECT COUNT(*)::int AS conversas, MAX(last_message_date) AS ultima FROM messages
+        WHERE buyer_nickname = $1 AND ($2 = '' OR store_id = $2::bigint)`, [nick, storeId]),
+    pool.query(`SELECT analise, pedidos, modelo, gerado_por, gerado_em FROM cliente_perfil_ia WHERE buyer_nickname = $1 AND escopo = $2`,
+      [nick, storeId || 'todas']).catch(() => ({ rows: [] })),   // tabela v140 ainda não migrada → sem análise
+  ]);
+  const { resumirCliente } = require('../clienteResumo');
+  return { nickname: nick, resumo: resumirCliente(ped.rows, dev.rows), mensagens: msg.rows[0], pedidos: ped.rows, ia: ia.rows[0] || null };
+}
+
 router.get('/clientes/:nickname', async (req, res) => {
   try {
-    const nick = String(req.params.nickname || '');
-    const storeId = String(req.query.store_id || '');
-    const [ped, dev, msg] = await Promise.all([
-      pool.query(
-        `SELECT o.ml_id, o.item_id, o.title, o.quantity, o.unit_price, o.total_amount, o.status, o.date_created, o.store_id,
-                o.buyer_state_name, o.shipping_status, s.nickname AS loja, i.thumbnail, i.permalink,
-                pg.payment_type, pg.payment_method_id, pg.installments
-           FROM vw_ml_orders o
-           LEFT JOIN stores s ON s.id = o.store_id
-           LEFT JOIN items i ON i.ml_id = o.item_id
-           LEFT JOIN LATERAL (SELECT payment_type, payment_method_id, installments FROM ml_payments
-                               WHERE order_id = o.ml_id ORDER BY date_created DESC NULLS LAST LIMIT 1) pg ON true
-          WHERE o.buyer_nickname = $1 AND ($2 = '' OR o.store_id = $2::bigint)
-          ORDER BY o.date_created DESC LIMIT 300`, [nick, storeId]),
-      pool.query(
-        `SELECT title, reason, status, amount, date FROM returns
-          WHERE buyer_nickname = $1 AND ($2 = '' OR store_id = $2::bigint) ORDER BY date DESC NULLS LAST LIMIT 50`, [nick, storeId]),
-      pool.query(
-        `SELECT COUNT(*)::int AS conversas, MAX(last_message_date) AS ultima FROM messages
-          WHERE buyer_nickname = $1 AND ($2 = '' OR store_id = $2::bigint)`, [nick, storeId]),
-    ]);
-    const { resumirCliente } = require('../clienteResumo');
-    res.json({ nickname: nick, resumo: resumirCliente(ped.rows, dev.rows), mensagens: msg.rows[0], pedidos: ped.rows });
+    res.json(await carregarCliente(String(req.params.nickname || ''), String(req.query.store_id || '')));
   } catch (e) {
     console.error('[api/clientes/:nickname]', e.message);
     res.status(500).json({ error: e.message });
+  }
+});
+
+// v197: "🧠 Analisar perfil com IA" — ação explícita (custa tokens; resultado fica salvo em
+// cliente_perfil_ia e volta no GET acima). Sem cidade nos pedidos → busca a do último envio no ML
+// (1 chamada, ação explícita) e grava no pedido. Prompt/normalização em clientePerfilIa.js.
+router.post('/clientes/:nickname/perfil-ia', async (req, res) => {
+  const llm = require('../ai/llm');
+  if (!llm.isConfigured()) return res.status(400).json({ error: 'IA não configurada — defina ANTHROPIC_API_KEY no .env do servidor.' });
+  try {
+    const nick = String(req.params.nickname || ''), storeId = String(req.query.store_id || req.body?.store_id || '');
+    let d = await carregarCliente(nick, storeId);
+    if (!d.resumo.pedidos) return res.status(404).json({ error: 'cliente sem compras válidas' });
+    if (!d.resumo.cidade) {
+      const ult = d.pedidos.find((p) => p.shipping_id && p.status !== 'cancelled');
+      if (ult) {
+        try {
+          const ship = await require('../mlClient').getShipment(ult.shipping_id, ult.store_id);
+          const cidade = ship?.receiver_address?.city?.name || null, est = ship?.receiver_address?.state || null;
+          if (cidade || est) {
+            await pool.query(`UPDATE orders SET buyer_city_name = COALESCE($1, buyer_city_name), buyer_state_id = COALESCE($2, buyer_state_id),
+                                buyer_state_name = COALESCE($3, buyer_state_name) WHERE store_id = $4 AND shipping_id = $5`,
+              [cidade, est?.id || null, est?.name || null, ult.store_id, String(ult.shipping_id)]);
+            d = await carregarCliente(nick, storeId);
+          }
+        } catch (e) { console.warn('[perfil-ia] cidade não veio do ML:', e.message); }
+      }
+    }
+    const pia = require('../clientePerfilIa');
+    const entrada = pia.montarEntrada({ resumo: d.resumo, mensagens: d.mensagens });
+    const bruto = await llm.completeJson({ system: pia.SYSTEM, user: pia.montarPrompt(entrada), maxTokens: 1800, feature: 'perfil_cliente' });
+    const analise = pia.normalizar(bruto);
+    const { rows: [salvo] } = await pool.query(
+      `INSERT INTO cliente_perfil_ia (buyer_nickname, escopo, analise, base, pedidos, modelo, gerado_por, gerado_em)
+       VALUES ($1,$2,$3,$4,$5,$6,$7, now())
+       ON CONFLICT (buyer_nickname, escopo) DO UPDATE SET analise = EXCLUDED.analise, base = EXCLUDED.base, pedidos = EXCLUDED.pedidos,
+         modelo = EXCLUDED.modelo, gerado_por = EXCLUDED.gerado_por, gerado_em = now()
+       RETURNING analise, pedidos, modelo, gerado_por, gerado_em`,
+      [nick, storeId || 'todas', JSON.stringify(analise), JSON.stringify(entrada), d.resumo.pedidos, llm.DEFAULT_MODEL, req.staffUser?.username || null]);
+    res.json({ ok: true, ia: salvo, resumo: d.resumo });
+  } catch (e) {
+    console.error('[api/clientes/:nickname/perfil-ia]', e.message);
+    res.status(e.code === 'AI_NOT_CONFIGURED' ? 400 : 500).json({ error: e.message });
   }
 });
 

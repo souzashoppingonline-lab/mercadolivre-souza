@@ -3376,7 +3376,7 @@ router.get('/items/:item_id/promotion', async (req, res) => {
         const promos = Array.isArray(promoList) ? promoList : (promoList.results || []);
         for (const promo of promos) {
           try {
-            const promoItems = await ml.getPromotionItems(promo.id, Number(store_id), { limit: 100, promotionType: promo.type || null });
+            const promoItems = await ml.getPromotionItems(promo.id, Number(store_id), { limit: 49, promotionType: promo.type || null });
             const found = (Array.isArray(promoItems) ? promoItems : promoItems.results || [])
               .find(pi => pi.id === item_id || pi.item_id === item_id);
             if (found && !result.promotions.find(x => String(x.id) === String(promo.id))) {
@@ -3433,7 +3433,7 @@ router.get('/promocoes/campanha/:promotionId/elegibilidade', async (req, res) =>
     const ml = require('../mlClient');
     // v197.2: 1º pergunta pelo ANÚNCIO (todas as promoções dele, inclusive as que ele é candidato —
     // 1 chamada, sem limite de 100 itens da campanha). Plano B: itens da campanha (app_version=v2).
-    let found = null;
+    let found = null, via = 'anuncio', erroAnuncio = null;
     try {
       const porItem = await ml.getItemPromotions(item_id, Number(store_id));
       const lista = Array.isArray(porItem) ? porItem : (porItem.results || []);
@@ -3441,15 +3441,25 @@ router.get('/promocoes/campanha/:promotionId/elegibilidade', async (req, res) =>
       if (!found) return res.json({ item_id, promotion_id: promotionId, relacao: 'none', detalhe: null });
     } catch (e1) {
       console.warn('[promocoes/elegibilidade] por anúncio falhou, tentando pela campanha:', e1.message);
-      const data = await ml.getPromotionItems(promotionId, Number(store_id), { limit: 100, promotionType: promotion_type || null });
-      const itens = Array.isArray(data) ? data : (data.results || []);
-      found = itens.find(i => String(i.id || i.item_id) === String(item_id)) || null;
+      via = 'campanha'; erroAnuncio = e1.message;
+      // Percorre a campanha em páginas de 49 (limite do ML) até achar o anúncio — no máx. 20 páginas.
+      let offset = 0, searchAfter = null;
+      for (let pg = 0; pg < 20 && !found; pg++) {
+        const data = await ml.getPromotionItems(promotionId, Number(store_id), { limit: 49, offset, searchAfter, promotionType: promotion_type || null });
+        const itens = Array.isArray(data) ? data : (data.results || []);
+        found = itens.find(i => String(i.id || i.item_id) === String(item_id)) || null;
+        const paging = (data && data.paging) || {};
+        if (found || itens.length < 49) break;
+        if (paging.searchAfter || paging.search_after) searchAfter = paging.searchAfter || paging.search_after; else offset += itens.length;
+        if (paging.total != null && offset >= paging.total && !searchAfter) break;
+      }
     }
     res.json({
       item_id,
       promotion_id: promotionId,
       relacao: found ? (found.status || 'active') : 'none',
       detalhe: found || null,
+      via, erro_anuncio: erroAnuncio,   // v197.4: diagnóstico (por que a consulta pelo anúncio falhou)
     });
   } catch (e) {
     console.error('[promocoes/elegibilidade]', e.message);

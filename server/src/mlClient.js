@@ -318,8 +318,11 @@ module.exports = {
   // candidate) de um item específico antes de aderir.
   // v197.2: o ML passou a exigir `app_version=v2` (sem ele: HTTP 400 "Invalid app_version", visto em
   // produção 02/12/2026) e documenta `promotion_type` nessa rota — mandado quando conhecido.
-  getPromotionItems:   (promotionId, storeId, { limit = 100, offset = 0, promotionType = null } = {}) => {
-    const qs = new URLSearchParams({ app_version: 'v2', offset: String(offset), limit: String(limit) });
+  // v197.4: limite máximo do ML nessa rota é < 50 ("Invalid limit - limit must be lower than 50") →
+  // trava em 49. Páginas seguintes: `searchAfter` (paging.searchAfter da resposta) ou offset.
+  getPromotionItems:   (promotionId, storeId, { limit = 49, offset = 0, promotionType = null, searchAfter = null } = {}) => {
+    const qs = new URLSearchParams({ app_version: 'v2', limit: String(Math.min(Math.max(Number(limit) || 49, 1), 49)) });
+    if (searchAfter) qs.set('search_after', String(searchAfter)); else qs.set('offset', String(offset));
     if (promotionType) qs.set('promotion_type', promotionType);
     return get(`/seller-promotions/promotions/${promotionId}/items?${qs}`, storeId);
   },

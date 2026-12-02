@@ -1142,3 +1142,7 @@ Pedido do usuário: apagar Pedidos, Vendas Totais (`vendas.html`), Vendas Detalh
 ## v197 — Perfil do comprador: cálculo local + IA sob demanda e salva (02/12/2026)
 
 O perfil (horários, ritmo, atraso) é **calculado no servidor sem IA** (`clienteResumo.perfilCompras`, testado) e aparece na hora; a IA só interpreta esses números e escreve a estratégia, **quando o usuário clica** (custo por clique, ~centavos com Haiku) e o resultado fica em `cliente_perfil_ia` — reabrir o modal não gasta de novo. Cidade passou a ser gravada junto com o estado (mesma resposta de `/shipments`, zero chamada extra); pra pedidos antigos a análise busca só o envio do último pedido (1 chamada, ação explícita). Alternativa descartada: analisar todos os clientes automaticamente — custo alto e o canal do ML é por loja (não por cliente).
+
+## v197.2 — Seller Promotions: sempre `app_version=v2` (02/12/2026)
+
+`GET /seller-promotions/promotions/:id/items` começou a responder 400 "Invalid app_version" (aba Adicionar Promoções → Verificar item, campanhas UNHEALTHY_STOCK/SMART). Toda chamada `/seller-promotions/*` passa por `mlClient` com `app_version=v2` (e `promotion_type` quando conhecido). A elegibilidade passou a usar a consulta por anúncio (1 chamada, cobre campanhas com mais de 100 itens, onde a listagem da 1ª página não achava o anúncio); a listagem da campanha ficou como plano B.

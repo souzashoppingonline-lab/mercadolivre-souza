@@ -299,7 +299,7 @@ async function buscarAnuncioPromo() {
 async function verificarElegibilidade(promotionId, type, storeId, itemId, btn) {
   btn.disabled = true;
   const statusEl = document.getElementById(`camp-status-${promotionId}`);
-  const res = await DB.getPromoElegibilidade(promotionId, storeId, itemId);
+  const res = await DB.getPromoElegibilidade(promotionId, storeId, itemId, type);
   btn.disabled = false;
   if (!res || res.error) { statusEl.textContent = 'erro: ' + (res?.error || DB.lastError || '?'); return; }
 

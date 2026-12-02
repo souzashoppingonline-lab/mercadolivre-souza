@@ -499,7 +499,7 @@ const DB = {
   async salvarPrecoDesejado(itemId, preco, semPromocao) { return this._patch(`/promo-monitor/preco-desejado/${encodeURIComponent(itemId)}`, { preco, sem_promocao: !!semPromocao }); },   // v193.2/.3
   // Adicionar Promoções (aba) — ver/aderir/sair de campanha, sob demanda.
   async getPromoCampanhas(store_id)      { return this._get('/promocoes/campanhas', { store_id }); },
-  async getPromoElegibilidade(promotionId, store_id, item_id) { return this._get(`/promocoes/campanha/${promotionId}/elegibilidade`, { store_id, item_id }); },
+  async getPromoElegibilidade(promotionId, store_id, item_id, promotion_type) { return this._get(`/promocoes/campanha/${promotionId}/elegibilidade`, { store_id, item_id, ...(promotion_type ? { promotion_type } : {}) }); },
   async aderirPromocao(body)             { return this._post('/promocoes/aderir', body); },
   async sairPromocao(body)               { return this._post('/promocoes/sair', body); },
 

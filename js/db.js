@@ -156,6 +156,9 @@ const DB = {
 
   // ── Clientes ───────────────────────────────────────────────
   async getClientes(params = {})  { return this._get('/clientes', params); },
+  async getReativar(params = {})          { return this._get('/transmissao/reativar', params); },   // v196
+  async marcarTransmissaoEnviada(storeId, obs) { return this._post('/transmissao/enviado', { store_id: storeId, obs }); },
+  async salvarLembreteTransmissao(dias)   { return this._patch('/transmissao/lembrete', { dias }); },
   async getCliente(id, params = {}) { return this._get(`/clientes/${encodeURIComponent(id)}`, params); },   // v195: modal do cliente
 
   // ── Lojas ──────────────────────────────────────────────────

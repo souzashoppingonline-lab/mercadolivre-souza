@@ -46,6 +46,40 @@
     .cm-ped th { text-align:left; color:var(--text-muted); font-weight:600; padding:6px 6px; border-bottom:1px solid var(--border); }
     .cm-ped td { padding:6px; border-bottom:1px solid rgba(255,255,255,.04); }
     .cm-ped tr.canc td { color:#ff8a7a; text-decoration:line-through; } .cm-ped tr.canc td:last-child { text-decoration:none; }
+    /* v196: abas + Reativar (Canal de transmissão) */
+    #viewReativar, #viewReativar .card, .rv-intro, .rv-intro > div { min-width:0; max-width:100%; }
+    .cl-abas { display:flex; gap:8px; margin-bottom:16px; flex-wrap:wrap; }
+    .cl-aba { background:var(--bg-card); border:1px solid var(--border); color:var(--text-muted); border-radius:8px; padding:9px 16px; font-weight:700; cursor:pointer; font-size:14px; }
+    .cl-aba.on { background:var(--primary); color:#111; border-color:var(--primary); }
+    .cl-aba .bdg { background:#e74c3c; color:#fff; border-radius:10px; padding:0 7px; font-size:11px; margin-left:6px; }
+    .rv-intro { background:var(--bg-card); border:1px solid var(--border); border-radius:12px; padding:14px 16px; margin-bottom:14px; display:flex; gap:16px; flex-wrap:wrap; align-items:center; justify-content:space-between; }
+    .rv-intro p { margin:0; min-width:0; flex:1 1 280px; font-size:13px; color:var(--text-muted); max-width:620px; } .rv-intro p b { color:#fff; }
+    .rv-dias { display:flex; gap:6px; align-items:center; flex-wrap:wrap; font-size:13px; }
+    .rv-dias label { display:inline-flex; align-items:center; gap:4px; background:rgba(255,255,255,.04); border:1px solid var(--border); border-radius:16px; padding:3px 9px; cursor:pointer; }
+    .rv-dias label.on { border-color:var(--primary); color:var(--primary); }
+    .rv-dias input { accent-color:#FFE600; }
+    .rv-lojas { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr)); gap:12px; margin-bottom:14px; }
+    .rv-loja { background:var(--bg-card); border:1px solid var(--border); border-radius:12px; padding:14px 16px; }
+    .rv-loja h4 { margin:0 0 8px; font-size:15px; }
+    .rv-tot { font-size:26px; font-weight:800; } .rv-tot small { font-size:12px; color:var(--text-muted); font-weight:400; }
+    .rv-fx { display:flex; gap:6px; margin:8px 0; flex-wrap:wrap; }
+    .rv-fx span { font-size:12px; border-radius:6px; padding:3px 8px; background:rgba(255,255,255,.05); }
+    .rv-fx .f30 { color:#f2c94c; } .rv-fx .f60 { color:#f2994a; } .rv-fx .f90 { color:#ff7a6b; }
+    .rv-env { font-size:12px; color:var(--text-muted); margin:6px 0 10px; } .rv-env b { color:#fff; } .rv-env .atras { color:#ff7a6b; font-weight:700; }
+    .rv-btn { background:var(--green); color:#fff; border:none; border-radius:8px; padding:8px 12px; font-weight:800; cursor:pointer; width:100%; font-size:13px; }
+    .rv-btn:disabled { opacity:.6; cursor:wait; } .rv-btn.feito { background:rgba(39,174,96,.18); color:#5fd38d; }
+    .rv-prods { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(270px,100%),1fr)); gap:8px; }
+    .rv-prod { display:flex; gap:10px; align-items:center; background:rgba(255,255,255,.02); border:1px solid var(--border); border-radius:10px; padding:8px 10px; }
+    .rv-prod img, .rv-prod .ph { width:46px; height:46px; border-radius:6px; object-fit:cover; background:#fff; flex:0 0 46px; }
+    .rv-prod .ph { background:rgba(255,255,255,.06); display:flex; align-items:center; justify-content:center; }
+    .rv-prod .t { min-width:0; font-size:12.5px; } .rv-prod .t a { color:#fff; text-decoration:none; } .rv-prod .t a:hover { color:var(--primary); }
+    .rv-prod .t small { display:block; color:var(--text-muted); font-size:11px; margin-top:2px; }
+    .rv-sel { font-size:10.5px; border-radius:5px; padding:1px 6px; font-weight:700; margin-left:4px; white-space:nowrap; }
+    .rv-sel.promo { background:rgba(39,174,96,.18); color:#5fd38d; } .rv-sel.off { background:rgba(231,76,60,.18); color:#ff8a7a; }
+    .rv-chips { display:flex; gap:6px; flex-wrap:wrap; }
+    .rv-chip { background:transparent; border:1px solid var(--border); color:var(--text-muted); border-radius:16px; padding:4px 11px; font-size:12px; cursor:pointer; }
+    .rv-chip.on { border-color:var(--primary); color:var(--primary); font-weight:700; }
+    .rv-dias-cel { font-weight:800; } .rv-dias-cel.f30 { color:#f2c94c; } .rv-dias-cel.f60 { color:#f2994a; } .rv-dias-cel.f90 { color:#ff7a6b; }
     @media (max-width:760px) { .cm-kpis { grid-template-columns:repeat(2,minmax(0,1fr)); } .cm-grade { grid-template-columns:1fr; } .cm-caixa { padding:16px 14px; } }
   </style>
 </head>
@@ -55,6 +89,36 @@
   <main class="main-content">
     <div id="app-topbar"></div>
     <div class="content-area">
+      <div class="cl-abas">
+        <button class="cl-aba on" data-aba="clientes" onclick="trocarAba('clientes')">👥 Clientes</button>
+        <button class="cl-aba" data-aba="reativar" onclick="trocarAba('reativar')">📣 Reativar (30+ dias)<span class="bdg" id="rvBdg" hidden></span></button>
+      </div>
+      <div id="viewReativar" hidden>
+        <div class="rv-intro">
+          <p>Clientes que já compraram na loja e <b>não compram há mais de 30 dias</b>. Use isso pra montar a comunicação no <b>Canal de transmissão do Mercado Livre</b> (vai pros seguidores da loja — o envio é feito no painel do ML) e depois marque <b>✅ Enviei hoje</b> na loja.</p>
+          <div><div style="font-size:12px;color:var(--text-muted);margin-bottom:5px">🔔 Lembrete no Telegram/Tela Telegram às 10:05 em: <span id="rvSalvo" style="color:var(--green)"></span></div><div class="rv-dias" id="rvDias"></div></div>
+        </div>
+        <div class="rv-lojas" id="rvLojas"><div class="cm-vazio">Carregando…</div></div>
+        <div class="card" style="margin-bottom:14px">
+          <div class="card-header"><h3>💡 O que comunicar <small style="font-weight:400;color:var(--text-muted);font-size:12px">— o que esses clientes mais compravam</small></h3></div>
+          <div class="rv-prods" id="rvProds" style="padding:0 16px 16px"></div>
+        </div>
+        <div class="card">
+          <div class="card-header">
+            <h3>Clientes sem comprar <small style="font-weight:400;color:var(--text-muted);font-size:12px">— maior valor primeiro · clique para ver o cliente</small></h3>
+            <div class="rv-chips" id="rvChips">
+              <button class="rv-chip on" data-f="">Todos</button><button class="rv-chip" data-f="30-60">30–60 dias</button><button class="rv-chip" data-f="60-90">60–90 dias</button><button class="rv-chip" data-f="90+">90+ dias</button>
+            </div>
+          </div>
+          <div class="table-responsive">
+            <table class="data-table">
+              <thead><tr><th>Cliente</th><th>Loja</th><th>Compras</th><th>Total gasto</th><th>Última compra</th><th>Sem comprar</th><th>O que mais comprava</th></tr></thead>
+              <tbody id="rvTabela"><tr><td colspan="7" class="empty-state">Carregando…</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+      <div id="viewClientes">
       <div class="card-grid">
         <div class="stat-card"><div class="label">Total Clientes</div><div class="value" id="totalClientes">—</div><div class="sub-card">compraram nos últimos 12 meses</div></div>
         <div class="stat-card"><div class="label">Novos Este Mês</div><div class="value" id="novosMes" style="color:var(--green)">—</div><div class="sub-card">1ª compra da vida neste mês</div></div>
@@ -78,6 +142,7 @@
             <tbody id="clientesTable"><tr><td colspan="5" class="empty-state">Carregando...</td></tr></tbody>
           </table>
         </div>
+      </div>
       </div>
     </div>
   </main>
@@ -176,8 +241,77 @@ function htmlCliente(d, st) {
     <div class="cm-vazio" style="margin-top:10px">O Mercado Livre não informa telefone, e-mail nem endereço completo do comprador.</div>`;
 }
 
+// ── Aba 📣 Reativar (v196) — Canal de transmissão do ML ──
+let RV = null, rvF = '';
+const DIAS_SEM = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+function trocarAba(a) {
+  document.querySelectorAll('.cl-aba').forEach(b => b.classList.toggle('on', b.dataset.aba === a));
+  document.getElementById('viewClientes').hidden = a !== 'clientes';
+  document.getElementById('viewReativar').hidden = a !== 'reativar';
+  try { history.replaceState(null, '', a === 'reativar' ? '#reativar' : location.pathname); } catch (_) {}
+  if (a === 'reativar' && !RV) loadReativar();
+}
+async function loadReativar() {
+  const st = lojaAtiva();
+  const d = await DB.getReativar(st ? { store_id: st } : {});
+  if (!d || d.error) { document.getElementById('rvLojas').innerHTML = `<div class="cm-vazio">Não consegui carregar: ${esc((d && d.error) || DB.lastError || '')}</div>`; return; }
+  RV = d; renderReativar();
+}
+const haDias = iso => { if (!iso) return null; return Math.floor((Date.now() - new Date(iso).getTime()) / 86400000); };
+function renderReativar() {
+  const d = RV;
+  const tot = d.lojas.reduce((s, l) => s + l.a30 + l.a60 + l.a90, 0);
+  const bdg = document.getElementById('rvBdg'); bdg.hidden = !tot; bdg.textContent = tot.toLocaleString('pt-BR');
+  const dias = (d.lembrete && d.lembrete.dias) || [];
+  document.getElementById('rvDias').innerHTML = DIAS_SEM.map((n, i) => `<label class="${dias.includes(i) ? 'on' : ''}"><input type="checkbox" value="${i}" ${dias.includes(i) ? 'checked' : ''} onchange="salvarDias()"> ${n}</label>`).join('')
+    + (d.lembrete && d.lembrete.ativo === false ? '<span style="color:#ff8a7a;font-size:12px">⚠️ desligado no Monitor & Telegram</span>' : '');
+  document.getElementById('rvLojas').innerHTML = d.lojas.length ? d.lojas.map(l => {
+    const t = l.a30 + l.a60 + l.a90, h = haDias(l.ultimo_envio);
+    const env = h == null ? '<span class="atras">nenhum envio registrado</span>' : h === 0 ? '<b>hoje</b>' : `<b class="${h >= 7 ? 'atras' : ''}">há ${h} dia(s)</b>`;
+    return `<div class="rv-loja"><h4>🏪 ${esc(nomeLoja(l.loja))}</h4>
+      <div class="rv-tot">${t.toLocaleString('pt-BR')} <small>clientes sem comprar · já gastaram ${fmt(l.gasto)}</small></div>
+      <div class="rv-fx"><span class="f30">30–60 d: <b>${l.a30}</b></span><span class="f60">60–90 d: <b>${l.a60}</b></span><span class="f90">90+ d: <b>${l.a90}</b></span></div>
+      <div class="rv-env">📨 Último envio registrado: ${env}${l.ultimo_envio_por ? ` · por ${esc(l.ultimo_envio_por)}` : ''}</div>
+      <button class="rv-btn${h === 0 ? ' feito' : ''}" onclick="marcarEnviado(this, '${esc(l.store_id)}')">${h === 0 ? '✅ Enviado hoje — registrar de novo' : '✅ Enviei a comunicação hoje'}</button></div>`;
+  }).join('') : '<div class="cm-vazio">Nenhum cliente sumido há 30+ dias. 🎉</div>';
+  document.getElementById('rvProds').innerHTML = d.produtos.length ? d.produtos.map(p => {
+    const inativo = p.status && p.status !== 'active', semEst = p.available_quantity != null && Number(p.available_quantity) <= 0;
+    return `<div class="rv-prod">${p.thumbnail ? `<img src="${esc(p.thumbnail)}" alt="" loading="lazy">` : '<div class="ph">📦</div>'}
+      <div class="t"><a href="anuncio-raio-x.html?item=${encodeURIComponent(p.item_id)}" target="_blank" rel="noopener" title="Abrir o Raio-X">${esc(String(p.title || p.item_id).slice(0, 70))}</a>
+        <small>👥 ${p.clientes} cliente(s) sumido(s) compravam · ${p.price != null ? fmt(p.price) : '—'}${p.em_promo ? `<span class="rv-sel promo">🟢 promo${p.desconto_pct ? ' −' + String(p.desconto_pct).replace('.', ',') + '%' : ''}</span>` : ''}${inativo ? '<span class="rv-sel off">anúncio pausado</span>' : semEst ? '<span class="rv-sel off">sem estoque</span>' : ''}</small></div></div>`;
+  }).join('') : '<div class="cm-vazio">—</div>';
+  renderRvTabela();
+}
+function renderRvTabela() {
+  const lista = RV.clientes.filter(c => !rvF || c.faixa === rvF);
+  document.getElementById('rvTabela').innerHTML = lista.length ? lista.map(c => `<tr class="cli" data-nick="${esc(c.nickname)}">
+      <td>${esc(c.nickname)}</td><td>${esc(nomeLoja(c.loja))}</td><td>${c.pedidos}</td><td>${fmt(c.gasto)}</td><td>${fmtD(c.ultima)}</td>
+      <td><span class="rv-dias-cel ${c.dias >= 90 ? 'f90' : c.dias >= 60 ? 'f60' : 'f30'}">${c.dias} dias</span></td><td style="max-width:280px">${esc(String(c.produto || '—').slice(0, 60))}</td></tr>`).join('')
+    : '<tr><td colspan="7" class="empty-state">Ninguém nessa faixa.</td></tr>';
+}
+document.getElementById('rvChips').addEventListener('click', e => { const b = e.target.closest('.rv-chip'); if (!b) return; rvF = b.dataset.f; document.querySelectorAll('.rv-chip').forEach(x => x.classList.toggle('on', x === b)); renderRvTabela(); });
+document.getElementById('rvTabela').addEventListener('click', e => { const tr = e.target.closest('tr.cli'); if (tr) abrirCliente(tr.dataset.nick); });
+async function salvarDias() {
+  const dias = [...document.querySelectorAll('#rvDias input:checked')].map(i => Number(i.value));
+  const r = await DB.salvarLembreteTransmissao(dias);
+  const el = document.getElementById('rvSalvo');
+  if (!r || r.error) { el.style.color = '#ff8a7a'; el.textContent = 'não salvou'; return; }
+  RV.lembrete.dias = r.dias; el.style.color = 'var(--green)'; el.textContent = r.dias.length ? '✓ salvo' : '✓ salvo (sem lembrete)';
+  document.querySelectorAll('#rvDias label').forEach((l, i) => l.classList.toggle('on', r.dias.includes(i)));
+  setTimeout(() => { el.textContent = ''; }, 2500);
+}
+async function marcarEnviado(btn, storeId) {
+  const obs = prompt('Enviou a comunicação no Canal de transmissão do ML?\nSe quiser, anote o que foi (ex.: cupom 10% anti mofo). Pode deixar em branco.', '');
+  if (obs === null) return;
+  btn.disabled = true; btn.textContent = '⏳ Registrando…';
+  const r = await DB.marcarTransmissaoEnviada(storeId, obs);
+  if (!r || r.error) { btn.disabled = false; btn.textContent = '✅ Enviei a comunicação hoje'; alert('Não registrou: ' + ((r && r.error) || DB.lastError || '')); return; }
+  RV = null; loadReativar();
+}
+
 document.getElementById('search').addEventListener('input', () => { clearTimeout(_busca); _busca = setTimeout(load, 300); });
-window.addEventListener('storeChanged', load);
+window.addEventListener('storeChanged', () => { load(); RV = null; if (!document.getElementById('viewReativar').hidden) loadReativar(); });
+if (location.hash === '#reativar') trocarAba('reativar'); else loadReativar();   // carrega em segundo plano pro número na aba
 WS.on('order_updated', load);
 WS.on('_connected', ()=>{ const el=document.getElementById('wsStatus'); if(el) el.innerHTML='<i class="fas fa-circle" style="color:var(--green);font-size:8px"></i> ao vivo'; });
 load();

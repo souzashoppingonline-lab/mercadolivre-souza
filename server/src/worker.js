@@ -714,6 +714,32 @@ async function enviarFullResumo() {   // trabalho sem reagendar (comando manual 
     console.log(`[full-resumo] ${zerados.length} zerado(s) no Full, ${saidas.length} saída(s) e ${entradas.length} entrada(s) em 24h`);
   } catch (e) { console.error('[full-resumo] erro:', e.message); }
 }
+// ── Lembrete do Canal de transmissão do ML (v196) — 10:05, nos dias escolhidos na aba
+// Clientes → 📣 Reativar (app_config transmissao_lembrete_dias, padrão seg/qui). Por loja:
+// clientes 30+ dias sem comprar, último envio registrado e o que eles compravam. Loja que já
+// marcou "enviei" hoje fica de fora. Telegram tg_transmissao (também na Tela Telegram).
+// `forcar` (comando manual `transmissao`) ignora o dia da semana.
+async function enviarLembreteTransmissao({ forcar = false } = {}) {
+  const tr = require('./transmissao');
+  const { rows } = await pool.query(`SELECT value FROM app_config WHERE key = 'transmissao_lembrete_dias'`);
+  const dias = tr.lerDias(rows[0] ? rows[0].value : '1,4');
+  if (!forcar && !dias.includes(tr.diaSemanaSP())) return;
+  const { carregarReativar } = require('./transmissaoDados');
+  const { rows: lojas } = await pool.query(`SELECT id FROM vw_ml_stores WHERE access_token IS NOT NULL ORDER BY id`);
+  const resumo = [];
+  for (const l of lojas) {
+    const d = await carregarReativar({ pool, storeId: String(l.id), limite: 1 });
+    if (d.lojas[0]) resumo.push({ ...d.lojas[0], produtos: d.produtos });
+  }
+  const texto = tr.textoLembrete(resumo);
+  if (texto) await tgNotify('tg_transmissao', texto);
+  console.log(`[transmissao] lembrete ${texto ? 'enviado' : 'sem pendência'} (${resumo.length} loja(s) com clientes 30+ dias)`);
+}
+async function checkTransmissao() {   // agendada: roda e reagenda (cadeia única)
+  try { await enviarLembreteTransmissao(); } catch (e) { console.error('[transmissao] erro:', e.message); }
+  finally { scheduleAt(10, 5, checkTransmissao, 'transmissao'); }
+}
+
 async function checkFullResumo() {   // agendada: roda e reagenda (cadeia única)
   try { await enviarFullResumo(); } finally { scheduleAt(8, 40, checkFullResumo, 'full-resumo'); }
 }
@@ -4511,6 +4537,7 @@ scheduleAt(6, 10,  emailDailyReports, 'email-diario');
 scheduleAt(6, 20,  checkOutlierEstatistico, 'outlier-check');
 scheduleAt(6, 25,  checkQuedaProdutos, 'queda-produtos');
 scheduleAt(8, 40,  checkFullResumo, 'full-resumo');   // Monitor do Full (v190)
+scheduleAt(10, 5,  checkTransmissao, 'transmissao');   // Lembrete do Canal de transmissão (v196)
 scheduleAt(19, 0,  checkImportacaoMetrizap, 'importacao-metrizap');
 scheduleAt(7,  0,  checkDividasPush, 'dividas-push');
 scheduleAt(19, 0,  checkDividasLembrete, 'dividas-lembrete');
@@ -4576,6 +4603,7 @@ cmdSub.on('message', (channel, msg) => {
       'outlier-check': 'checkOutlierEstatistico', 'taxa-devolucao': 'checkTaxaDevolucaoAlta',
       'queda-produtos': 'checkQuedaProdutos',
       'full-resumo': 'checkFullResumo',
+      'transmissao': 'checkTransmissao',
       'cancelamentos-ml': 'checkCancelamentosML',
       'promo-monitor': 'checkPromocoes',
       'importacao-metrizap': 'runImportacaoMetrizap',
@@ -4725,6 +4753,10 @@ cmdSub.on('message', (channel, msg) => {
     if (cmd === 'checkCancelamentosML') {
       console.log('[worker] checkCancelamentosML disparado manualmente');
       revisarCancelamentosML().catch(e => console.error('[worker] checkCancelamentosML erro:', e.message));
+    }
+    if (cmd === 'checkTransmissao') {
+      console.log('[worker] checkTransmissao disparado manualmente (ignora o dia da semana)');
+      enviarLembreteTransmissao({ forcar: true }).catch(e => console.error('[worker] checkTransmissao erro:', e.message));
     }
     if (cmd === 'checkFullResumo') {
       console.log('[worker] checkFullResumo disparado manualmente');

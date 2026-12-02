@@ -496,6 +496,17 @@ Um insert por item a cada execução do job `sync-catalog-competition` (append-o
 ### `promo_monitor` / `promo_monitor_eventos` — v136: Monitor de Promoções
 `migrate-v136.sql`. **`promo_monitor`** (1 linha por anúncio, `item_id` PK): `store_id`, `em_promo`, `preco_atual` (o que o comprador paga), `preco_cheio`, `desconto_pct`, `promo_tipo`, `ultimo_preco_promo` (preço da última promoção — "estava R$ X"), `entrou_em`, `saiu_em`, `verificado_em`, `fonte` (`sale_price`|`item`), `erro`. **`promo_monitor_eventos`**: `item_id`, `store_id`, `evento` (`entrou`|`saiu`), `preco_antes`, `preco_depois`, `desconto_pct`, `em`. Gravadas só pelo job `checkPromocoes` (worker, 30 min). Índices: `promo_monitor(saiu_em DESC) WHERE em_promo=false`, `promo_monitor_eventos(em DESC)`.
 
+### `transmissao_envios` — v139: registro de envio no Canal de transmissão do ML (aba 📣 Reativar)
+```
+id BIGSERIAL PK
+store_id BIGINT FK stores (ON DELETE CASCADE)
+enviado_em TIMESTAMPTZ DEFAULT now()
+enviado_por TEXT      -- usuário logado (staff)
+obs TEXT              -- o que foi enviado (opcional, até 300)
+clientes_30 INT       -- quantos clientes estavam 30+ dias sem comprar na loja no momento
+```
+Índice `(store_id, enviado_em DESC)`. O envio em si é no painel do ML (a API não expõe o canal — `GET /users/:id/followers` = 404, confirmado 02/12/2026). v139 também cria `orders_buyer_nickname_idx (buyer_nickname, date_created DESC)` (Clientes: lista, modal e Reativar) e as chaves `app_config` `tg_transmissao='true'` e `transmissao_lembrete_dias='1,4'`.
+
 ### `preco_desejado` — v137: preço em que o dono quer o anúncio (Monitor de Promoções)
 `migrate-v137.sql`. `item_id` TEXT PK, `preco` NUMERIC > 0 (**v138**: opcional), **`sem_promocao` BOOLEAN (v138)** — anúncio ranqueado sem promoção, `obs`, `atualizado_por` (username do login), `atualizado_em`. Gravada só por `PATCH /api/promo-monitor/preco-desejado/:itemId` (o job `checkPromocoes` nunca escreve aqui). Lida em `GET /api/promo-monitor` (LEFT JOIN).
 

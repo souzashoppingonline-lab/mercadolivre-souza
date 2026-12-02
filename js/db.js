@@ -501,6 +501,7 @@ const DB = {
   async getPromoCampanhas(store_id)      { return this._get('/promocoes/campanhas', { store_id }); },
   async getPromoElegibilidade(promotionId, store_id, item_id, promotion_type) { return this._get(`/promocoes/campanha/${promotionId}/elegibilidade`, { store_id, item_id, ...(promotion_type ? { promotion_type } : {}) }); },
   async aderirPromocao(body)             { return this._post('/promocoes/aderir', body); },
+  async getLojaDoItem(item_id)           { return this._get('/promocoes/loja-do-item', { item_id }); },   // v197.5
   async sairPromocao(body)               { return this._post('/promocoes/sair', body); },
 
   // ── Config Telegram ────────────────────────────────────────

@@ -3423,12 +3423,26 @@ router.get('/promocoes/campanhas', async (req, res) => {
   }
 });
 
+// v197.5: loja DONA do anúncio (items.store_id). Com a loja errada o ML responde 403 "Caller don't have
+// permissions to access this item" (visto em produção 02/12/2026) — a aba usa a loja do anúncio, não a do select.
+async function lojaDoItem(itemId, fallback) {
+  try {
+    const { rows } = await pool.query(`SELECT i.store_id, s.nickname FROM items i JOIN stores s ON s.id = i.store_id WHERE i.ml_id = $1 LIMIT 1`, [String(itemId || '').trim().toUpperCase()]);
+    return rows[0] ? { storeId: Number(rows[0].store_id), loja: rows[0].nickname } : { storeId: Number(fallback), loja: null };
+  } catch (_) { return { storeId: Number(fallback), loja: null }; }
+}
+router.get('/promocoes/loja-do-item', async (req, res) => {
+  const r = await lojaDoItem(req.query.item_id, null);
+  res.json({ item_id: req.query.item_id, store_id: r.loja ? r.storeId : null, loja: r.loja });
+});
+
 // Elegibilidade de UM item numa campanha específica: já participa (started/
 // active), é candidato (pode aderir), ou não tem relação com ela.
 router.get('/promocoes/campanha/:promotionId/elegibilidade', async (req, res) => {
   const { promotionId } = req.params;
-  const { store_id, item_id, promotion_type } = req.query;
-  if (!store_id || !item_id) return res.status(400).json({ error: 'store_id e item_id obrigatórios' });
+  const { item_id, promotion_type } = req.query;
+  if (!req.query.store_id || !item_id) return res.status(400).json({ error: 'store_id e item_id obrigatórios' });
+  const store_id = (await lojaDoItem(item_id, req.query.store_id)).storeId;
   try {
     const ml = require('../mlClient');
     // v197.2: 1º pergunta pelo ANÚNCIO (todas as promoções dele, inclusive as que ele é candidato —
@@ -3468,10 +3482,11 @@ router.get('/promocoes/campanha/:promotionId/elegibilidade', async (req, res) =>
 });
 
 router.post('/promocoes/aderir', async (req, res) => {
-  const { store_id, item_id, promotion_id, promotion_type, price, deal_price, top_deal_price, stock, offer_id } = req.body || {};
-  if (!store_id || !item_id || !promotion_id || !promotion_type) {
+  const { item_id, promotion_id, promotion_type, price, deal_price, top_deal_price, stock, offer_id } = req.body || {};
+  if (!req.body?.store_id || !item_id || !promotion_id || !promotion_type) {
     return res.status(400).json({ error: 'store_id, item_id, promotion_id e promotion_type obrigatórios' });
   }
+  const store_id = (await lojaDoItem(item_id, req.body.store_id)).storeId;
   try {
     const ml = require('../mlClient');
     const result = await ml.addPromotionItem(item_id, Number(store_id), {
@@ -3486,10 +3501,11 @@ router.post('/promocoes/aderir', async (req, res) => {
 });
 
 router.post('/promocoes/sair', async (req, res) => {
-  const { store_id, item_id, promotion_id, promotion_type } = req.body || {};
-  if (!store_id || !item_id || !promotion_id || !promotion_type) {
+  const { item_id, promotion_id, promotion_type } = req.body || {};
+  if (!req.body?.store_id || !item_id || !promotion_id || !promotion_type) {
     return res.status(400).json({ error: 'store_id, item_id, promotion_id e promotion_type obrigatórios' });
   }
+  const store_id = (await lojaDoItem(item_id, req.body.store_id)).storeId;
   try {
     const ml = require('../mlClient');
     const result = await ml.removePromotionItem(item_id, Number(store_id), {

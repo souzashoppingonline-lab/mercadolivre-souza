@@ -3376,10 +3376,7 @@ router.get('/items/:item_id/promotion', async (req, res) => {
         const promos = Array.isArray(promoList) ? promoList : (promoList.results || []);
         for (const promo of promos) {
           try {
-            const promoItems = await ml.get(
-              `/seller-promotions/${promo.id}/items?offset=0&limit=100`,
-              Number(store_id)
-            );
+            const promoItems = await ml.getPromotionItems(promo.id, Number(store_id), { limit: 100, promotionType: promo.type || null });
             const found = (Array.isArray(promoItems) ? promoItems : promoItems.results || [])
               .find(pi => pi.id === item_id || pi.item_id === item_id);
             if (found && !result.promotions.find(x => String(x.id) === String(promo.id))) {
@@ -3430,13 +3427,24 @@ router.get('/promocoes/campanhas', async (req, res) => {
 // active), é candidato (pode aderir), ou não tem relação com ela.
 router.get('/promocoes/campanha/:promotionId/elegibilidade', async (req, res) => {
   const { promotionId } = req.params;
-  const { store_id, item_id } = req.query;
+  const { store_id, item_id, promotion_type } = req.query;
   if (!store_id || !item_id) return res.status(400).json({ error: 'store_id e item_id obrigatórios' });
   try {
     const ml = require('../mlClient');
-    const data = await ml.getPromotionItems(promotionId, Number(store_id), { limit: 100 });
-    const itens = Array.isArray(data) ? data : (data.results || []);
-    const found = itens.find(i => String(i.id || i.item_id) === String(item_id));
+    // v197.2: 1º pergunta pelo ANÚNCIO (todas as promoções dele, inclusive as que ele é candidato —
+    // 1 chamada, sem limite de 100 itens da campanha). Plano B: itens da campanha (app_version=v2).
+    let found = null;
+    try {
+      const porItem = await ml.getItemPromotions(item_id, Number(store_id));
+      const lista = Array.isArray(porItem) ? porItem : (porItem.results || []);
+      found = lista.find(p => String(p.id || p.promotion_id) === String(promotionId)) || null;
+      if (!found) return res.json({ item_id, promotion_id: promotionId, relacao: 'none', detalhe: null });
+    } catch (e1) {
+      console.warn('[promocoes/elegibilidade] por anúncio falhou, tentando pela campanha:', e1.message);
+      const data = await ml.getPromotionItems(promotionId, Number(store_id), { limit: 100, promotionType: promotion_type || null });
+      const itens = Array.isArray(data) ? data : (data.results || []);
+      found = itens.find(i => String(i.id || i.item_id) === String(item_id)) || null;
+    }
     res.json({
       item_id,
       promotion_id: promotionId,

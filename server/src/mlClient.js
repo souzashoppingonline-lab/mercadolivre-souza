@@ -316,8 +316,13 @@ module.exports = {
   // trecho silencioso de GET /items/:id/promotion, nunca foi de fato
   // confirmada ao vivo. Usado também pra checar elegibilidade (status=
   // candidate) de um item específico antes de aderir.
-  getPromotionItems:   (promotionId, storeId, { limit = 100, offset = 0 } = {}) =>
-    get(`/seller-promotions/promotions/${promotionId}/items?offset=${offset}&limit=${limit}`, storeId),
+  // v197.2: o ML passou a exigir `app_version=v2` (sem ele: HTTP 400 "Invalid app_version", visto em
+  // produção 02/12/2026) e documenta `promotion_type` nessa rota — mandado quando conhecido.
+  getPromotionItems:   (promotionId, storeId, { limit = 100, offset = 0, promotionType = null } = {}) => {
+    const qs = new URLSearchParams({ app_version: 'v2', offset: String(offset), limit: String(limit) });
+    if (promotionType) qs.set('promotion_type', promotionType);
+    return get(`/seller-promotions/promotions/${promotionId}/items?${qs}`, storeId);
+  },
   // Aderir/sair de campanha — formato de query (promotion_id + promotion_type)
   // e nome dos campos de preço (deal_price para LIGHTNING/DOD, price para os
   // demais) seguem o contrato documentado da Seller Promotions API do ML;

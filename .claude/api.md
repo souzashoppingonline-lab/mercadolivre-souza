@@ -337,7 +337,7 @@ Página só **analisa/recomenda** — nenhuma destas rotas altera preço no Merc
 | Rota | Descrição |
 |---|---|
 | `GET /api/promocoes/campanhas?store_id` | lista as campanhas do vendedor (qualquer tipo/status) via `GET /seller-promotions/users/:uid/promotions` |
-| `GET /api/promocoes/campanha/:promotionId/elegibilidade?store_id&item_id` | verifica se o item já participa (`started`/`active`), é candidato (`candidate`) ou não tem relação (`none`) com aquela campanha |
+| `GET /api/promocoes/campanha/:promotionId/elegibilidade?store_id&item_id&promotion_type` | verifica se o item já participa (`started`/`active`), é candidato (`candidate`) ou não tem relação (`none`) com aquela campanha  **v197.2**: pergunta primeiro pelo anúncio (`GET /seller-promotions/items/:id?app_version=v2` — todas as promoções dele, inclusive candidato; sem a promoção = `none`); se falhar, lista os itens da campanha (`/seller-promotions/promotions/:id/items?app_version=v2&promotion_type=`). Sem `app_version=v2` o ML devolve 400 "Invalid app_version" (visto em produção 02/12/2026). |
 | `POST /api/promocoes/aderir { store_id, item_id, promotion_id, promotion_type, price?, deal_price?, stock? }` | adiciona o item à campanha (escreve na conta real do ML) |
 | `POST /api/promocoes/sair { store_id, item_id, promotion_id, promotion_type }` | remove o item da campanha (escreve na conta real do ML) |
 

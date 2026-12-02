@@ -38,7 +38,8 @@ router.get('/', async (req, res) => {
     res.json({
       resumo: { total: rows.length, em_promo: rows.filter((r) => r.em_promo).length, sem_promo: rows.filter((r) => !r.em_promo).length,
         saiu_hoje: ev.saiu_hoje, entrou_hoje: ev.entrou_hoje, verificado_em: ultima },
-      itens: rows.map((r) => ({ ...r, preco_atual: num(r.preco_atual), preco_cheio: num(r.preco_cheio), desconto_pct: num(r.desconto_pct),
+      // v197.1: foto do ML vem 'http://…mlstatic…' — numa página https alguns navegadores bloqueiam (sem foto).
+      itens: rows.map((r) => ({ ...r, thumbnail: r.thumbnail ? String(r.thumbnail).replace(/^http:\/\//i, 'https://') : null, preco_atual: num(r.preco_atual), preco_cheio: num(r.preco_cheio), desconto_pct: num(r.desconto_pct),
         ultimo_preco_promo: num(r.ultimo_preco_promo), preco_desejado: num(r.preco_desejado) })),
     });
   } catch (e) {

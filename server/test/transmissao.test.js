@@ -22,3 +22,15 @@ test('texto do lembrete', () => {
   assert.doesNotMatch(t, /RICOPI/); assert.doesNotMatch(t, /TOP MIX/);
   assert.strictEqual(textoLembrete([{ loja: 'X', a30: 0, a60: 0, a90: 0 }], agora), '');
 });
+
+test('filtros combinados da lista Reativar (v196.2)', () => {
+  const { montarFiltro } = require('../src/transmissaoDados');
+  const f = montarFiltro({ faixa: '60-90,90+,xx;drop', gastoMin: '300,5', itemId: 'MLB1' });
+  assert.match(f.where, /\(\(c\.dias >= 60 AND c\.dias < 90\) OR \(c\.dias >= 90\)\)/);
+  assert.doesNotMatch(f.where, /drop/);
+  assert.deepStrictEqual(f.params, [null, 'MLB1']);   // '300,5' não é número válido → ignorado
+  assert.deepStrictEqual(montarFiltro({}).params, [null, null]);
+  const { lerMinCompras } = require('../src/transmissaoDados');
+  assert.strictEqual(lerMinCompras(undefined), 3); assert.strictEqual(lerMinCompras('5'), 5); assert.strictEqual(lerMinCompras('1;drop'), 3); assert.strictEqual(lerMinCompras(0), 3);
+  assert.doesNotMatch(montarFiltro({}).where, /c\.dias/);
+});

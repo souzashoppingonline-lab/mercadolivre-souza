@@ -31,10 +31,10 @@ const diasDesde = (iso, agora = Date.now()) => (iso ? Math.floor((agora - new Da
 
 // lojas: [{ loja, a30, a60, a90, gasto, ultimo_envio, produtos:[{title, clientes}] }]
 // Loja que já registrou envio HOJE (< 20 h) não entra; nenhuma loja → '' (não manda nada).
-function textoLembrete(lojas = [], agora = Date.now()) {
+function textoLembrete(lojas = [], agora = Date.now(), minCompras = null) {
   const pend = lojas.filter((l) => (l.a30 + l.a60 + l.a90) > 0 && !(l.ultimo_envio && diasDesde(l.ultimo_envio, agora) === 0 && (agora - new Date(l.ultimo_envio).getTime()) < 20 * 3600000));
   if (!pend.length) return '';
-  const partes = ['📣 <b>Hora do Canal de transmissão</b>', 'Clientes que já compraram e <b>sumiram há 30+ dias</b> — mande uma comunicação pros seguidores no painel do Mercado Livre (Canal de transmissão).'];
+  const partes = ['📣 <b>Hora do Canal de transmissão</b>', `Clientes que já compraram${minCompras > 1 ? ` <b>${minCompras}+ vezes</b>` : ''} e <b>sumiram há 30+ dias</b> — mande uma comunicação pros seguidores no painel do Mercado Livre (Canal de transmissão).`];
   for (const l of pend) {
     const tot = l.a30 + l.a60 + l.a90, d = diasDesde(l.ultimo_envio, agora);
     partes.push(`\n🏪 <b>${esc(String(l.loja || '').replace(/_+/g, ' ').trim())}</b> — ${tot} cliente(s) sem comprar · já gastaram ${BRL(l.gasto)}`

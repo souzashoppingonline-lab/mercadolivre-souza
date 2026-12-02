@@ -79,6 +79,13 @@
     .rv-chips { display:flex; gap:6px; flex-wrap:wrap; }
     .rv-chip { background:transparent; border:1px solid var(--border); color:var(--text-muted); border-radius:16px; padding:4px 11px; font-size:12px; cursor:pointer; }
     .rv-chip.on { border-color:var(--primary); color:var(--primary); font-weight:700; }
+    .rv-filtros { display:flex; flex-wrap:wrap; gap:8px 16px; align-items:center; padding:0 16px 10px; font-size:13px; color:var(--text-muted); }
+    .rv-filtros input, .rv-filtros select { background:var(--bg-card); color:#fff; border:1px solid var(--border); border-radius:7px; padding:5px 8px; font-size:12.5px; }
+    .rv-filtros input[type=number] { width:62px; } #rvGastoMin { width:90px; } #rvItem { max-width:260px; }
+    .rv-filtros input.on, .rv-filtros select.on { border-color:var(--primary); color:var(--primary); }
+    .rv-limpar { background:none; border:1px solid var(--border); color:#ff8a7a; border-radius:7px; padding:5px 10px; font-size:12px; cursor:pointer; }
+    .rv-contagem { padding:0 16px 8px; font-size:13px; color:var(--text-muted); } .rv-contagem b { color:#fff; }
+    .rv-quem { background:none; border:1px solid var(--border); color:var(--primary); border-radius:6px; padding:1px 7px; font-size:11px; cursor:pointer; margin-top:4px; }
     .rv-ordem { background:var(--bg-card); color:#fff; border:1px solid var(--border); border-radius:8px; padding:5px 8px; font-size:12px; cursor:pointer; }
     .rv-dias-cel { font-weight:800; } .rv-dias-cel.f30 { color:#f2c94c; } .rv-dias-cel.f60 { color:#f2994a; } .rv-dias-cel.f90 { color:#ff7a6b; }
     @media (max-width:760px) { .cm-kpis { grid-template-columns:repeat(2,minmax(0,1fr)); } .cm-grade { grid-template-columns:1fr; } .cm-caixa { padding:16px 14px; } }
@@ -96,7 +103,7 @@
       </div>
       <div id="viewReativar" hidden>
         <div class="rv-intro">
-          <p>Clientes que já compraram na loja e <b>não compram há mais de 30 dias</b>. Use isso pra montar a comunicação no <b>Canal de transmissão do Mercado Livre</b> (vai pros seguidores da loja — o envio é feito no painel do ML) e depois marque <b>✅ Enviei hoje</b> na loja.</p>
+          <p>Clientes que já compraram na loja <b id="rvMinTxt">3+ vezes</b> e <b>não compram há mais de 30 dias</b>. Use isso pra montar a comunicação no <b>Canal de transmissão do Mercado Livre</b> (vai pros seguidores da loja — o envio é feito no painel do ML) e depois marque <b>✅ Enviei hoje</b> na loja.</p>
           <div><div style="font-size:12px;color:var(--text-muted);margin-bottom:5px">🔔 Lembrete no Telegram/Tela Telegram às 10:05 em: <span id="rvSalvo" style="color:var(--green)"></span></div><div class="rv-dias" id="rvDias"></div></div>
         </div>
         <div class="rv-lojas" id="rvLojas"><div class="cm-vazio">Carregando…</div></div>
@@ -120,6 +127,13 @@
               <button class="rv-chip on" data-f="">Todos</button><button class="rv-chip" data-f="30-60">30–60 dias</button><button class="rv-chip" data-f="60-90">60–90 dias</button><button class="rv-chip" data-f="90+">90+ dias</button>
             </div></div>
           </div>
+          <div class="rv-filtros">
+            <label title="Regra fixa (fica salva): quem comprou menos vezes que isso não entra no Reativar — nem nos cards, nem no lembrete">🔁 Só quem comprou <input type="number" id="rvMinCompras" min="1" max="100" step="1" value="3"> ou mais vezes <span id="rvMinSalvo" style="color:var(--green)"></span></label>
+            <label>💰 Gastou a partir de R$ <input type="text" id="rvGastoMin" inputmode="decimal" placeholder="0,00"></label>
+            <label>📦 Comprava <select id="rvItem"><option value="">qualquer produto</option></select></label>
+            <button class="rv-limpar" id="rvLimpar" hidden onclick="limparFiltros()">✕ Limpar filtros</button>
+          </div>
+          <div class="rv-contagem" id="rvContagem"></div>
           <div class="table-responsive">
             <table class="data-table">
               <thead><tr><th>Cliente</th><th>Loja</th><th>Compras</th><th>Total gasto</th><th>1ª compra</th><th>Última compra</th><th>Sem comprar</th><th>O que mais comprava</th></tr></thead>
@@ -252,7 +266,7 @@ function htmlCliente(d, st) {
 }
 
 // ── Aba 📣 Reativar (v196) — Canal de transmissão do ML ──
-let RV = null, rvF = '';
+let RV = null, rvF = new Set();   // v196.2: várias faixas ao mesmo tempo
 const DIAS_SEM = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 function trocarAba(a) {
   document.querySelectorAll('.cl-aba').forEach(b => b.classList.toggle('on', b.dataset.aba === a));
@@ -261,12 +275,23 @@ function trocarAba(a) {
   try { history.replaceState(null, '', a === 'reativar' ? '#reativar' : location.pathname); } catch (_) {}
   if (a === 'reativar' && !RV) loadReativar();
 }
+// Filtros combinados (v196.2): loja do topo + faixas + ordem + mín. compras + gasto mínimo + produto.
+function paramsLista() {
+  const p = { ordem: document.getElementById('rvOrdem').value }; const st = lojaAtiva(); if (st) p.store_id = st;
+  if (rvF.size) p.faixa = [...rvF].join(',');
+  const g = String(document.getElementById('rvGastoMin').value || '').replace(/[R$\s]/g, ''); const gv = Number(g.includes(',') ? g.replace(/\./g, '').replace(',', '.') : g);
+  if (gv > 0) p.gasto_min = gv;
+  const it = document.getElementById('rvItem').value; if (it) p.item_id = it;
+  document.getElementById('rvGastoMin').classList.toggle('on', gv > 0); document.getElementById('rvItem').classList.toggle('on', !!it);
+  document.getElementById('rvLimpar').hidden = !(rvF.size || gv > 0 || it || document.getElementById('rvOrdem').value !== 'valor');
+  return p;
+}
 async function loadReativar() {
-  const st = lojaAtiva();
-  const params = { ordem: document.getElementById('rvOrdem').value }; if (st) params.store_id = st; if (rvF) params.faixa = rvF;
-  const d = await DB.getReativar(params);
+  const d = await DB.getReativar(paramsLista());
   if (!d || d.error) { document.getElementById('rvLojas').innerHTML = `<div class="cm-vazio">Não consegui carregar: ${esc((d && d.error) || DB.lastError || '')}</div>`; return; }
-  RV = d; renderReativar();
+  RV = d; document.getElementById('rvMinCompras').value = d.min_compras || 3;
+  document.getElementById('rvMinTxt').textContent = (d.min_compras || 3) > 1 ? `${d.min_compras || 3}+ vezes` : '';
+  renderReativar();
 }
 const haDias = iso => { if (!iso) return null; return Math.floor((Date.now() - new Date(iso).getTime()) / 86400000); };
 function renderReativar() {
@@ -289,26 +314,59 @@ function renderReativar() {
     const inativo = p.status && p.status !== 'active', semEst = p.available_quantity != null && Number(p.available_quantity) <= 0;
     return `<div class="rv-prod">${p.thumbnail ? `<img src="${esc(p.thumbnail)}" alt="" loading="lazy">` : '<div class="ph">📦</div>'}
       <div class="t"><a href="anuncio-raio-x.html?item=${encodeURIComponent(p.item_id)}" target="_blank" rel="noopener" title="Abrir o Raio-X">${esc(String(p.title || p.item_id).slice(0, 70))}</a>
-        <small>👥 ${p.clientes} cliente(s) sumido(s) compravam · ${p.price != null ? fmt(p.price) : '—'}${p.em_promo ? `<span class="rv-sel promo">🟢 promo${p.desconto_pct ? ' −' + String(p.desconto_pct).replace('.', ',') + '%' : ''}</span>` : ''}${inativo ? '<span class="rv-sel off">anúncio pausado</span>' : semEst ? '<span class="rv-sel off">sem estoque</span>' : ''}</small></div></div>`;
+        <small>👥 ${p.clientes} cliente(s) sumido(s) compravam · ${p.price != null ? fmt(p.price) : '—'}${p.em_promo ? `<span class="rv-sel promo">🟢 promo${p.desconto_pct ? ' −' + String(p.desconto_pct).replace('.', ',') + '%' : ''}</span>` : ''}${inativo ? '<span class="rv-sel off">anúncio pausado</span>' : semEst ? '<span class="rv-sel off">sem estoque</span>' : ''}</small>
+        <button class="rv-quem" onclick="filtrarProduto('${esc(p.item_id)}')" title="Mostrar na lista só quem comprava este produto">👥 Ver quem comprava</button></div></div>`;
   }).join('') : '<div class="cm-vazio">—</div>';
+  // Opções do filtro de produto = os do "O que comunicar" (mantém a escolha atual).
+  const sel = document.getElementById('rvItem'), atual = sel.value;
+  sel.innerHTML = '<option value="">qualquer produto</option>' + d.produtos.map(p => `<option value="${esc(p.item_id)}">${esc(String(p.title || p.item_id).slice(0, 55))} (${p.clientes})</option>`).join('');
+  if (atual && d.produtos.some(p => p.item_id === atual)) sel.value = atual;
   renderRvTabela();
 }
 function renderRvTabela() {
-  const lista = RV.clientes;   // ordem e faixa já vêm do servidor (v196.1 — vale pra todos, não só os 300 maiores)
+  const lista = RV.clientes;   // ordem e filtros já vêm do servidor (valem pra todos, não só os 300 maiores)
+  const f = RV.filtro || { total: lista.length, gasto: 0 };
+  document.getElementById('rvContagem').innerHTML = `👥 <b>${Number(f.total || 0).toLocaleString('pt-BR')}</b> cliente(s) nesse filtro · já gastaram <b>${fmt(f.gasto)}</b>${f.total > lista.length ? ` · mostrando os ${lista.length} primeiros` : ''}`;
   document.getElementById('rvTabela').innerHTML = lista.length ? lista.map(c => `<tr class="cli" data-nick="${esc(c.nickname)}">
       <td>${esc(c.nickname)}</td><td>${esc(nomeLoja(c.loja))}</td><td>${c.pedidos}</td><td>${fmt(c.gasto)}</td><td>${fmtD(c.primeira)}</td><td>${fmtD(c.ultima)}</td>
       <td><span class="rv-dias-cel ${c.dias >= 90 ? 'f90' : c.dias >= 60 ? 'f60' : 'f30'}">${c.dias} dias</span></td><td style="max-width:280px">${esc(String(c.produto || '—').slice(0, 60))}</td></tr>`).join('')
-    : '<tr><td colspan="8" class="empty-state">Ninguém nessa faixa.</td></tr>';
+    : '<tr><td colspan="8" class="empty-state">Ninguém com esses filtros.</td></tr>';
 }
-document.getElementById('rvChips').addEventListener('click', e => { const b = e.target.closest('.rv-chip'); if (!b) return; rvF = b.dataset.f; document.querySelectorAll('.rv-chip').forEach(x => x.classList.toggle('on', x === b)); recarregarLista(); });
+// Faixas: clicar liga/desliga cada uma (várias juntas); "Todos" limpa.
+document.getElementById('rvChips').addEventListener('click', e => {
+  const b = e.target.closest('.rv-chip'); if (!b) return;
+  if (!b.dataset.f) rvF.clear(); else if (rvF.has(b.dataset.f)) rvF.delete(b.dataset.f); else rvF.add(b.dataset.f);
+  marcarChips(); recarregarLista();
+});
+function marcarChips() { document.querySelectorAll('.rv-chip').forEach(x => x.classList.toggle('on', x.dataset.f ? rvF.has(x.dataset.f) : !rvF.size)); }
 document.getElementById('rvOrdem').addEventListener('change', recarregarLista);
+document.getElementById('rvItem').addEventListener('change', recarregarLista);
+let _rvT; document.getElementById('rvGastoMin').addEventListener('input', () => { clearTimeout(_rvT); _rvT = setTimeout(recarregarLista, 450); });
+// Mínimo de compras = regra salva (v196.3, padrão 3): muda cards, produtos, lista e lembrete → recarrega tudo.
+let _rvM; document.getElementById('rvMinCompras').addEventListener('input', () => { clearTimeout(_rvM); _rvM = setTimeout(salvarMinCompras, 600); });
+async function salvarMinCompras() {
+  const n = parseInt(document.getElementById('rvMinCompras').value, 10); const el = document.getElementById('rvMinSalvo');
+  if (!(n >= 1 && n <= 100)) return;
+  const r = await DB.salvarMinComprasTransmissao(n);
+  if (!r || r.error) { el.style.color = '#ff8a7a'; el.textContent = 'não salvou'; return; }
+  el.style.color = 'var(--green)'; el.textContent = '✓ salvo'; setTimeout(() => { el.textContent = ''; }, 2500);
+  loadReativar();
+}
+function filtrarProduto(itemId) {
+  document.getElementById('rvItem').value = itemId; recarregarLista();
+  document.getElementById('rvTabela').closest('.card').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+function limparFiltros() {
+  rvF.clear(); marcarChips(); document.getElementById('rvOrdem').value = 'valor';
+  document.getElementById('rvGastoMin').value = ''; document.getElementById('rvItem').value = '';
+  recarregarLista();
+}
 // Ordem/faixa mudam só a lista — busca de novo no servidor (os cards das lojas e produtos não mudam).
 async function recarregarLista() {
   document.getElementById('rvTabela').innerHTML = '<tr><td colspan="8" class="empty-state">Carregando…</td></tr>';
-  const st = lojaAtiva(); const params = { ordem: document.getElementById('rvOrdem').value }; if (st) params.store_id = st; if (rvF) params.faixa = rvF;
-  const d = await DB.getReativar(params);
+  const d = await DB.getReativar(paramsLista());
   if (!d || d.error) { document.getElementById('rvTabela').innerHTML = `<tr><td colspan="8" class="empty-state">Não consegui carregar: ${esc((d && d.error) || DB.lastError || '')}</td></tr>`; return; }
-  RV.clientes = d.clientes; renderRvTabela();
+  RV.clientes = d.clientes; RV.filtro = d.filtro; renderRvTabela();
 }
 document.getElementById('rvTabela').addEventListener('click', e => { const tr = e.target.closest('tr.cli'); if (tr) abrirCliente(tr.dataset.nick); });
 async function salvarDias() {

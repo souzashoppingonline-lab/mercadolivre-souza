@@ -247,11 +247,21 @@ const PROMO_TYPE_LABELS = {
 const promoTypeLabel = t => PROMO_TYPE_LABELS[t] || t || '—';
 
 async function buscarAnuncioPromo() {
-  const storeId = document.getElementById('apStoreSelect').value;
+  let storeId = document.getElementById('apStoreSelect').value;
   const itemId = document.getElementById('apItemInput').value.trim().toUpperCase();
   const result = document.getElementById('apResult');
-  if (!storeId || !itemId) { alert('Selecione a loja e informe o MLB do anúncio.'); return; }
+  if (!itemId) { alert('Informe o MLB do anúncio.'); return; }
   result.innerHTML = '<div class="spinner" style="margin:20px auto"></div>';
+  // v197.5: usa a loja DONA do anúncio (com a loja errada o ML responde 403) — troca o select sozinho.
+  let avisoLoja = '';
+  const dona = await DB.getLojaDoItem(itemId);
+  if (dona && dona.store_id && String(dona.store_id) !== String(storeId)) {
+    const sel = document.getElementById('apStoreSelect');
+    if ([...sel.options].some(o => o.value === String(dona.store_id))) sel.value = String(dona.store_id);
+    if (storeId) avisoLoja = `<div class="ap-section" style="color:#f2c94c;font-size:13px">⚠️ Este anúncio é da loja <b>${String(dona.loja || '').replace(/_+/g, ' ')}</b> — troquei a loja automaticamente.</div>`;
+    storeId = String(dona.store_id);
+  }
+  if (!storeId) { result.innerHTML = ''; alert('Não achei a loja desse anúncio no sistema — selecione a loja.'); return; }
 
   const [atual, campanhasRes] = await Promise.all([
     DB.getItemPromotion(itemId, storeId),
@@ -261,7 +271,7 @@ async function buscarAnuncioPromo() {
   const ativas = (atual && atual.promotions) || [];
   const campanhas = (campanhasRes && campanhasRes.campanhas) || [];
 
-  result.innerHTML = `
+  result.innerHTML = `${avisoLoja}
     <div class="ap-section">
       <h4>Promoções ativas agora neste anúncio</h4>
       <div id="apAtivas"></div>

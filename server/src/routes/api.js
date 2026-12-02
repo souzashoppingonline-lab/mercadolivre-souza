@@ -3458,14 +3458,14 @@ router.get('/promocoes/campanha/:promotionId/elegibilidade', async (req, res) =>
 });
 
 router.post('/promocoes/aderir', async (req, res) => {
-  const { store_id, item_id, promotion_id, promotion_type, price, deal_price, stock } = req.body || {};
+  const { store_id, item_id, promotion_id, promotion_type, price, deal_price, top_deal_price, stock, offer_id } = req.body || {};
   if (!store_id || !item_id || !promotion_id || !promotion_type) {
     return res.status(400).json({ error: 'store_id, item_id, promotion_id e promotion_type obrigatórios' });
   }
   try {
     const ml = require('../mlClient');
     const result = await ml.addPromotionItem(item_id, Number(store_id), {
-      promotionId: promotion_id, promotionType: promotion_type, price, dealPrice: deal_price, stock,
+      promotionId: promotion_id, promotionType: promotion_type, price, dealPrice: deal_price, topDealPrice: top_deal_price, stock, offerId: offer_id,
     });
     console.log(`[promocoes/aderir] loja=${store_id} item=${item_id} promo=${promotion_id} (${promotion_type}) ok`);
     res.json({ ok: true, result });

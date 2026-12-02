@@ -9,15 +9,27 @@ const CTE = `
      WHERE status <> 'cancelled' AND buyer_nickname IS NOT NULL AND buyer_nickname <> ''
        AND ($1 = '' OR store_id = $1::bigint) AND date_created >= now() - interval '365 days'),
   c AS (
-    SELECT buyer_nickname, store_id, COUNT(*)::int AS pedidos, SUM(total_amount) AS gasto, MAX(date_created) AS ultima,
+    SELECT buyer_nickname, store_id, COUNT(*)::int AS pedidos, SUM(total_amount) AS gasto, MAX(date_created) AS ultima, MIN(date_created) AS primeira,
            FLOOR(EXTRACT(EPOCH FROM now() - MAX(date_created)) / 86400)::int AS dias
       FROM o GROUP BY buyer_nickname, store_id HAVING MAX(date_created) < now() - interval '30 days'),
   bi AS (
     SELECT o.buyer_nickname, o.store_id, o.item_id, MAX(o.title) AS title, SUM(o.total_amount) AS v
       FROM o JOIN c USING (buyer_nickname, store_id) GROUP BY o.buyer_nickname, o.store_id, o.item_id)`;
 
-async function carregarReativar({ pool, storeId = '', limite = 300 }) {
+// Ordem da lista (v196.1, pedido do usuário) — whitelist, nunca SQL vindo da tela.
+const ORDENS = {
+  valor: 'c.gasto DESC',
+  mais_compras: 'c.pedidos DESC, c.gasto DESC',   // comprou mais vezes
+  recente: 'c.primeira DESC',        // cliente mais recente = 1ª compra mais nova
+  antigo: 'c.primeira ASC',          // cliente mais antigo = 1ª compra mais velha
+  mais_dias: 'c.dias DESC, c.gasto DESC',
+  menos_dias: 'c.dias ASC, c.gasto DESC',
+};
+const FAIXAS = { '30-60': 'c.dias < 60', '60-90': 'c.dias >= 60 AND c.dias < 90', '90+': 'c.dias >= 90' };
+
+async function carregarReativar({ pool, storeId = '', limite = 300, ordem = 'valor', faixa = '' }) {
   const st = String(storeId || '');
+  const orderBy = ORDENS[ordem] || ORDENS.valor, filtro = FAIXAS[faixa] ? `WHERE ${FAIXAS[faixa]}` : '';
   const [porLoja, clientes, produtos, envios] = await Promise.all([
     pool.query(`${CTE}
       SELECT c.store_id, s.nickname AS loja,
@@ -26,9 +38,9 @@ async function carregarReativar({ pool, storeId = '', limite = 300 }) {
         FROM c JOIN stores s ON s.id = c.store_id GROUP BY c.store_id, s.nickname ORDER BY COUNT(*) DESC`, [st]),
     pool.query(`${CTE},
       top AS (SELECT DISTINCT ON (buyer_nickname, store_id) buyer_nickname, store_id, title FROM bi ORDER BY buyer_nickname, store_id, v DESC)
-      SELECT c.buyer_nickname AS nickname, c.store_id, s.nickname AS loja, c.pedidos, c.gasto, c.ultima, c.dias, top.title AS produto
+      SELECT c.buyer_nickname AS nickname, c.store_id, s.nickname AS loja, c.pedidos, c.gasto, c.ultima, c.primeira, c.dias, top.title AS produto
         FROM c JOIN stores s ON s.id = c.store_id LEFT JOIN top USING (buyer_nickname, store_id)
-       ORDER BY c.gasto DESC LIMIT $2`, [st, limite]),
+       ${filtro} ORDER BY ${orderBy} LIMIT $2`, [st, limite]),
     pool.query(`${CTE}
       SELECT bi.item_id, MAX(bi.title) AS title, COUNT(DISTINCT bi.buyer_nickname)::int AS clientes, SUM(bi.v) AS valor,
              i.status, i.price, i.available_quantity, i.thumbnail, i.permalink, pm.em_promo, pm.desconto_pct
@@ -46,4 +58,4 @@ async function carregarReativar({ pool, storeId = '', limite = 300 }) {
   };
 }
 
-module.exports = { carregarReativar };
+module.exports = { carregarReativar, ORDENS, FAIXAS };

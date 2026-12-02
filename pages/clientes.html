@@ -79,6 +79,7 @@
     .rv-chips { display:flex; gap:6px; flex-wrap:wrap; }
     .rv-chip { background:transparent; border:1px solid var(--border); color:var(--text-muted); border-radius:16px; padding:4px 11px; font-size:12px; cursor:pointer; }
     .rv-chip.on { border-color:var(--primary); color:var(--primary); font-weight:700; }
+    .rv-ordem { background:var(--bg-card); color:#fff; border:1px solid var(--border); border-radius:8px; padding:5px 8px; font-size:12px; cursor:pointer; }
     .rv-dias-cel { font-weight:800; } .rv-dias-cel.f30 { color:#f2c94c; } .rv-dias-cel.f60 { color:#f2994a; } .rv-dias-cel.f90 { color:#ff7a6b; }
     @media (max-width:760px) { .cm-kpis { grid-template-columns:repeat(2,minmax(0,1fr)); } .cm-grade { grid-template-columns:1fr; } .cm-caixa { padding:16px 14px; } }
   </style>
@@ -105,15 +106,24 @@
         </div>
         <div class="card">
           <div class="card-header">
-            <h3>Clientes sem comprar <small style="font-weight:400;color:var(--text-muted);font-size:12px">— maior valor primeiro · clique para ver o cliente</small></h3>
+            <h3>Clientes sem comprar <small style="font-weight:400;color:var(--text-muted);font-size:12px">— clique para ver o cliente</small></h3>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+            <select id="rvOrdem" class="rv-ordem" title="Ordenar a lista">
+              <option value="valor">💰 Maior valor gasto</option>
+              <option value="mais_compras">🔁 Comprou mais vezes</option>
+              <option value="recente">🆕 Cliente mais recente</option>
+              <option value="antigo">🕰️ Cliente mais antigo</option>
+              <option value="mais_dias">⏳ Mais dias sem comprar</option>
+              <option value="menos_dias">⌛ Menos dias sem comprar</option>
+            </select>
             <div class="rv-chips" id="rvChips">
               <button class="rv-chip on" data-f="">Todos</button><button class="rv-chip" data-f="30-60">30–60 dias</button><button class="rv-chip" data-f="60-90">60–90 dias</button><button class="rv-chip" data-f="90+">90+ dias</button>
-            </div>
+            </div></div>
           </div>
           <div class="table-responsive">
             <table class="data-table">
-              <thead><tr><th>Cliente</th><th>Loja</th><th>Compras</th><th>Total gasto</th><th>Última compra</th><th>Sem comprar</th><th>O que mais comprava</th></tr></thead>
-              <tbody id="rvTabela"><tr><td colspan="7" class="empty-state">Carregando…</td></tr></tbody>
+              <thead><tr><th>Cliente</th><th>Loja</th><th>Compras</th><th>Total gasto</th><th>1ª compra</th><th>Última compra</th><th>Sem comprar</th><th>O que mais comprava</th></tr></thead>
+               <tbody id="rvTabela"><tr><td colspan="8" class="empty-state">Carregando…</td></tr></tbody>
             </table>
           </div>
         </div>
@@ -253,7 +263,8 @@ function trocarAba(a) {
 }
 async function loadReativar() {
   const st = lojaAtiva();
-  const d = await DB.getReativar(st ? { store_id: st } : {});
+  const params = { ordem: document.getElementById('rvOrdem').value }; if (st) params.store_id = st; if (rvF) params.faixa = rvF;
+  const d = await DB.getReativar(params);
   if (!d || d.error) { document.getElementById('rvLojas').innerHTML = `<div class="cm-vazio">Não consegui carregar: ${esc((d && d.error) || DB.lastError || '')}</div>`; return; }
   RV = d; renderReativar();
 }
@@ -283,13 +294,22 @@ function renderReativar() {
   renderRvTabela();
 }
 function renderRvTabela() {
-  const lista = RV.clientes.filter(c => !rvF || c.faixa === rvF);
+  const lista = RV.clientes;   // ordem e faixa já vêm do servidor (v196.1 — vale pra todos, não só os 300 maiores)
   document.getElementById('rvTabela').innerHTML = lista.length ? lista.map(c => `<tr class="cli" data-nick="${esc(c.nickname)}">
-      <td>${esc(c.nickname)}</td><td>${esc(nomeLoja(c.loja))}</td><td>${c.pedidos}</td><td>${fmt(c.gasto)}</td><td>${fmtD(c.ultima)}</td>
+      <td>${esc(c.nickname)}</td><td>${esc(nomeLoja(c.loja))}</td><td>${c.pedidos}</td><td>${fmt(c.gasto)}</td><td>${fmtD(c.primeira)}</td><td>${fmtD(c.ultima)}</td>
       <td><span class="rv-dias-cel ${c.dias >= 90 ? 'f90' : c.dias >= 60 ? 'f60' : 'f30'}">${c.dias} dias</span></td><td style="max-width:280px">${esc(String(c.produto || '—').slice(0, 60))}</td></tr>`).join('')
-    : '<tr><td colspan="7" class="empty-state">Ninguém nessa faixa.</td></tr>';
+    : '<tr><td colspan="8" class="empty-state">Ninguém nessa faixa.</td></tr>';
 }
-document.getElementById('rvChips').addEventListener('click', e => { const b = e.target.closest('.rv-chip'); if (!b) return; rvF = b.dataset.f; document.querySelectorAll('.rv-chip').forEach(x => x.classList.toggle('on', x === b)); renderRvTabela(); });
+document.getElementById('rvChips').addEventListener('click', e => { const b = e.target.closest('.rv-chip'); if (!b) return; rvF = b.dataset.f; document.querySelectorAll('.rv-chip').forEach(x => x.classList.toggle('on', x === b)); recarregarLista(); });
+document.getElementById('rvOrdem').addEventListener('change', recarregarLista);
+// Ordem/faixa mudam só a lista — busca de novo no servidor (os cards das lojas e produtos não mudam).
+async function recarregarLista() {
+  document.getElementById('rvTabela').innerHTML = '<tr><td colspan="8" class="empty-state">Carregando…</td></tr>';
+  const st = lojaAtiva(); const params = { ordem: document.getElementById('rvOrdem').value }; if (st) params.store_id = st; if (rvF) params.faixa = rvF;
+  const d = await DB.getReativar(params);
+  if (!d || d.error) { document.getElementById('rvTabela').innerHTML = `<tr><td colspan="8" class="empty-state">Não consegui carregar: ${esc((d && d.error) || DB.lastError || '')}</td></tr>`; return; }
+  RV.clientes = d.clientes; renderRvTabela();
+}
 document.getElementById('rvTabela').addEventListener('click', e => { const tr = e.target.closest('tr.cli'); if (tr) abrirCliente(tr.dataset.nick); });
 async function salvarDias() {
   const dias = [...document.querySelectorAll('#rvDias input:checked')].map(i => Number(i.value));

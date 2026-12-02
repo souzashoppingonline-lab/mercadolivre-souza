@@ -31,6 +31,7 @@
     .mn-chip { background:var(--bg-card); border:1px solid var(--border); border-radius:20px; padding:6px 12px; font-size:12.5px; cursor:pointer; color:var(--text-muted); font-weight:700; }
     .mn-chip.on { color:#000; background:var(--primary); border-color:var(--primary); }
     .mn-item { display:flex; gap:10px; align-items:center; min-width:240px; } .mn-item img { width:42px; height:42px; object-fit:contain; background:#fff; border-radius:6px; flex:none; }
+    .mn-semfoto { width:42px; height:42px; flex:none; border-radius:6px; background:rgba(255,255,255,.06); display:flex; align-items:center; justify-content:center; font-size:20px; }
     .mn-item a { color:var(--text-main); text-decoration:none; font-weight:600; } .mn-item a:hover { color:var(--primary); }
     .mn-sub { font-size:11px; color:var(--text-muted); }
     .mn-st { display:inline-block; border-radius:12px; padding:3px 10px; font-size:11.5px; font-weight:800; white-space:nowrap; }
@@ -536,7 +537,7 @@ function renderMonitor() {
     const st = saiu ? '<span class="mn-st saiu">🔴 SAIU DA PROMOÇÃO</span>' : x.em_promo ? '<span class="mn-st em">🟢 Em promoção</span>' : '<span class="mn-st sem">⚪ Sem promoção</span>';
     const dia = (x.u30 || 0) / 30;
     return `<tr class="${saiu ? 'mn-alerta' : ''}">
-      <td><div class="mn-item">${x.thumbnail ? `<img src="${mnEsc(x.thumbnail)}" alt="" loading="lazy">` : ''}<div>${x.permalink ? `<a href="${mnEsc(x.permalink)}" target="_blank" rel="noopener">${mnEsc(String(x.title || '').slice(0, 70))}</a>` : mnEsc(x.title)}
+      <td><div class="mn-item">${x.thumbnail ? `<img src="${mnEsc(x.thumbnail)}" alt="" loading="lazy" onerror="this.outerHTML='<span class=&quot;mn-semfoto&quot;>📦</span>'">` : '<span class="mn-semfoto">📦</span>'}<div>${x.permalink ? `<a href="${mnEsc(x.permalink)}" target="_blank" rel="noopener">${mnEsc(String(x.title || '').slice(0, 70))}</a>` : mnEsc(x.title)}
         <div class="mn-sub">${mnEsc((x.loja || '').replace(/_/g, ' '))} · ${mnEsc(x.item_id)}${x.erro ? ` · ⚠️ última conferência falhou` : ''}</div>
         <div class="mn-acoes"><button class="mn-btn mn-conf" onclick="mnConferir(this, '${mnEsc(x.item_id)}')" title="Perguntar ao Mercado Livre agora se o anúncio está em promoção (sem esperar os 30 min). Mudou → aviso no Telegram">🔄 Conferir agora</button>
           <button class="mn-btn" onclick="mnCopiar(this, '${mnEsc(x.item_id)}')" title="Copiar o código do anúncio">📋 Copiar MLB</button>

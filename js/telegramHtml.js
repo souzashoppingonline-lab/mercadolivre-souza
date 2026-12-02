@@ -10,17 +10,24 @@
   // Texto entre tags já vem com entidades do Telegram (&lt; &amp;…): mantém as
   // entidades conhecidas e escapa o resto.
   const textoSeguro = s => String(s).replace(/&(?!(amp|lt|gt|quot|#\d+|#x[0-9a-f]+);)/gi, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  // Link solto no texto (ex.: "🔗 https://…") vira clicável, abrindo em aba nova (v194.2) —
+  // o Telegram já faz isso sozinho; na TV não fazia. Recebe texto JÁ escapado; não mexe
+  // no que já está dentro de <a>. Pontuação final (.,;:!?) fica fora do link.
+  const linkify = s => String(s).replace(/https?:\/\/[^\s<>"']+/gi, (u) => {
+    const fim = /[.,;:!?)]+$/.exec(u); const url = fim ? u.slice(0, -fim[0].length) : u;
+    return `<a href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>${fim ? fim[0] : ''}`;
+  });
   const desentidade = s => String(s).replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 
   function paraHtml(texto, html = true) {
     if (texto == null) return '';
-    if (!html) return esc(texto).replace(/\n/g, '<br>');
+    if (!html) return linkify(esc(texto)).replace(/\n/g, '<br>');
     const s = String(texto);
     const re = /<(\/?)([a-zA-Z][a-zA-Z-]*)([^<>]*)>/g;
     const pilha = [];
     let out = '', ultimo = 0, m;
     while ((m = re.exec(s))) {
-      out += textoSeguro(s.slice(ultimo, m.index)); ultimo = re.lastIndex;
+      const pedaco = textoSeguro(s.slice(ultimo, m.index)); out += pilha.includes('a') ? pedaco : linkify(pedaco); ultimo = re.lastIndex;
       const fecha = m[1] === '/', tipo = PERMITIDAS[m[2].toLowerCase()];
       if (!tipo || (m[2].toLowerCase() === 'span' && !/tg-spoiler/.test(m[3]) && !fecha)) { out += esc(m[0]); continue; }
       const tag = tipo === 'spoiler' ? 'span' : tipo;
@@ -39,7 +46,7 @@
       out += tipo === 'spoiler' ? '<span class="tg-spoiler">' : `<${tag}>`;
       pilha.push(tag);
     }
-    out += textoSeguro(s.slice(ultimo));
+    const resto = textoSeguro(s.slice(ultimo)); out += pilha.includes('a') ? resto : linkify(resto);
     while (pilha.length) out += `</${pilha.pop()}>`;
     return out.replace(/\n/g, '<br>');
   }

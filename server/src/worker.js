@@ -721,17 +721,19 @@ async function enviarFullResumo() {   // trabalho sem reagendar (comando manual 
 // `forcar` (comando manual `transmissao`) ignora o dia da semana.
 async function enviarLembreteTransmissao({ forcar = false } = {}) {
   const tr = require('./transmissao');
-  const { rows } = await pool.query(`SELECT value FROM app_config WHERE key = 'transmissao_lembrete_dias'`);
-  const dias = tr.lerDias(rows[0] ? rows[0].value : '1,4');
+  const { rows } = await pool.query(`SELECT key, value FROM app_config WHERE key IN ('transmissao_lembrete_dias','transmissao_min_compras')`);
+  const cfg = Object.fromEntries(rows.map((r) => [r.key, r.value]));
+  const dias = tr.lerDias(cfg.transmissao_lembrete_dias ?? '1,4');
   if (!forcar && !dias.includes(tr.diaSemanaSP())) return;
-  const { carregarReativar } = require('./transmissaoDados');
+  const { carregarReativar, lerMinCompras } = require('./transmissaoDados');
+  const minCompras = lerMinCompras(cfg.transmissao_min_compras);   // v196.3: só quem fez N+ compras (padrão 3)
   const { rows: lojas } = await pool.query(`SELECT id FROM vw_ml_stores WHERE access_token IS NOT NULL ORDER BY id`);
   const resumo = [];
   for (const l of lojas) {
-    const d = await carregarReativar({ pool, storeId: String(l.id), limite: 1 });
+    const d = await carregarReativar({ pool, storeId: String(l.id), limite: 1, minCompras });
     if (d.lojas[0]) resumo.push({ ...d.lojas[0], produtos: d.produtos });
   }
-  const texto = tr.textoLembrete(resumo);
+  const texto = tr.textoLembrete(resumo, Date.now(), minCompras);
   if (texto) await tgNotify('tg_transmissao', texto);
   console.log(`[transmissao] lembrete ${texto ? 'enviado' : 'sem pendência'} (${resumo.length} loja(s) com clientes 30+ dias)`);
 }

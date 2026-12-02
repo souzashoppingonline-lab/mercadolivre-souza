@@ -328,13 +328,17 @@ module.exports = {
   // demais) seguem o contrato documentado da Seller Promotions API do ML;
   // não foi possível validar ao vivo neste ambiente (sem token real). Testar
   // com 1 item de baixo risco antes de confiar em produção — ver known-bugs.md.
-  addPromotionItem:    (itemId, storeId, { promotionId, promotionType, price, dealPrice, stock }) => {
-    const qs = new URLSearchParams({ promotion_id: promotionId, promotion_type: promotionType, app_version: 'v2' });
-    const body = {};
-    if (dealPrice != null) body.deal_price = dealPrice;
-    if (price != null) body.price = price;
-    if (stock != null) body.stock = stock;
-    return post(`/seller-promotions/items/${itemId}?${qs}`, storeId, body);
+  // v197.3: promotion_id/promotion_type vão no CORPO (na query o ML responde 400 "Invalid promotion
+  // type" — visto em produção 02/12/2026); preço sempre como deal_price; SMART/PRICE_MATCHING/
+  // UNHEALTHY_STOCK exigem offer_id (= ref_id da consulta por anúncio, "CANDIDATE-MLB…").
+  addPromotionItem:    (itemId, storeId, { promotionId, promotionType, price, dealPrice, topDealPrice, stock, offerId }) => {
+    const body = { promotion_id: promotionId, promotion_type: promotionType };
+    const preco = dealPrice != null ? dealPrice : price;
+    if (preco != null) body.deal_price = Number(preco);
+    if (topDealPrice != null) body.top_deal_price = Number(topDealPrice);
+    if (stock != null) body.stock = Number(stock);
+    if (offerId) body.offer_id = String(offerId);
+    return post(`/seller-promotions/items/${itemId}?app_version=v2`, storeId, body);
   },
   removePromotionItem: (itemId, storeId, { promotionId, promotionType }) => {
     const qs = new URLSearchParams({ promotion_id: promotionId, promotion_type: promotionType, app_version: 'v2' });

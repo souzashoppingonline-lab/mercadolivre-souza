@@ -1146,3 +1146,5 @@ O perfil (horários, ritmo, atraso) é **calculado no servidor sem IA** (`client
 ## v197.2 — Seller Promotions: sempre `app_version=v2` (02/12/2026)
 
 `GET /seller-promotions/promotions/:id/items` começou a responder 400 "Invalid app_version" (aba Adicionar Promoções → Verificar item, campanhas UNHEALTHY_STOCK/SMART). Toda chamada `/seller-promotions/*` passa por `mlClient` com `app_version=v2` (e `promotion_type` quando conhecido). A elegibilidade passou a usar a consulta por anúncio (1 chamada, cobre campanhas com mais de 100 itens, onde a listagem da 1ª página não achava o anúncio); a listagem da campanha ficou como plano B.
+
+v197.3 (mesmo dia): **aderir** também mudou — `promotion_id`/`promotion_type` vão no corpo do POST (na query: 400 "Invalid promotion type"), preço sempre `deal_price`, `offer_id` obrigatório nas campanhas por candidatura. O Verificar item guarda a candidatura devolvida pelo ML (`ELEG[promotionId]`) e o Aderir usa dela o preço sugerido/faixa e o `offer_id`.

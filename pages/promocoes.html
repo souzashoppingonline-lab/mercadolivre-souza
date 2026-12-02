@@ -296,6 +296,8 @@ async function buscarAnuncioPromo() {
     </div>`).join('') : '<div class="ap-empty">Nenhuma campanha disponível para esta loja no momento.</div>';
 }
 
+// v197.3: guarda o que o ML devolveu da candidatura (offer_id/ref_id, preço sugerido e faixa) pro Aderir.
+const ELEG = {};
 async function verificarElegibilidade(promotionId, type, storeId, itemId, btn) {
   btn.disabled = true;
   const statusEl = document.getElementById(`camp-status-${promotionId}`);
@@ -303,6 +305,7 @@ async function verificarElegibilidade(promotionId, type, storeId, itemId, btn) {
   btn.disabled = false;
   if (!res || res.error) { statusEl.textContent = 'erro: ' + (res?.error || DB.lastError || '?'); return; }
 
+  ELEG[promotionId] = res.detalhe || {};
   if (res.relacao === 'none') {
     statusEl.innerHTML = '<span style="color:var(--text-muted)">não elegível</span>';
   } else if (res.relacao === 'candidate') {
@@ -312,17 +315,27 @@ async function verificarElegibilidade(promotionId, type, storeId, itemId, btn) {
   }
 }
 
+// Tipos em que o vendedor informa o preço (deal_price) × tipos por candidatura (offer_id, preço do ML).
+const PROMO_COM_PRECO = ['SELLER_CAMPAIGN', 'DEAL', 'LIGHTNING', 'DOD'];
+const PROMO_POR_OFERTA = ['SMART', 'PRICE_MATCHING', 'PRICE_MATCHING_MELI_ALL', 'UNHEALTHY_STOCK', 'PRE_NEGOTIATED'];
 async function aderirCampanha(promotionId, type, storeId, itemId, btn) {
-  let dealPrice = null;
-  if (type === 'LIGHTNING' || type === 'DOD') {
-    const v = prompt('Preço promocional (deal_price) pra esta oferta:');
+  const det = ELEG[promotionId] || {};
+  let dealPrice = null, offerId = null;
+  if (PROMO_COM_PRECO.includes(type)) {
+    const sug = det.suggested_discounted_price ?? det.price ?? null;
+    const faixa = det.min_discounted_price != null && det.max_discounted_price != null ? `\nFaixa aceita pelo ML: R$ ${det.min_discounted_price} a R$ ${det.max_discounted_price}` : '';
+    const v = prompt(`Preço na promoção (deal_price):${faixa}${det.original_price ? `\nPreço cheio: R$ ${det.original_price}` : ''}`, sug != null ? String(sug).replace('.', ',') : '');
     if (v === null) return;
-    dealPrice = Number(v.replace(',', '.'));
+    dealPrice = Number(String(v).replace(/[R$\s]/g, '').replace(',', '.'));
     if (!dealPrice || dealPrice <= 0) { alert('Preço inválido.'); return; }
+  }
+  if (PROMO_POR_OFERTA.includes(type)) {
+    offerId = det.offer_id || det.ref_id || null;
+    if (!offerId) { alert('O Mercado Livre não devolveu a candidatura (offer_id) deste anúncio nessa campanha. Clique em "Verificar item" de novo; se continuar, adira pelo painel do ML.'); return; }
   }
   if (!confirm(`Confirma aderir o item ${itemId} à campanha ${promoTypeLabel(type)}? Essa ação é enviada ao Mercado Livre.`)) return;
   btn.disabled = true;
-  const res = await DB.aderirPromocao({ store_id: storeId, item_id: itemId, promotion_id: promotionId, promotion_type: type, deal_price: dealPrice });
+  const res = await DB.aderirPromocao({ store_id: storeId, item_id: itemId, promotion_id: promotionId, promotion_type: type, deal_price: dealPrice, offer_id: offerId });
   if (!res || res.error) { alert('Erro ao aderir: ' + (res?.error || DB.lastError || 'motivo desconhecido')); btn.disabled = false; return; }
   alert('Item adicionado à campanha.');
   buscarAnuncioPromo();

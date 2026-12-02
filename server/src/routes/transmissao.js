@@ -1,5 +1,5 @@
 // Reativar clientes / Canal de transmissão do ML (v196) — aba "📣 Reativar" em Clientes.
-//   GET   /api/transmissao/reativar?store_id   → sumidos 30+ dias por loja, lista, o que eles compravam, último envio, dias do lembrete
+//   GET   /api/transmissao/reativar?store_id&ordem&faixa   → sumidos 30+ dias por loja, lista, o que eles compravam, último envio, dias do lembrete
 //   POST  /api/transmissao/enviado {store_id, obs} → registra "enviei a comunicação hoje" (o envio é no painel do ML)
 //   PATCH /api/transmissao/lembrete {dias:[0..6]} → dias da semana do lembrete (Telegram tg_transmissao, 10:05)
 // Só banco. Regras em ../transmissao.js; ver .claude/business-rules.md ("Reativar clientes").
@@ -13,7 +13,7 @@ router.get('/reativar', async (req, res) => {
   try {
     const storeId = req.query.store_id ? String(req.query.store_id) : '';
     const [d, cfg] = await Promise.all([
-      carregarReativar({ pool, storeId }),
+      carregarReativar({ pool, storeId, ordem: String(req.query.ordem || 'valor'), faixa: String(req.query.faixa || '') }),
       pool.query(`SELECT key, value FROM app_config WHERE key IN ('transmissao_lembrete_dias','tg_transmissao')`),
     ]);
     const m = Object.fromEntries(cfg.rows.map((r) => [r.key, r.value]));

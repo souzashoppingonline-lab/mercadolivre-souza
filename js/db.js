@@ -156,7 +156,7 @@ const DB = {
 
   // ── Clientes ───────────────────────────────────────────────
   async getClientes(params = {})  { return this._get('/clientes', params); },
-  async getCliente(id)            { return this._get(`/clientes/${id}`); },
+  async getCliente(id, params = {}) { return this._get(`/clientes/${encodeURIComponent(id)}`, params); },   // v195: modal do cliente
 
   // ── Lojas ──────────────────────────────────────────────────
   async getLojas()                { return this._get('/lojas'); },

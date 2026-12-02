@@ -658,3 +658,11 @@ Anúncio parado (`fase = 'recuperacao'`, ver `rankeamento.md`). Os números abai
 - Fora do padrão: saída > **3×** a mediana dos 3 meses anteriores da mesma contraparte (≥ 3 ocorrências).
 - "Entre contas suas" e "Aplicação/resgate" não contam como entrada/saída. PIX/TED pra banco ou carteira digital vira "entre contas" automático e pede confirmação.
 - Recorrente: mesma contraparte de saída em ≥ 3 dos últimos 4 meses. Detalhes em `extrato-ofx.md`.
+
+## Clientes — o que cada número conta (v195)
+
+- **Cliente** = `buyer_nickname` com pedido não cancelado (ML). Janela padrão 12 meses; loja do topo filtra tudo.
+- **Novo este mês** = a **1ª compra da vida** do cliente (todo o histórico, na loja filtrada) caiu no mês corrente (fuso São Paulo). Com loja filtrada, quem já comprava em outra loja conta como novo NAQUELA loja.
+- **Recorrente** = 2+ pedidos no período. No modal, "comprou em N dias diferentes" conta dias distintos (pacote de 3 itens no mesmo dia = 1 volta) e o intervalo é (última − 1ª) ÷ (N − 1).
+- **Ticket médio** = faturamento ÷ pedidos (não média das médias).
+- O ML não entrega telefone/e-mail/endereço completo do comprador — o modal fica em apelido, estado e histórico.

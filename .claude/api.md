@@ -166,8 +166,8 @@ Página só **analisa/recomenda** — nenhuma destas rotas altera preço no Merc
 ## Clientes
 | Rota | Descrição |
 |---|---|
-| `GET /api/clientes?store_id&search&days` | agregado por `buyer_nickname`: total de pedidos, gasto total, ticket médio, primeira/última compra |
-| `GET /api/clientes/:nickname` | histórico de pedidos de um comprador |
+| `GET /api/clientes?store_id&search&days` | `clients`: os 200 compradores que mais gastaram no período (default 365 d, busca por apelido), com pedidos, gasto, ticket, 1ª/última compra. **v195**: `summary` `{total, new_this_month, returning, avg_ticket, dias}` calculado sobre **todos** os compradores do período (antes era só sobre os 200 da lista → Total sempre 200, Novos ≈ 0); `new_this_month` = 1ª compra de todo o histórico (na loja filtrada) no mês corrente (fuso SP); `returning` = 2+ pedidos no período; `avg_ticket` = faturamento ÷ pedidos. Cancelados fora. |
+| `GET /api/clientes/:nickname?store_id` (v195) | modal do cliente: `{nickname, resumo, mensagens:{conversas, ultima}, pedidos}` — `pedidos` (até 300, todo o histórico, com loja, foto do anúncio, estado, forma de pagamento de `ml_payments`), `resumo` de `server/src/clienteResumo.js` (pedidos, gasto, ticket, unidades, 1ª/última, dias distintos de compra, intervalo médio, estado, produtos agrupados, lojas, pagamentos, cancelados, devoluções de `returns`). `DB.getCliente(nick, params)` |
 
 ## Lojas
 | Rota | Descrição |

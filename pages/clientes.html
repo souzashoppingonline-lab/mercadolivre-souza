@@ -8,6 +8,46 @@
   <link rel="stylesheet" href="../css/cards.css">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
   <script>window.PAGE_TITLE='Clientes'; window.ACTIVE_NAV='clientes.html';</script>
+  <style>
+    /* v195: linha clicável + modal do cliente */
+    #clientesTable tr.cli { cursor:pointer; }
+    #clientesTable tr.cli:hover td { background:rgba(255,230,0,.06); }
+    #clientesTable tr.cli td:first-child::after { content:' ›'; color:var(--primary); font-weight:900; opacity:.0; transition:opacity .15s; }
+    #clientesTable tr.cli:hover td:first-child::after { opacity:1; }
+    .sub-card { font-size:11px; color:var(--text-muted); margin-top:4px; }
+    .cm-fundo { position:fixed; inset:0; background:rgba(0,0,0,.65); z-index:2000; display:none; align-items:flex-start; justify-content:center; padding:4vh 12px; overflow-y:auto; }
+    .cm-fundo.on { display:flex; }
+    .cm-caixa { background:var(--bg-card); border:1px solid var(--border); border-radius:14px; width:min(920px,100%); padding:20px 22px 22px; position:relative; box-shadow:0 20px 60px rgba(0,0,0,.5); }
+    .cm-x { position:absolute; top:12px; right:14px; background:none; border:none; color:var(--text-muted); font-size:22px; cursor:pointer; }
+    .cm-x:hover { color:#fff; }
+    .cm-nome { font-size:20px; font-weight:800; margin:0 30px 4px 0; word-break:break-all; }
+    .cm-tags { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:14px; }
+    .cm-tag { background:rgba(255,255,255,.06); border:1px solid var(--border); border-radius:20px; padding:3px 10px; font-size:12px; color:var(--text-muted); }
+    .cm-tag b { color:#fff; } .cm-tag.verde { border-color:rgba(39,174,96,.5); color:#5fd38d; } .cm-tag.verm { border-color:rgba(231,76,60,.5); color:#ff8a7a; }
+    .cm-kpis { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; margin-bottom:16px; }
+    .cm-kpi { background:rgba(255,255,255,.03); border:1px solid var(--border); border-radius:10px; padding:10px 12px; }
+    .cm-kpi .l { font-size:11px; color:var(--text-muted); text-transform:uppercase; letter-spacing:.4px; }
+    .cm-kpi .v { font-size:19px; font-weight:800; margin-top:3px; }
+    .cm-kpi .s { font-size:11px; color:var(--text-muted); margin-top:2px; }
+    .cm-grade { display:grid; grid-template-columns:1.6fr 1fr; gap:14px; }
+    .cm-bloco { background:rgba(255,255,255,.02); border:1px solid var(--border); border-radius:10px; padding:12px 14px; margin-bottom:14px; }
+    .cm-bloco h4 { margin:0 0 10px; font-size:13px; color:var(--primary); }
+    .cm-prod { display:flex; align-items:center; gap:10px; padding:7px 0; border-top:1px solid rgba(255,255,255,.05); }
+    .cm-prod:first-of-type { border-top:none; }
+    .cm-prod img, .cm-prod .ph { width:42px; height:42px; border-radius:6px; object-fit:cover; background:#fff; flex:0 0 42px; }
+    .cm-prod .ph { background:rgba(255,255,255,.06); display:flex; align-items:center; justify-content:center; }
+    .cm-prod .t { flex:1; min-width:0; font-size:13px; } .cm-prod .t a { color:#fff; text-decoration:none; } .cm-prod .t a:hover { color:var(--primary); }
+    .cm-prod .t small { display:block; color:var(--text-muted); font-size:11px; }
+    .cm-prod .v { font-weight:800; font-size:13px; white-space:nowrap; text-align:right; } .cm-prod .v small { display:block; font-weight:400; color:var(--text-muted); font-size:11px; }
+    .cm-lin { display:flex; justify-content:space-between; gap:8px; font-size:13px; padding:5px 0; border-top:1px solid rgba(255,255,255,.05); }
+    .cm-lin:first-of-type { border-top:none; } .cm-lin span:last-child { font-weight:700; white-space:nowrap; }
+    .cm-vazio { color:var(--text-muted); font-size:12px; }
+    .cm-ped { width:100%; border-collapse:collapse; font-size:12px; }
+    .cm-ped th { text-align:left; color:var(--text-muted); font-weight:600; padding:6px 6px; border-bottom:1px solid var(--border); }
+    .cm-ped td { padding:6px; border-bottom:1px solid rgba(255,255,255,.04); }
+    .cm-ped tr.canc td { color:#ff8a7a; text-decoration:line-through; } .cm-ped tr.canc td:last-child { text-decoration:none; }
+    @media (max-width:760px) { .cm-kpis { grid-template-columns:repeat(2,minmax(0,1fr)); } .cm-grade { grid-template-columns:1fr; } .cm-caixa { padding:16px 14px; } }
+  </style>
 </head>
 <body>
 <div class="app-container">
@@ -16,14 +56,14 @@
     <div id="app-topbar"></div>
     <div class="content-area">
       <div class="card-grid">
-        <div class="stat-card"><div class="label">Total Clientes</div><div class="value" id="totalClientes">—</div></div>
-        <div class="stat-card"><div class="label">Novos Este Mês</div><div class="value" id="novosMes" style="color:var(--green)">—</div></div>
-        <div class="stat-card"><div class="label">Recorrentes</div><div class="value" id="recorrentes" style="color:var(--blue)">—</div></div>
-        <div class="stat-card"><div class="label">Ticket Médio</div><div class="value" id="ticketMedio">—</div></div>
+        <div class="stat-card"><div class="label">Total Clientes</div><div class="value" id="totalClientes">—</div><div class="sub-card">compraram nos últimos 12 meses</div></div>
+        <div class="stat-card"><div class="label">Novos Este Mês</div><div class="value" id="novosMes" style="color:var(--green)">—</div><div class="sub-card">1ª compra da vida neste mês</div></div>
+        <div class="stat-card"><div class="label">Recorrentes</div><div class="value" id="recorrentes" style="color:var(--blue)">—</div><div class="sub-card" id="recorrentesSub">2+ compras em 12 meses</div></div>
+        <div class="stat-card"><div class="label">Ticket Médio</div><div class="value" id="ticketMedio">—</div><div class="sub-card">por pedido, 12 meses</div></div>
       </div>
       <div class="card">
         <div class="card-header">
-          <h3>Lista de Clientes</h3>
+          <h3>Lista de Clientes <small style="font-weight:400;color:var(--text-muted);font-size:12px">— os 200 que mais compraram · clique para ver o cliente</small></h3>
           <div style="display:flex;gap:10px;align-items:center">
             <div class="search-box" style="max-width:280px">
               <i class="fas fa-search"></i>
@@ -42,6 +82,9 @@
     </div>
   </main>
 </div>
+<div class="cm-fundo" id="cmFundo" onclick="if(event.target===this) fecharCliente()">
+  <div class="cm-caixa"><button class="cm-x" onclick="fecharCliente()" title="Fechar (Esc)">✕</button><div id="cmCorpo"></div></div>
+</div>
 <script src="../js/db.js"></script>
 <script src="../js/tableExport.js"></script>
 <script src="../js/websocket.js"></script>
@@ -50,25 +93,91 @@
 <script>
 const fmt = v => new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(v||0);
 const fmtD = d => d ? new Date(d).toLocaleDateString('pt-BR') : '—';
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+const lojaAtiva = () => { try { return localStorage.getItem('ml_active_store') || ''; } catch (_) { return ''; } };
+const nomeLoja = s => String(s || '').replace(/_+/g, ' ').trim();
+let _busca;
+// v195: cards sobre TODOS os clientes do período (antes: só os 200 da lista) e respeitando a loja do topo.
 async function load() {
   const search = document.getElementById('search').value;
-  const data = await DB.getClientes({ search }) || { clients:[], summary:{} };
+  const params = { search }; const st = lojaAtiva(); if (st) params.store_id = st;
+  const data = await DB.getClientes(params) || { clients:[], summary:{} };
   const s = data.summary || {};
-  document.getElementById('totalClientes').textContent = s.total ?? '—';
-  document.getElementById('novosMes').textContent = s.new_this_month ?? '—';
-  document.getElementById('recorrentes').textContent = s.returning ?? '—';
+  const n = v => v == null ? '—' : Number(v).toLocaleString('pt-BR');
+  document.getElementById('totalClientes').textContent = n(s.total);
+  document.getElementById('novosMes').textContent = n(s.new_this_month);
+  document.getElementById('recorrentes').textContent = n(s.returning);
+  document.getElementById('recorrentesSub').textContent = s.total ? `2+ compras em 12 meses · ${Math.round(100 * s.returning / s.total)}% dos clientes` : '2+ compras em 12 meses';
   document.getElementById('ticketMedio').textContent = fmt(s.avg_ticket);
   const rows = data.clients || [];
   document.getElementById('clientesTable').innerHTML = rows.length
-    ? rows.map(r=>`<tr>
-        <td>${r.nickname||r.nome||'—'}</td>
-        <td>${r.total_orders||r.compras||0}</td>
-        <td>${fmt(r.total_spent||r.total)}</td>
-        <td>${fmtD(r.last_order_date||r.ultima_compra)}</td>
+    ? rows.map(r=>`<tr class="cli" data-nick="${esc(r.nickname)}" title="Ver o cliente">
+        <td>${esc(r.nickname||'—')}</td>
+        <td>${r.total_orders||0}</td>
+        <td>${fmt(r.total_spent)}</td>
+        <td>${fmtD(r.last_order_date)}</td>
       </tr>`).join('')
-    : '<tr><td colspan="5" class="empty-state">Nenhum cliente</td></tr>';
+    : `<tr><td colspan="4" class="empty-state">${data.error ? 'Não consegui carregar: ' + esc(data.error) : 'Nenhum cliente'}</td></tr>`;
 }
-document.getElementById('search').addEventListener('input', load);
+document.getElementById('clientesTable').addEventListener('click', e => { const tr = e.target.closest('tr.cli'); if (tr) abrirCliente(tr.dataset.nick); });
+
+// ── Modal do cliente (v195) ──
+async function abrirCliente(nick) {
+  const corpo = document.getElementById('cmCorpo');
+  corpo.innerHTML = `<div class="cm-nome">${esc(nick)}</div><div class="cm-vazio">Carregando…</div>`;
+  document.getElementById('cmFundo').classList.add('on'); document.body.style.overflow = 'hidden';
+  const st = lojaAtiva();
+  const d = await DB.getCliente(nick, st ? { store_id: st } : {});
+  if (!d || d.error || !d.resumo) { corpo.innerHTML = `<div class="cm-nome">${esc(nick)}</div><div class="cm-vazio">Não consegui carregar: ${esc((d && d.error) || DB.lastError || 'sem resposta')}</div>`; return; }
+  corpo.innerHTML = htmlCliente(d, st);
+}
+function fecharCliente() { document.getElementById('cmFundo').classList.remove('on'); document.body.style.overflow = ''; }
+document.addEventListener('keydown', e => { if (e.key === 'Escape') fecharCliente(); });
+
+function htmlCliente(d, st) {
+  const r = d.resumo, m = d.mensagens || {};
+  const novo = r.primeira && (Date.now() - new Date(r.primeira).getTime()) < 31 * 86400000 && r.dias_compra <= 1;
+  const diasSem = r.ultima ? Math.floor((Date.now() - new Date(r.ultima).getTime()) / 86400000) : null;
+  const tags = [
+    r.estado ? `<span class="cm-tag">📍 <b>${esc(r.estado)}</b></span>` : '',
+    r.dias_compra > 1 ? `<span class="cm-tag verde">🔁 Recorrente · comprou em <b>${r.dias_compra}</b> dias diferentes</span>` : novo ? '<span class="cm-tag verde">🆕 Cliente novo</span>' : '<span class="cm-tag">1 compra</span>',
+    r.lojas.length > 1 ? `<span class="cm-tag">🏪 Compra em <b>${r.lojas.length}</b> lojas</span>` : '',
+    r.cancelados.qtd ? `<span class="cm-tag verm">⊗ ${r.cancelados.qtd} cancelado(s) · ${fmt(r.cancelados.valor)}</span>` : '',
+    r.devolucoes.length ? `<span class="cm-tag verm">↩️ ${r.devolucoes.length} devolução(ões)</span>` : '',
+    m.conversas ? `<span class="cm-tag">💬 ${m.conversas} conversa(s) pós-venda</span>` : '',
+    st ? '<span class="cm-tag">só a loja selecionada no topo</span>' : '',
+  ].join('');
+  const kpi = (l, v, s) => `<div class="cm-kpi"><div class="l">${l}</div><div class="v">${v}</div>${s ? `<div class="s">${s}</div>` : ''}</div>`;
+  const kpis = kpi('Pedidos', r.pedidos, `${r.unidades} unidade(s)`) + kpi('Total gasto', fmt(r.gasto), `ticket ${fmt(r.ticket)}`)
+    + kpi('1ª compra', fmtD(r.primeira), r.intervalo_dias ? `volta a cada ~${r.intervalo_dias} dias` : 'comprou num dia só')
+    + kpi('Última compra', fmtD(r.ultima), diasSem == null ? '' : diasSem === 0 ? 'hoje' : `há ${diasSem} dia(s)`);
+  const prods = r.produtos.length ? r.produtos.slice(0, 12).map(p => `<div class="cm-prod">
+      ${p.thumbnail ? `<img src="${esc(p.thumbnail)}" alt="" loading="lazy">` : '<div class="ph">📦</div>'}
+      <div class="t">${p.item_id ? `<a href="anuncio-raio-x.html?item=${encodeURIComponent(p.item_id)}" target="_blank" rel="noopener" title="Abrir o Raio-X do anúncio">${esc(p.title || p.item_id)}</a>` : esc(p.title || '—')}
+        <small>${esc(p.item_id || '')} · comprou ${p.vezes}× · ${p.unidades} un. · última ${fmtD(p.ultima)}</small></div>
+      <div class="v">${fmt(p.valor)}</div></div>`).join('') + (r.produtos.length > 12 ? `<div class="cm-vazio" style="margin-top:6px">+${r.produtos.length - 12} outro(s) produto(s)</div>` : '')
+    : '<div class="cm-vazio">Nenhuma compra válida.</div>';
+  const lojas = r.lojas.length ? r.lojas.map(l => `<div class="cm-lin"><span>🏪 ${esc(nomeLoja(l.loja))} · ${l.pedidos} ped.</span><span>${fmt(l.valor)}</span></div>`).join('') : '<div class="cm-vazio">—</div>';
+  const pags = r.pagamentos.length ? r.pagamentos.map(p => `<div class="cm-lin"><span>${esc(p.nome)}</span><span>${p.n}×</span></div>`).join('') : '<div class="cm-vazio">Sem dado de pagamento (só pedidos com pagamento sincronizado).</div>';
+  const devs = r.devolucoes.length ? r.devolucoes.slice(0, 6).map(v => `<div class="cm-lin"><span>${esc(String(v.title || '').slice(0, 40))}<br><small style="color:var(--text-muted)">${esc(v.reason || '—')} · ${fmtD(v.date)}</small></span><span>${v.amount == null ? '' : fmt(v.amount)}</span></div>`).join('') : '<div class="cm-vazio">Nenhuma devolução. 👍</div>';
+  const peds = (d.pedidos || []).slice(0, 15).map(p => `<tr class="${p.status === 'cancelled' ? 'canc' : ''}"><td>${fmtD(p.date_created)}</td><td>${esc(String(p.title || '').slice(0, 46))}</td><td>${esc(nomeLoja(p.loja))}</td><td>${p.quantity || 1}</td><td>${fmt(p.total_amount)}</td><td>${p.status === 'cancelled' ? '⊗ cancelado' : '✅'}</td></tr>`).join('');
+  return `<div class="cm-nome">👤 ${esc(d.nickname)}</div><div class="cm-tags">${tags}</div>
+    <div class="cm-kpis">${kpis}</div>
+    <div class="cm-grade">
+      <div><div class="cm-bloco"><h4>🛒 O que comprou</h4>${prods}</div></div>
+      <div>
+        <div class="cm-bloco"><h4>🏪 Lojas</h4>${lojas}</div>
+        <div class="cm-bloco"><h4>💳 Forma de pagamento</h4>${pags}</div>
+        <div class="cm-bloco"><h4>↩️ Devoluções</h4>${devs}</div>
+      </div>
+    </div>
+    <div class="cm-bloco" style="margin-bottom:0"><h4>📋 Últimos pedidos${(d.pedidos || []).length > 15 ? ` <small style="color:var(--text-muted);font-weight:400">(15 de ${d.pedidos.length})</small>` : ''}</h4>
+      <div class="table-responsive"><table class="cm-ped"><thead><tr><th>Data</th><th>Produto</th><th>Loja</th><th>Qtd</th><th>Valor</th><th></th></tr></thead><tbody>${peds}</tbody></table></div></div>
+    <div class="cm-vazio" style="margin-top:10px">O Mercado Livre não informa telefone, e-mail nem endereço completo do comprador.</div>`;
+}
+
+document.getElementById('search').addEventListener('input', () => { clearTimeout(_busca); _busca = setTimeout(load, 300); });
+window.addEventListener('storeChanged', load);
 WS.on('order_updated', load);
 WS.on('_connected', ()=>{ const el=document.getElementById('wsStatus'); if(el) el.innerHTML='<i class="fas fa-circle" style="color:var(--green);font-size:8px"></i> ao vivo'; });
 load();

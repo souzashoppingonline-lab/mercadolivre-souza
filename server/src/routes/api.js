@@ -2095,42 +2095,76 @@ router.get('/analises/vendas-mes/dia', async (req, res) => {
 });
 
 // ── Clientes ───────────────────────────────────────────────
+// v195: os cards (total, novos no mês, recorrentes, ticket) são calculados sobre TODOS os
+// compradores do período — antes eram só os 200 da lista (Total sempre 200, Novos ~0).
+// A lista continua os 200 que mais gastaram (com busca). `store_id` = loja do topo.
 router.get('/clientes', async (req, res) => {
-  const { store_id = '', search = '', days = 365 } = req.query;
-  const { rows } = await pool.query(
-    `SELECT buyer_nickname as nickname,
-            COUNT(*) total_orders,
-            SUM(total_amount) total_spent,
-            AVG(total_amount) avg_ticket,
-            MAX(date_created) last_order_date,
-            MIN(date_created) first_order_date
-     FROM vw_ml_orders
-     WHERE status != 'cancelled'
-       AND ($1 = '' OR store_id = $1::bigint)
-       AND date_created >= CURRENT_DATE - $2::int
-       AND ($3 = '' OR LOWER(buyer_nickname) LIKE LOWER('%'||$3||'%'))
-     GROUP BY buyer_nickname
-     ORDER BY total_spent DESC LIMIT 200`,
-    [store_id, Number(days), search]
-  );
-  const mesInicio = new Date(); mesInicio.setDate(1); mesInicio.setHours(0,0,0,0);
-  const clients = rows.map(r => ({ ...r, total_orders: Number(r.total_orders), total_spent: Number(r.total_spent), avg_ticket: Number(r.avg_ticket) }));
-  const summary = {
-    total: clients.length,
-    new_this_month: clients.filter(r => new Date(r.first_order_date) >= mesInicio).length,
-    returning: clients.filter(r => Number(r.total_orders) > 1).length,
-    avg_ticket: clients.length ? clients.reduce((s,r)=>s+r.avg_ticket,0)/clients.length : 0,
-  };
-  res.json({ clients, summary });
+  try {
+    const { store_id = '', search = '', days = 365 } = req.query;
+    const dias = Math.min(Math.max(Number(days) || 365, 1), 3650);
+    const params = [String(store_id), dias];
+    const base = `FROM vw_ml_orders
+       WHERE status <> 'cancelled' AND buyer_nickname IS NOT NULL AND buyer_nickname <> ''
+         AND ($1 = '' OR store_id = $1::bigint) AND date_created >= CURRENT_DATE - $2::int`;
+    const [lista, resumo] = await Promise.all([
+      pool.query(
+        `SELECT buyer_nickname AS nickname, COUNT(*)::int AS total_orders, SUM(total_amount) AS total_spent,
+                AVG(total_amount) AS avg_ticket, MAX(date_created) AS last_order_date, MIN(date_created) AS first_order_date
+           ${base} AND ($3 = '' OR LOWER(buyer_nickname) LIKE LOWER('%' || $3 || '%'))
+          GROUP BY buyer_nickname ORDER BY total_spent DESC LIMIT 200`,
+        [...params, String(search)]),
+      // "Novo no mês" = 1ª compra de TODO o histórico (na loja filtrada) dentro do mês corrente (fuso SP).
+      pool.query(
+        `WITH c AS (SELECT buyer_nickname, COUNT(*) AS n, SUM(total_amount) AS v ${base} GROUP BY buyer_nickname),
+              p AS (SELECT o.buyer_nickname, MIN(o.date_created) AS primeira FROM vw_ml_orders o
+                     WHERE o.status <> 'cancelled' AND ($1 = '' OR o.store_id = $1::bigint)
+                       AND o.buyer_nickname IN (SELECT buyer_nickname FROM c) GROUP BY o.buyer_nickname)
+         SELECT COUNT(*)::int AS total,
+                COUNT(*) FILTER (WHERE c.n > 1)::int AS returning,
+                COUNT(*) FILTER (WHERE p.primeira >= (date_trunc('month', now() AT TIME ZONE 'America/Sao_Paulo') AT TIME ZONE 'America/Sao_Paulo'))::int AS new_this_month,
+                COALESCE(SUM(c.v) / NULLIF(SUM(c.n), 0), 0) AS avg_ticket
+           FROM c JOIN p USING (buyer_nickname)`, params),
+    ]);
+    const clients = lista.rows.map((r) => ({ ...r, total_spent: Number(r.total_spent), avg_ticket: Number(r.avg_ticket) }));
+    const s = resumo.rows[0] || {};
+    res.json({ clients, summary: { total: s.total || 0, new_this_month: s.new_this_month || 0, returning: s.returning || 0, avg_ticket: Number(s.avg_ticket) || 0, dias } });
+  } catch (e) {
+    console.error('[api/clientes]', e.message);
+    res.status(500).json({ error: e.message });
+  }
 });
 
+// v195: tudo do comprador pro modal da página Clientes (todo o histórico; `store_id` opcional).
+// `pedidos` (até 300, com loja/foto/pagamento) + `resumo` calculado em clienteResumo.js.
 router.get('/clientes/:nickname', async (req, res) => {
-  const { rows } = await pool.query(
-    `SELECT ml_id, item_id, title, total_amount, status, date_created, store_id
-     FROM vw_ml_orders WHERE buyer_nickname = $1 ORDER BY date_created DESC LIMIT 100`,
-    [req.params.nickname]
-  );
-  res.json({ pedidos: rows });
+  try {
+    const nick = String(req.params.nickname || '');
+    const storeId = String(req.query.store_id || '');
+    const [ped, dev, msg] = await Promise.all([
+      pool.query(
+        `SELECT o.ml_id, o.item_id, o.title, o.quantity, o.unit_price, o.total_amount, o.status, o.date_created, o.store_id,
+                o.buyer_state_name, o.shipping_status, s.nickname AS loja, i.thumbnail, i.permalink,
+                pg.payment_type, pg.payment_method_id, pg.installments
+           FROM vw_ml_orders o
+           LEFT JOIN stores s ON s.id = o.store_id
+           LEFT JOIN items i ON i.ml_id = o.item_id
+           LEFT JOIN LATERAL (SELECT payment_type, payment_method_id, installments FROM ml_payments
+                               WHERE order_id = o.ml_id ORDER BY date_created DESC NULLS LAST LIMIT 1) pg ON true
+          WHERE o.buyer_nickname = $1 AND ($2 = '' OR o.store_id = $2::bigint)
+          ORDER BY o.date_created DESC LIMIT 300`, [nick, storeId]),
+      pool.query(
+        `SELECT title, reason, status, amount, date FROM returns
+          WHERE buyer_nickname = $1 AND ($2 = '' OR store_id = $2::bigint) ORDER BY date DESC NULLS LAST LIMIT 50`, [nick, storeId]),
+      pool.query(
+        `SELECT COUNT(*)::int AS conversas, MAX(last_message_date) AS ultima FROM messages
+          WHERE buyer_nickname = $1 AND ($2 = '' OR store_id = $2::bigint)`, [nick, storeId]),
+    ]);
+    const { resumirCliente } = require('../clienteResumo');
+    res.json({ nickname: nick, resumo: resumirCliente(ped.rows, dev.rows), mensagens: msg.rows[0], pedidos: ped.rows });
+  } catch (e) {
+    console.error('[api/clientes/:nickname]', e.message);
+    res.status(500).json({ error: e.message });
+  }
 });
 
 // ── Alertas faltando ───────────────────────────────────────

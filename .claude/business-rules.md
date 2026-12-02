@@ -666,3 +666,11 @@ Anúncio parado (`fase = 'recuperacao'`, ver `rankeamento.md`). Os números abai
 - **Recorrente** = 2+ pedidos no período. No modal, "comprou em N dias diferentes" conta dias distintos (pacote de 3 itens no mesmo dia = 1 volta) e o intervalo é (última − 1ª) ÷ (N − 1).
 - **Ticket médio** = faturamento ÷ pedidos (não média das médias).
 - O ML não entrega telefone/e-mail/endereço completo do comprador — o modal fica em apelido, estado e histórico.
+
+## Reativar clientes / Canal de transmissão do ML (v196)
+
+Pedido do usuário: lembrar de mandar a lista de transmissão focando em quem não compra há 30+ dias. O "Canal de transmissão" é do próprio ML (comunicação pros **seguidores da loja**, feita no painel do vendedor); a API não expõe nem o canal nem a lista de seguidores (testado: `/users/:id/followers` → 404). Então o sistema **lembra e sugere**, não envia:
+- **Sumido** = par (comprador, loja) cuja última compra não cancelada foi há **30+ dias** (janela de 365 dias). Faixas 30–60, 60–90, 90+. Por loja porque o canal é por loja (sumiu da A e compra na B = sumido pra A).
+- **O que comunicar** = os 12 anúncios que mais clientes sumidos compravam (com status/estoque/promoção atuais) — base pra escolher produto/cupom da comunicação.
+- **Lembrete** às 10:05 nos dias escolhidos (padrão seg e qui), por loja, só se houver sumidos e a loja não marcou envio hoje. Marcar "✅ Enviei hoje" grava quem/quando/o quê (`transmissao_envios`).
+- O ML também tem "Cupom de recompra" automático pros seguidores que compraram nos últimos 120 dias (configurado no painel) — complementa, não substitui.

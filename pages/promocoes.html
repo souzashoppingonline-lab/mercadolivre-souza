@@ -307,7 +307,7 @@ async function verificarElegibilidade(promotionId, type, storeId, itemId, btn) {
 
   ELEG[promotionId] = res.detalhe || {};
   if (res.relacao === 'none') {
-    statusEl.innerHTML = '<span style="color:var(--text-muted)">não elegível</span>';
+    statusEl.innerHTML = '<span style="color:var(--text-muted)">não elegível</span>' + (res.erro_anuncio ? `<br><small style="color:var(--text-muted)" title="${String(res.erro_anuncio).replace(/"/g, '&quot;')}">(consulta pelo anúncio falhou — conferido pela lista da campanha)</small>` : '');
   } else if (res.relacao === 'candidate') {
     statusEl.innerHTML = `<button class="action-btn" style="background:var(--green);color:#000" onclick="aderirCampanha('${promotionId}','${type}','${storeId}','${itemId}',this)"><i class="fas fa-plus"></i> Aderir</button>`;
   } else {

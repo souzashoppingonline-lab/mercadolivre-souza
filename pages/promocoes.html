@@ -565,9 +565,17 @@ async function mnSalvarDesejado(itemId) {
   const r = await DB.salvarPrecoDesejado(itemId, v === '' ? null : v, sp && sp.checked);
   if (sp) sp.disabled = false;
   inp.disabled = false;
-  if (!r || r.error) { inp.style.borderColor = 'var(--red)'; alert('Não salvou: ' + ((r && r.error) || DB.lastError || 'sem resposta')); return; }
   const x = MN && MN.itens.find(i => i.item_id === itemId);
+  const nome = mnEsc(String((x && x.title) || itemId).slice(0, 60));
+  if (!r || r.error) { inp.style.borderColor = 'var(--red)'; mnToast('erro', '⚠️ Não salvou o preço', `${nome}<small>${mnEsc((r && r.error) || DB.lastError || 'sem resposta')}</small>`, 10000); return; }
   if (x) { x.sem_promocao = r.apagado ? false : !!r.sem_promocao; x.preco_desejado = r.apagado ? null : r.preco; x.preco_desejado_por = r.atualizado_por || null; x.preco_desejado_em = r.atualizado_em || null; }
+  // v197.8: toast de confirmação também ao salvar o preço desejado / marcar "sem promoção".
+  if (r.apagado) mnToast('igual', '🗑️ Preço desejado apagado', nome);
+  else {
+    const dif = x ? mnDif(x) : null;
+    const cmp = dif === 'igual' ? '✅ igual ao anúncio' : dif === 'acima' ? `⚠️ anúncio ${mnBRL(x.preco_atual - x.preco_desejado)} acima` : dif === 'abaixo' ? `⚠️ anúncio ${mnBRL(x.preco_desejado - x.preco_atual)} abaixo` : dif === 'indevida' ? '⚠️ está EM promoção — deveria ficar sem' : '';
+    mnToast('entrou', '💾 Preço desejado salvo', `${nome}<small>${r.preco != null ? mnBRL(r.preco) : 'sem preço'}${r.sem_promocao ? ' · 🚫 sem promoção' : ''}${cmp ? ' · ' + cmp : ''}</small>`);
+  }
   renderMonitor();
 }
 function mnFiltro(f) { mnF = f; document.querySelectorAll('.mn-chip').forEach(c => c.classList.toggle('on', c.dataset.f === f)); renderMonitor(); }

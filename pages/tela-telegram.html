@@ -266,6 +266,22 @@
     .ia .p { flex:none; width:2.4em; height:2.4em; border-radius:10px; display:flex; align-items:center; justify-content:center; font-weight:900; color:#fff; }
     .ia .t { font-size:.84em; line-height:1.35; min-width:0; } .ia .t b { display:block; font-size:1.04em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .ia .t span { color:#9fb4c7; }
     .pn-vazio { color:var(--muted); font-size:.82em; }
+    /* v197.9 (pedido do usuário): o carrossel (Mais vendidos…) ficava espremido no painel da web —
+       Placar e principalmente Rankeamento/Full mais compactos; carrossel com altura mínima garantida. */
+    #painel { gap:8px; padding:10px 14px; }
+    #painel .blk { padding:8px 12px; border-radius:14px; }
+    #painel .blk h3 { margin-bottom:5px; font-size:.8em; }
+    #painel .pl-big .v { font-size:1.65em; margin-top:0; } #painel .pl-big .s { margin-top:0; font-size:.78em; }
+    #painel .pl-tk { margin-top:3px; font-size:.74em; }
+    #painel .lj { margin-top:4px; } #painel .lj .l { padding:1px 0 0; font-size:.68em; } #painel .lj .bar { height:3px; }
+    #painel .est { gap:5px; }
+    #painel .est div { padding:2px 3px 3px; border-radius:8px; }
+    #painel .est .v { font-size:.95em; line-height:1.05; white-space:nowrap; } #painel .est .i { font-size:.85em; }
+    #painel .est .l { font-size:.52em; line-height:1.1; }
+    #painel .bb { margin-top:4px; gap:5px; } #painel .bb div { padding:2px 6px; font-size:.7em; border-radius:8px; } #painel .bb b { font-size:1.15em; }
+    #painel .full-lj { margin-top:4px; font-size:.66em; } #painel .full-l { margin-top:4px; font-size:.68em; gap:2px; } #painel .full-l div { padding:2px 7px; }
+    #painel .car { min-height:max(34vh, 260px); }
+    #painel .rec { margin-top:5px; padding:4px 10px; font-size:.78em; } #painel .ont { margin-top:5px; padding-top:4px; font-size:.78em; }
     @media (max-width:1100px) { #painel { display:none !important; } }
     /* Saúde do sistema (v125) — no topo */
     .saude { display:flex; gap:6px; }
@@ -836,7 +852,7 @@ async function carregarPainel() {
       ${p.pedidos ? `<div class="pl-tk">🎫 Ticket médio <b>${R$2(p.fat / p.pedidos)}</b> ${varTxt(p.fat / p.pedidos, p.pedidos_ontem ? p.fat_ontem / p.pedidos_ontem : 0, R$2)}</div>` : ''}
       ${recordeHtml(d.recorde, p.fat)}
       <div class="ont"><span>📅 Ontem (dia inteiro)</span><span><b>${R$(d.ontem.fat)}</b> · ${d.ontem.pedidos} pedidos</span></div>
-      <div class="lj">${p.lojas.length ? p.lojas.slice(0, 4).map(l => `<div class="l"><span class="n">${l.mkt === 'SHOPEE' ? '🟠 Shopee · ' : l.mkt === 'TIKTOK' ? '🎵 TikTok · ' : '🏪 '}${esc(l.loja)}</span><span class="q">${l.pedidos} ped.</span><span class="f">${R$(l.fat)}</span></div><div class="bar"><i style="width:${Math.round((l.fat / max) * 100)}%"></i></div>`).join('') + (p.lojas.length > 4 ? `<div class="pn-vazio" style="margin-top:4px">+${p.lojas.length - 4} empresa(s)</div>` : '') : '<div class="pn-vazio">Nenhuma venda ainda hoje.</div>'}</div>`;
+      <div class="lj">${p.lojas.length ? p.lojas.slice(0, 3).map(l => `<div class="l"><span class="n">${l.mkt === 'SHOPEE' ? '🟠 Shopee · ' : l.mkt === 'TIKTOK' ? '🎵 TikTok · ' : '🏪 '}${esc(l.loja)}</span><span class="q">${l.pedidos} ped.</span><span class="f">${R$(l.fat)}</span></div><div class="bar"><i style="width:${Math.round((l.fat / max) * 100)}%"></i></div>`).join('') + (p.lojas.length > 3 ? `<div class="pn-vazio" style="margin-top:2px;font-size:.72em">+${p.lojas.length - 3} loja(s)</div>` : '') : '<div class="pn-vazio">Nenhuma venda ainda hoje.</div>'}</div>`;
     CAR_DADOS = d; renderSaude(d.saude); renderPendentes(d.pendentes);
     renderBlocoEstagios(d);
     CAR_DADOS = d; renderCarrossel();

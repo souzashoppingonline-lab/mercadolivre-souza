@@ -37,6 +37,18 @@
     .mn-st { display:inline-block; border-radius:12px; padding:3px 10px; font-size:11.5px; font-weight:800; white-space:nowrap; }
     .mn-st.saiu { background:rgba(231,76,60,.18); color:#ff6b6b; border:1px solid rgba(231,76,60,.5); } .mn-st.em { background:rgba(46,204,113,.15); color:#2ecc71; } .mn-st.sem { background:rgba(255,255,255,.06); color:var(--text-muted); }
     tr.mn-alerta td { background:rgba(231,76,60,.07); }
+    /* v197.7: toast do "🔄 Conferir agora" (canto inferior direito, empilha, some sozinho) */
+    #mnToasts { position:fixed; right:18px; bottom:18px; z-index:9999; display:flex; flex-direction:column; gap:10px; align-items:flex-end; pointer-events:none; }
+    .mn-toast { pointer-events:auto; background:#1a1d24; border:1px solid var(--border); border-left:5px solid #888; border-radius:10px; padding:11px 34px 11px 14px; min-width:280px; max-width:380px;
+      box-shadow:0 10px 30px rgba(0,0,0,.5); position:relative; animation:mnToastIn .28s ease; font-size:13px; color:#ddd; }
+    .mn-toast b.t { display:block; font-size:14px; margin-bottom:3px; color:#fff; } .mn-toast small { display:block; color:var(--text-muted); margin-top:3px; }
+    .mn-toast.entrou { border-left-color:#27ae60; } .mn-toast.entrou b.t { color:#5fd38d; }
+    .mn-toast.saiu { border-left-color:#e74c3c; } .mn-toast.saiu b.t { color:#ff8a7a; }
+    .mn-toast.igual { border-left-color:#5eb5f7; } .mn-toast.igual b.t { color:#8ccaff; }
+    .mn-toast.erro { border-left-color:#e74c3c; } .mn-toast.erro b.t { color:#ff8a7a; }
+    .mn-toast .x { position:absolute; top:7px; right:10px; cursor:pointer; color:#777; font-size:14px; } .mn-toast.sai { animation:mnToastOut .25s ease forwards; }
+    @keyframes mnToastIn { from { transform:translateX(110%); opacity:0; } to { transform:none; opacity:1; } }
+    @keyframes mnToastOut { to { transform:translateX(110%); opacity:0; } }
     /* v197.6: anúncio marcado 🚫 Sem promoção → linha roxa; hover levanta a linha de leve */
     #mnBody tr { transition:transform .18s ease, box-shadow .18s ease; }
     #mnBody tr:hover { transform:translateX(4px); box-shadow:0 4px 14px rgba(0,0,0,.35); position:relative; z-index:1; }
@@ -494,11 +506,26 @@ async function mnCopiar(btn, mlb) {
   setTimeout(() => { btn.textContent = txt; btn.classList.remove('ok'); }, 1500);
 }
 // "🔄 Conferir agora" (v193.4): confere 1 anúncio no ML na hora; entrou/saiu → aviso no Telegram.
+// v197.7: toast no canto ao conferir — mudou (entrou/saiu) ou continua igual.
+function mnToast(cls, titulo, corpo, ms = 7000) {
+  let box = document.getElementById('mnToasts');
+  if (!box) { box = document.createElement('div'); box.id = 'mnToasts'; document.body.appendChild(box); }
+  const t = document.createElement('div'); t.className = 'mn-toast ' + cls;
+  t.innerHTML = `<span class="x" title="Fechar">✕</span><b class="t">${titulo}</b>${corpo}`;
+  const fechar = () => { t.classList.add('sai'); setTimeout(() => t.remove(), 260); };
+  t.querySelector('.x').onclick = fechar; box.appendChild(t); setTimeout(fechar, ms);
+}
 async function mnConferir(btn, itemId) {
   btn.disabled = true; const txt = btn.textContent; btn.textContent = '⏳ Conferindo…';
   const r = await DB.conferirPromoAgora(itemId);
   btn.disabled = false;
-  if (!r || r.error) { btn.textContent = txt; alert('Não conferiu: ' + ((r && r.error) || DB.lastError || 'sem resposta')); return; }
+  const x = MN && MN.itens.find(i => i.item_id === itemId);
+  const nome = mnEsc(String((x && x.title) || itemId).slice(0, 60));
+  if (!r || r.error) { btn.textContent = txt; mnToast('erro', '⚠️ Não conferiu', `${nome}<small>${mnEsc((r && r.error) || DB.lastError || 'sem resposta')}</small>`, 10000); return; }
+  const preco = r.em_promo ? `${mnBRL(r.preco_atual)}${r.desconto_pct ? ` (−${String(r.desconto_pct).replace('.', ',')}%)` : ''} · cheio ${mnBRL(r.preco_cheio)}` : `${mnBRL(r.preco_atual)} (preço cheio)`;
+  if (r.evento === 'entrou') mnToast('entrou', '🟢 Mudou: ENTROU na promoção', `${nome}<small>${preco} · aviso enviado no Telegram</small>`);
+  else if (r.evento === 'saiu') mnToast('saiu', '🔴 Mudou: SAIU da promoção', `${nome}<small>${preco} · aviso enviado no Telegram</small>`);
+  else mnToast('igual', `✅ Sem mudança — continua ${r.em_promo ? 'EM promoção' : 'SEM promoção'}`, `${nome}<small>${preco}</small>`);
   btn.textContent = r.evento === 'entrou' ? '🟢 Entrou — avisado' : r.evento === 'saiu' ? '🔴 Saiu — avisado' : '✅ Sem mudança';
   btn.classList.add('ok');
   setTimeout(loadMonitor, 1200);   // recarrega a linha com o estado novo

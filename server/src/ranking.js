@@ -230,6 +230,15 @@ async function milestone(ad, realtime = true) {
 
 // Alterações do anúncio detectadas no sync do item (handleItem) — preço, estoque
 // e status. Zero custo de API: usa o item que o worker já buscou.
+// Venda (não cancelada) deste anúncio nos últimos 20 min — a queda de estoque é dela.
+async function vendaRecente(mlId) {
+  try {
+    const { rows } = await pool.query(
+      `SELECT 1 FROM orders WHERE item_id = $1 AND status <> 'cancelled' AND date_created >= now() - interval '20 minutes' LIMIT 1`, [mlId]);
+    return rows.length > 0;
+  } catch (_) { return false; }
+}
+
 async function onItemChange({ mlId, price, availableQuantity, status, title }) {
   const ad = await getTracked(mlId);
   if (!ad) return;
@@ -244,9 +253,14 @@ async function onItemChange({ mlId, price, availableQuantity, status, title }) {
   }
   if (availableQuantity != null && ad.last_available_quantity != null && Number(availableQuantity) !== Number(ad.last_available_quantity)) {
     const zerou = Number(availableQuantity) === 0 ? '\n⚠️ <b>ESTOQUE ZERADO</b> — anúncio pode pausar e perder rankeamento!' : '';
+    // v197.11 (pedido do usuário — "muito log de rankeamento e estoque"): QUEDA de estoque logo após
+    // uma venda deste anúncio já aparece no "🛒 Nova venda!" (📊 Estoque restante) → só tela/linha do
+    // tempo, sem Telegram. Reposição (subiu), zerou ou queda sem venda recente continuam indo pro Telegram.
+    const caiu = Number(availableQuantity) < Number(ad.last_available_quantity);
+    const porVenda = caiu && !zerou && await vendaRecente(ad.ml_id);
     await emit(ad, 'estoque',
       `📦 <b>Estoque alterado</b>\n${title || ad.title || ad.ml_id}\n${ad.last_available_quantity} → <b>${availableQuantity}</b> un.${zerou}`,
-      { de: Number(ad.last_available_quantity), para: Number(availableQuantity) });
+      { de: Number(ad.last_available_quantity), para: Number(availableQuantity), por_venda: porVenda }, porVenda ? 'silent' : 'normal');
     updated = true;
   }
   if (status && ad.last_status && status !== ad.last_status) {

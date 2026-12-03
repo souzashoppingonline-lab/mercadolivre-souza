@@ -473,6 +473,7 @@ async function montarPainel() {
     meta: goals == null ? { configurado: false } : (calcularMeta(goals, fatMes || 0, hojeSp) || { sem_meta: true, faturado: fatMes || 0 }),
   };
   const full = await resumoFull().catch((e) => { console.warn('[telegram-tela] resumo Full:', e.message); return null; });
+  const ultimasLog = await ultimasLogistica().catch((e) => { console.warn('[telegram-tela] últimas por logística:', e.message); return null; });
   const t = tot[0];
   const hbIdade = hbWorker ? Math.round((Date.now() - Number(hbWorker)) / 1000) : null;
   const vencidos = tokens.filter(k => !k.token_expires_at || new Date(k.token_expires_at).getTime() < Date.now() - 5 * 60000).map(k => k.nickname);
@@ -492,6 +493,7 @@ async function montarPainel() {
     estagios: Object.fromEntries(est.map(e => [e.fase, e.vendas])),
     buybox: placarBb,
     full,
+    ultimas_logistica: ultimasLog,
     carrossel: {
       top_hoje: topHoje.map(t => ({ item_id: t.item_id, titulo: t.titulo, thumb: t.thumb, loja: t.loja, pedidos: t.pedidos, unidades: t.unidades, fat: Number(t.fat) })),
       por_hora: Array.from({ length: 24 }, (_, h) => { const x = porHora.find(r => r.h === h); return { h, hoje: x ? x.hoje : 0, ontem: x ? x.ontem : 0 }; }),
@@ -532,6 +534,21 @@ async function montarPainel() {
 // Pedido do usuário: quantos anúncios no Full, quantos por loja, quem entrou/saiu do Full e
 // estoque em risco. Mesmas regras do aviso tg_full (fullMonitor.js / worker checkFullResumo):
 // risco = Full zerado que vendeu em 60 dias (🔴) ou com estoque para < 7 dias no ritmo de 30 dias (🟠).
+// v197.11: "🚚 Últimas vendas" — a última venda de cada logística (Full / Coleta / Flex) de cada loja ML
+// (30 dias). Reveza com o Placar a cada 5 min na Tela Telegram. Grupos em ../logistica.js.
+async function ultimasLogistica() {
+  const lg = require('../logistica');
+  const { rows } = await pool.query(
+    `SELECT DISTINCT ON (o.store_id, o.grupo) o.store_id, s.nickname AS loja, o.grupo, o.item_id, o.title, o.total_amount, o.quantity,
+            o.date_created, i.thumbnail, i.available_quantity
+       FROM (SELECT o.*, ${lg.SQL_GRUPO} AS grupo FROM vw_ml_orders o
+              WHERE o.status <> 'cancelled' AND o.date_created >= now() - interval '30 days' AND COALESCE(o.shipping_type, '') <> '') o
+       JOIN stores s ON s.id = o.store_id
+       LEFT JOIN items i ON i.ml_id = o.item_id
+      ORDER BY o.store_id, o.grupo, o.date_created DESC`);
+  return lg.montarUltimas(rows);
+}
+
 async function resumoFull() {
   const [{ rows: itens }, { rows: mov }] = await Promise.all([
     pool.query(

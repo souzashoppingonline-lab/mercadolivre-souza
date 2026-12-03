@@ -281,6 +281,16 @@
     #painel .bb { margin-top:4px; gap:5px; } #painel .bb div { padding:2px 6px; font-size:.7em; border-radius:8px; } #painel .bb b { font-size:1.15em; }
     #painel .full-lj { margin-top:4px; font-size:.66em; } #painel .full-l { margin-top:4px; font-size:.68em; gap:2px; } #painel .full-l div { padding:2px 7px; }
     #painel .car { min-height:max(34vh, 260px); }
+    /* v197.11: 🚚 Últimas vendas por logística (reveza com o Placar) */
+    .ul-lojas { display:flex; flex-direction:column; gap:6px; }
+    .ul-loja { background:#16212d; border-radius:10px; padding:5px 8px; }
+    .ul-nome { font-size:.74em; font-weight:800; color:#9fc3e6; margin-bottom:2px; letter-spacing:.2px; }
+    .ul-l { display:flex; align-items:center; gap:7px; font-size:.72em; padding:2px 0; border-top:1px solid #22303f; }
+    .ul-l:first-of-type { border-top:none; }
+    .ul-g { width:4.6em; flex:none; font-weight:800; white-space:nowrap; }
+    .ul-t { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:#e6edf3; }
+    .ul-v { flex:none; font-weight:800; white-space:nowrap; } .ul-h { flex:none; width:5.2em; text-align:right; color:var(--muted); white-space:nowrap; font-weight:700; }
+    .ul-h.up { color:#3fb950; } .ul-l.ul-vazio .ul-t { color:var(--muted); font-style:italic; }
     /* v197.10: Rankeamento em 1 linha */
     .est-lin { display:flex; gap:4px; align-items:center; }
     .est-lin .ep { flex:1; min-width:0; display:flex; align-items:center; justify-content:center; gap:3px; background:#1c2a39; border-radius:8px; padding:3px 2px; font-weight:900; font-size:.92em; white-space:nowrap; }
@@ -354,7 +364,7 @@
 <div class="corpo">
   <main id="chat"><div id="lista"><div class="vazio">Carregando mensagens…</div></div></main>
   <aside id="painel" hidden>
-    <div class="blk"><h3>📊 Placar de hoje <small id="pnPlacarSub"></small></h3><div id="pnPlacar"></div></div>
+    <div class="blk"><h3 id="pnPlacarTit">📊 Placar de hoje <small id="pnPlacarSub"></small></h3><div id="pnPlacar"></div></div>
     <div class="blk"><h3 id="pnEstagiosTit">🚦 Rankeamento hoje <small>vendas por estágio</small></h3><div id="pnEstagios"></div></div>
     <div class="blk car"><div style="display:flex;align-items:flex-start"><h3 id="carTit" style="flex:1">🔥 Mais vendidos hoje</h3><div class="m-setas"><button onclick="carPasso(-1)" aria-label="Tela anterior">‹</button><button onclick="carPasso(1)" aria-label="Próxima tela">›</button></div></div><div id="carCorpo"></div><div id="carMais"><span>⬇ role para ver mais</span></div><div class="car-dots" id="carDots"></div></div>
   </aside>
@@ -848,10 +858,10 @@ async function carregarPainel() {
     if (!r.ok) return;
     const d = await r.json();
     const p = d.placar, max = Math.max(1, ...p.lojas.map(l => l.fat));
-    document.getElementById('pnPlacarSub').textContent = `até ${new Date(d.gerado_em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' })} · vs ontem no mesmo horário`;
+    PLACAR_SUB = `até ${new Date(d.gerado_em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' })} · vs ontem no mesmo horário`;
     const cc = (d.carrossel && d.carrossel.cancelados) || d.cancelados;   // o painel manda em carrossel.cancelados
     const canc = cc && cc.qtd_fat_hoje ? cc : null;
-    document.getElementById('pnPlacar').innerHTML = `<div class="pl-big${canc ? ' com-canc' : ''}">
+    PLACAR_HTML = `<div class="pl-big${canc ? ' com-canc' : ''}">
         <div><div class="k">🛒 PEDIDOS</div><div class="v">${p.pedidos}</div><div class="s">${varTxt(p.pedidos, p.pedidos_ontem, v => v)}</div></div>
         <div><div class="k">💰 FATURAMENTO</div><div class="v">${R$(p.fat)}</div><div class="s">${varTxt(p.fat, p.fat_ontem, R$)}</div></div>
         ${canc ? `<div class="pl-canc" title="Vendas de hoje canceladas — já descontadas do faturamento"><div class="k">⊗ CANCELADAS</div><div class="v">${canc.qtd_fat_hoje}</div><div class="s">(${R$2(canc.valor_fat_hoje)})</div></div>` : ''}</div>
@@ -859,12 +869,45 @@ async function carregarPainel() {
       ${recordeHtml(d.recorde, p.fat)}
       <div class="ont"><span>📅 Ontem (dia inteiro)</span><span><b>${R$(d.ontem.fat)}</b> · ${d.ontem.pedidos} pedidos</span></div>
       <div class="lj">${p.lojas.length ? p.lojas.slice(0, 3).map(l => `<div class="l"><span class="n">${l.mkt === 'SHOPEE' ? '🟠 Shopee · ' : l.mkt === 'TIKTOK' ? '🎵 TikTok · ' : '🏪 '}${esc(l.loja)}</span><span class="q">${l.pedidos} ped.</span><span class="f">${R$(l.fat)}</span></div><div class="bar"><i style="width:${Math.round((l.fat / max) * 100)}%"></i></div>`).join('') + (p.lojas.length > 3 ? `<div class="pn-vazio" style="margin-top:2px;font-size:.72em">+${p.lojas.length - 3} loja(s)</div>` : '') : '<div class="pn-vazio">Nenhuma venda ainda hoje.</div>'}</div>`;
+    ULTIMAS = d.ultimas_logistica || null; renderBlocoPlacar();
     CAR_DADOS = d; renderSaude(d.saude); renderPendentes(d.pendentes);
     renderBlocoEstagios(d);
     CAR_DADOS = d; renderCarrossel();
     document.getElementById('painel').hidden = false;
   } catch (e) { console.warn('[tela-telegram] painel', e.message); }
 }
+// ── v197.11: bloco do Placar reveza a cada 5 min com "🚚 Últimas vendas" (a última venda de cada
+// logística — Full / Coleta / Flex — de cada loja ML). Botão no título troca na hora. ──
+let PLACAR_HTML = '', PLACAR_SUB = '', ULTIMAS = null, blocoUltimas = false, alternaPlacarId = null;
+const LOG_GRUPOS = [['full', '🏭', 'Full'], ['coleta', '🚚', 'Coleta'], ['flex', '🏍️', 'Flex']];
+function haQuanto(iso) {
+  const m = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
+  return m < 1 ? 'agora' : m < 60 ? `há ${m} min` : m < 1440 ? `há ${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}` : `há ${Math.floor(m / 1440)}d`;
+}
+function htmlUltimas(lojas) {
+  if (!lojas || !lojas.length) return '<div class="pn-vazio">Sem vendas nos últimos 30 dias.</div>';
+  return `<div class="ul-lojas">${lojas.map(l => `<div class="ul-loja"><div class="ul-nome">🏪 ${esc(String(l.loja || '').replace(/_+/g, ' ').trim())}</div>
+    ${LOG_GRUPOS.map(([k, ic, nome]) => { const v = l[k];
+      if (!v) return `<div class="ul-l ul-vazio"><span class="ul-g">${ic} ${nome}</span><span class="ul-t">— sem venda em 30 dias</span></div>`;
+      const recente = (Date.now() - new Date(v.em).getTime()) < 3600000;
+      return `<div class="ul-l"><span class="ul-g">${ic} ${nome}</span><span class="ul-t">${esc(v.titulo || v.item_id || '')}</span>
+        <span class="ul-v">${R$(v.valor)}${v.qtd > 1 ? ` · ${v.qtd} un` : ''}${v.estoque != null ? ` · <span class="${v.estoque <= 5 ? 'dn' : ''}">est. ${v.estoque}</span>` : ''}</span>
+        <span class="ul-h${recente ? ' up' : ''}">${haQuanto(v.em)}</span></div>`; }).join('')}</div>`).join('')}</div>`;
+}
+function renderBlocoPlacar() {
+  const tit = document.getElementById('pnPlacarTit'), el = document.getElementById('pnPlacar');
+  if (blocoUltimas && ULTIMAS) {
+    tit.innerHTML = `🚚 Últimas vendas <small>por logística · cada loja</small>${botaoPlacar('📊 Placar')}`;
+    el.innerHTML = htmlUltimas(ULTIMAS);
+  } else {
+    tit.innerHTML = `📊 Placar de hoje <small id="pnPlacarSub">${PLACAR_SUB}</small>${ULTIMAS ? botaoPlacar('🚚 Últimas') : ''}`;
+    el.innerHTML = PLACAR_HTML;
+  }
+}
+const botaoPlacar = (para) => `<button class="alt-bloco" onclick="alternarPlacar(event)" title="Trocar agora (volta a alternar sozinho a cada 5 min)">⇄ ${para}</button>`;
+function agendarPlacar() { clearInterval(alternaPlacarId); alternaPlacarId = setInterval(() => { blocoUltimas = !blocoUltimas; renderBlocoPlacar(); }, ALTERNA_FULL_MS); }
+function alternarPlacar(ev) { if (ev) ev.stopPropagation(); blocoUltimas = !blocoUltimas; renderBlocoPlacar(); agendarPlacar(); }
+agendarPlacar();
 // Recorde do mês: maior dia ANTES de hoje (dia 1 não tem com o que comparar → não mostra).
 function recordeHtml(rec, fatHoje) {
   if (!rec) return '';

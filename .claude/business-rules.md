@@ -681,3 +681,10 @@ Pedido do usuário: lembrar de mandar a lista de transmissão focando em quem n�
 - **Ritmo** = intervalos entre **dias distintos** de compra; usa a **mediana** (não a média — uma volta muito atrasada não distorce). Regularidade pelo desvio relativo: < 0,35 regular, ≤ 0,8 variável, acima irregular (precisa de 3+ dias de compra).
 - **Próxima compra esperada** = último dia de compra + mediana. **Situação**: atrasado se passou mais que max(15 dias, metade do ritmo); "quase na hora" se passou até isso; senão "no ritmo".
 - **IA**: só quando o usuário pede (botão); a análise fica salva por comprador/escopo. A IA é instruída que o Canal de transmissão vai pra **todos os seguidores** (sem envio individual nem contato fora do ML) — a estratégia trata o comprador como representante de um grupo e diz quando/o que comunicar. O apelido do comprador não vai pra IA.
+
+## Avisos de estoque depois de uma venda (v197.11)
+
+Pedido do usuário: "muito log de rankeamento e estoque — mais resumido, e o estoque restante na venda". O "🛒 Nova venda!" já traz `📊 Estoque restante: N (⚠️ baixo / ⛔ esgotado + cobertura em dias)`. Por isso, quando o estoque de um anúncio **cai** e houve venda (não cancelada) dele nos **últimos 20 min**:
+- o "📦 Estoque alterado X → Y" do Rankeamento (`ranking.onItemChange`) vai **só pra tela/linha do tempo** (`tgMode 'silent'`, `detail.por_venda=true`) — não sai no Telegram;
+- o "⚠️ Estoque crítico!" (`tg_reposicao`, ≤ 5) **não** é enviado (o `stock_alert` da tela continua).
+Continuam indo pro Telegram: **estoque zerado**, **reposição** (estoque subiu) e queda **sem** venda recente (ajuste manual, devolução etc.).

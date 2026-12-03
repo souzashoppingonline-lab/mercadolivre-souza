@@ -38,6 +38,16 @@ process.on('uncaughtException', (err) => {
 });
 
 // ── Logística label ──────────────────────────────────────
+// v197.11: houve venda (não cancelada) deste anúncio nos últimos 20 min? Usado pra não repetir no
+// Telegram o aviso de estoque que o "Nova venda!" já trouxe (mesma regra em ranking.onItemChange).
+async function vendaRecenteDoItem(itemId) {
+  try {
+    const { rows } = await pool.query(
+      `SELECT 1 FROM orders WHERE item_id = $1 AND status <> 'cancelled' AND date_created >= now() - interval '20 minutes' LIMIT 1`, [itemId]);
+    return rows.length > 0;
+  } catch (_) { return false; }
+}
+
 function fmtLogistica(raw) {
   const l = (raw || '').toLowerCase();
   if (l.includes('fulfillment'))  return '📦 Full';
@@ -818,7 +828,11 @@ async function handleItem({ resource, storeId }) {
   const estoqueMudou = !prev || Number(prev.available_quantity) !== Number(item.available_quantity);
   if (item.available_quantity <= 5 && estoqueMudou) {
     await publish('stock_alert', { id: item.id, title: item.title, stock: item.available_quantity, loja: lojaNome });
-    await tgNotify('tg_reposicao', `⚠️ <b>Estoque crítico!</b>\n🏪 Loja: <b>${lojaNome}</b>\n📦 ${item.title}\n🔢 Restam apenas ${item.available_quantity} unidades`);
+    // v197.11 (pedido do usuário — "muito log de estoque"): queda causada por venda recente já sai no
+    // "🛒 Nova venda!" (📊 Estoque restante … ⚠️ baixo) → não repete o "Estoque crítico" no Telegram.
+    if (!(await vendaRecenteDoItem(item.id))) {
+      await tgNotify('tg_reposicao', `⚠️ <b>Estoque crítico!</b>\n🏪 Loja: <b>${lojaNome}</b>\n📦 ${item.title}\n🔢 Restam apenas ${item.available_quantity} unidades`);
+    }
   }
   const stockTask = await taskEngine.checkStock({
     itemId: item.id, title: item.title, availableQuantity: item.available_quantity,

@@ -281,6 +281,11 @@
     #painel .bb { margin-top:4px; gap:5px; } #painel .bb div { padding:2px 6px; font-size:.7em; border-radius:8px; } #painel .bb b { font-size:1.15em; }
     #painel .full-lj { margin-top:4px; font-size:.66em; } #painel .full-l { margin-top:4px; font-size:.68em; gap:2px; } #painel .full-l div { padding:2px 7px; }
     #painel .car { min-height:max(34vh, 260px); }
+    /* v197.10: Rankeamento em 1 linha */
+    .est-lin { display:flex; gap:4px; align-items:center; }
+    .est-lin .ep { flex:1; min-width:0; display:flex; align-items:center; justify-content:center; gap:3px; background:#1c2a39; border-radius:8px; padding:3px 2px; font-weight:900; font-size:.92em; white-space:nowrap; }
+    .est-lin .ep .i { font-size:.85em; } .est-lin .sep { width:1px; align-self:stretch; background:#2a3a4c; margin:0 2px; }
+    .est-lin .g { background:rgba(63,185,80,.14); color:#3fb950; } .est-lin .e { background:rgba(240,136,62,.14); color:#f0883e; } .est-lin .p { background:rgba(248,81,73,.14); color:#f85149; }
     #painel .rec { margin-top:5px; padding:4px 10px; font-size:.78em; } #painel .ont { margin-top:5px; padding-top:4px; font-size:.78em; }
     @media (max-width:1100px) { #painel { display:none !important; } }
     /* Saúde do sistema (v125) — no topo */
@@ -656,9 +661,10 @@ function renderBlocoEstagios(d) {
     return;
   }
   const bb = d.buybox;
-  tit.innerHTML = `🚦 Rankeamento hoje <small>vendas por estágio</small>${f ? botaoAlternar('🏭 Full') : ''}`;
-  el.innerHTML = `<div class="est">${FASES_PN.map(([k, i, l]) => `<div><div class="v"><span class="i">${i}</span> ${d.estagios[k] || 0}</div><div class="l">${l}</div></div>`).join('')}</div>
-      <div class="bb"><div class="g"><b>${bb.ganhando}</b>🟢 Ganhando</div><div class="e"><b>${bb.compartilhando}</b>🟡 Empatado</div><div class="p"><b>${bb.perdendo}</b>🔴 Perdendo</div></div>
+  tit.innerHTML = `🚦 Rankeamento hoje <small>estágios · buy box</small>${f ? botaoAlternar('🏭 Full') : ''}`;
+  // v197.10 (pedido do usuário): uma linha só — 5 estágios (ícone + número; nome no título/tooltip) + Buy Box.
+  el.innerHTML = `<div class="est-lin">${FASES_PN.map(([k, i, l]) => `<span class="ep" title="${l}"><span class="i">${i}</span>${d.estagios[k] || 0}</span>`).join('')}
+      <span class="sep"></span><span class="ep g" title="Buy Box: ganhando">🟢${bb.ganhando}</span><span class="ep e" title="Buy Box: empatado">🟡${bb.compartilhando}</span><span class="ep p" title="Buy Box: perdendo">🔴${bb.perdendo}</span></div>
       <div class="bb-sub">Placar de Buy Box dos anúncios de catálogo</div>`;
 }
 // Botão no título (v190.2, pedido do usuário): troca na hora e reinicia a contagem dos 5 min.

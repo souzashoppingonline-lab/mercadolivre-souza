@@ -37,6 +37,14 @@
     .mn-st { display:inline-block; border-radius:12px; padding:3px 10px; font-size:11.5px; font-weight:800; white-space:nowrap; }
     .mn-st.saiu { background:rgba(231,76,60,.18); color:#ff6b6b; border:1px solid rgba(231,76,60,.5); } .mn-st.em { background:rgba(46,204,113,.15); color:#2ecc71; } .mn-st.sem { background:rgba(255,255,255,.06); color:var(--text-muted); }
     tr.mn-alerta td { background:rgba(231,76,60,.07); }
+    /* v197.6: anúncio marcado 🚫 Sem promoção → linha roxa; hover levanta a linha de leve */
+    #mnBody tr { transition:transform .18s ease, box-shadow .18s ease; }
+    #mnBody tr:hover { transform:translateX(4px); box-shadow:0 4px 14px rgba(0,0,0,.35); position:relative; z-index:1; }
+    #mnBody tr:hover td { background:rgba(255,230,0,.04); }
+    tr.mn-sp-linha td { background:rgba(155,108,255,.08); }
+    tr.mn-sp-linha td:first-child { box-shadow:inset 4px 0 0 #9b6cff; }
+    tr.mn-sp-linha:hover td { background:rgba(155,108,255,.14); }
+    tr.mn-sp-linha.mn-alerta td { background:rgba(155,108,255,.08); }
     .mn-acoes { display:flex; gap:5px; margin-top:4px; flex-wrap:wrap; }
     .mn-btn { background:var(--bg-card2, #272c35); border:1px solid var(--border); color:var(--text-main); border-radius:6px; padding:2px 8px; font-size:11px; font-weight:700; cursor:pointer; text-decoration:none; white-space:nowrap; }
     .mn-btn:hover { border-color:var(--primary); color:var(--primary); } .mn-btn.ok { border-color:var(--green); color:var(--green); }
@@ -559,7 +567,7 @@ function renderMonitor() {
     const saiu = mnSaiuRecente(x);
     const st = saiu ? '<span class="mn-st saiu">🔴 SAIU DA PROMOÇÃO</span>' : x.em_promo ? '<span class="mn-st em">🟢 Em promoção</span>' : '<span class="mn-st sem">⚪ Sem promoção</span>';
     const dia = (x.u30 || 0) / 30;
-    return `<tr class="${saiu ? 'mn-alerta' : ''}">
+    return `<tr class="${saiu ? 'mn-alerta' : ''}${x.sem_promocao ? ' mn-sp-linha' : ''}"${x.sem_promocao ? ' title="Anúncio ranqueado SEM promoção"' : ''}>
       <td><div class="mn-item">${x.thumbnail ? `<img src="${mnEsc(x.thumbnail)}" alt="" loading="lazy" onerror="this.outerHTML='<span class=&quot;mn-semfoto&quot;>📦</span>'">` : '<span class="mn-semfoto">📦</span>'}<div>${x.permalink ? `<a href="${mnEsc(x.permalink)}" target="_blank" rel="noopener">${mnEsc(String(x.title || '').slice(0, 70))}</a>` : mnEsc(x.title)}
         <div class="mn-sub">${mnEsc((x.loja || '').replace(/_/g, ' '))} · ${mnEsc(x.item_id)}${x.erro ? ` · ⚠️ última conferência falhou` : ''}</div>
         <div class="mn-acoes"><button class="mn-btn mn-conf" onclick="mnConferir(this, '${mnEsc(x.item_id)}')" title="Perguntar ao Mercado Livre agora se o anúncio está em promoção (sem esperar os 30 min). Mudou → aviso no Telegram">🔄 Conferir agora</button>

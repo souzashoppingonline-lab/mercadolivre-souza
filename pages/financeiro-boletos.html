@@ -231,6 +231,7 @@
 </div>
 
 <script src="../js/db.js"></script>
+<script src="../js/toast.js"></script>
 <script src="../js/dividasDia.js"></script>
 <script src="../js/recorrentesFin.js"></script>
 <script src="../js/pagamentosFin.js"></script>
@@ -656,9 +657,10 @@ async function doInsertSimples(d){
     status:formStatus, mes_referencia:(d.date||'').slice(0,7), tipo:formTipo, is_origem:true };
   if(d.nf) row.numero_nf=d.nf;
   const r=await DB.addFinanceiroRow('boletos_mensais',row);
-  if(r&&r.error){ modalBusy(false); eMsgErr('Erro: '+esc(r.error)); return; }
+  if(r&&r.error){ modalBusy(false); eMsgErr('Erro: '+esc(r.error)); Toast.erro('Não gravou a dívida', r.error); return; }
   const saved=Array.isArray(r&&r.rows)?r.rows[0]:null; if(saved) BOLETOS.push(saved);
   fecharModal(); limparForm(); render(); fMsg('✅ Dívida cadastrada.',false);
+  Toast.lancamento({ oque:'Dívida', acao:'lancado', empresa:d.emp, data:d.date, valor:row.value, descricao:d.name, extra:`${esc(tipoLabel(row.tipo))} · ${esc(d.category||'')} · vence ${fmtDate(d.date)} · ${esc(row.status)}` });
 }
 function cadastrarCartao(base){
   const cid=document.getElementById('fCartao').value, card=CARTOES.find(c=>String(c.id)===String(cid));
@@ -694,9 +696,10 @@ async function doInsertCartao(base,card,n,total,dataCompra,venc,parcVal){
       const rp=await DB.addFinanceiroRow('parcelas_cartao',p);
       if(rp&&rp.error){ erro=rp.error; break; }
     }
-    if(erro){ modalBusy(false); eMsgErr('Dívida criada, mas erro nas parcelas: '+esc(erro)); return; }
+    if(erro){ modalBusy(false); eMsgErr('Dívida criada, mas erro nas parcelas: '+esc(erro)); Toast.erro('Dívida criada, mas parcelas falharam', erro); return; }
   }
   fecharModal(); limparForm(); render(); fMsg('✅ Compra parcelada no cartão gerada.',false);
+  Toast.lancamento({ oque:'Compra no cartão', acao:'lancado', empresa:base.emp, data:dataCompra, valor:total, descricao:base.name, extra:`💳 ${esc(card.nome)} · ${n}× de ${BRL(parcVal)} · 1ª em ${fmtDate(venc[0].data_vencimento)}` });
 }
 function limparForm(){ ['fName','fVal','fSup','fNf','fValTotal'].forEach(id=>{ const el=document.getElementById(id); if(el) el.value=''; }); const np=document.getElementById('fNParc'); if(np) np.value='1'; const pi=document.getElementById('fParcInfo'); if(pi) pi.textContent=''; const dc=document.getElementById('fDataCompra'); if(dc) dc.value=hojeISO(); }
 
@@ -707,6 +710,7 @@ function togglePago(id){
       if(r.erro){ showStatus('⚠️ '+esc(r.erro),true); return; }
       const i=BOLETOS.findIndex(x=>String(x.id)===String(id)); if(i>=0) BOLETOS[i]={...BOLETOS[i],status:'pendente'};
       if(r.erroFC) showStatus('⚠️ Fluxo de caixa não sincronizou: '+esc(r.erroFC),true);
+      Toast.lancamento({ oque:'Conta', acao:'pendente', empresa:b.empresa, data:b.date, valor:+b.value||0, descricao:b.name, extra:'Pagamento desfeito — saída removida do fluxo de caixa.' });
       render();
     });
     return;
@@ -731,6 +735,8 @@ async function doPagarBoleto(b){
   const i=BOLETOS.findIndex(x=>String(x.id)===String(b.id)); if(i>=0) BOLETOS[i]={...BOLETOS[i],status:'pago'};
   if(r.erroFC) showStatus('⚠️ Fluxo de caixa não sincronizou: '+esc(r.erroFC),true);
   fecharModal(); render();
+  const cta=CONTAS.find(c=>String(c.id)===String(contaId));
+  Toast.lancamento({ oque:'Conta', acao:'pago', tipo:r.erroFC?'aviso':'', empresa:b.empresa, data:hojeISO(), valor:+b.value||0, descricao:b.name, extra:(cta?`🏦 saiu de ${esc(cta.nome||cta.banco_nome||'')}`:'sem conta bancária')+(r.erroFC?' · ⚠️ fluxo de caixa não sincronizou':'') });
 }
 // Saída no fluxo de caixa ligada ao boleto — regra em js/pagamentosFin.js
 // (compartilhada com a página Dívidas do Dia).
@@ -766,19 +772,21 @@ async function doEditBoleto(id){
   if(!patch.name){ eMsgErr('Informe a descrição.'); return; }
   modalBusy(true,'Salvando…');
   const r=await DB.updateFinanceiroRow('boletos_mensais',id,patch);
-  if(r&&r.error){ modalBusy(false); eMsgErr('Erro: '+esc(r.error)); return; }
+  if(r&&r.error){ modalBusy(false); eMsgErr('Erro: '+esc(r.error)); Toast.erro('Não salvou a conta', r.error); return; }
   const saved=Array.isArray(r&&r.rows)?r.rows[0]:null, i=BOLETOS.findIndex(x=>String(x.id)===String(id));
   if(i>=0) BOLETOS[i]=saved||Object.assign({},BOLETOS[i],patch);
   fecharModal(); render();
+  Toast.lancamento({ oque:'Conta', acao:'atualizado', empresa:patch.empresa, data:patch.date, valor:patch.value, descricao:patch.name, extra:patch.supplier?esc(patch.supplier):'' });
 }
 function excluirBoleto(id){
   const b=BOLETOS.find(x=>String(x.id)===String(id)); if(!b) return;
   abrirModal('🗑️ Excluir conta', `<p>Excluir <b>${esc(b.name||'—')}</b> (${BRL(+b.value||0)})?</p><p style="color:var(--text-muted)">Não pode ser desfeito.</p><div id="eMsg" style="font-size:12px"></div>`, 'Excluir', async()=>{
     modalBusy(true,'Excluindo…');
     const r=await DB.deleteFinanceiroRow('boletos_mensais',id);
-    if(r&&r.error){ modalBusy(false); eMsgErr('Erro: '+esc(r.error)); return; }
+    if(r&&r.error){ modalBusy(false); eMsgErr('Erro: '+esc(r.error)); Toast.erro('Não excluiu a conta', r.error); return; }
     await syncFCPagamento(b, false); // remove a saída vinculada no fluxo de caixa
     BOLETOS=BOLETOS.filter(x=>String(x.id)!==String(id)); fecharModal(); render();
+    Toast.lancamento({ oque:'Conta', acao:'excluido', empresa:b.empresa, data:b.date, valor:+b.value||0, descricao:b.name });
   }, true);
 }
 
@@ -801,25 +809,28 @@ async function doAddReceb(){
   if(value<=0){ eMsgErr('Informe o valor.'); return; }
   modalBusy(true,'Salvando…');
   const r=await DB.addFinanceiroRow('receivables',{description,value,date,empresa,recebido:false});
-  if(r&&r.error){ modalBusy(false); eMsgErr('Erro: '+esc(r.error)); return; }
+  if(r&&r.error){ modalBusy(false); eMsgErr('Erro: '+esc(r.error)); Toast.erro('Não gravou o recebível', r.error); return; }
   const saved=Array.isArray(r&&r.rows)?r.rows[0]:null; if(saved) RECS.push(saved);
   fecharModal(); render();
+  Toast.lancamento({ oque:'Recebível', acao:'lancado', empresa, data:date, valor:value, descricao:description });
 }
 async function toggleReceb(id){
   const r0=RECS.find(x=>String(x.id)===String(id)); if(!r0) return;
   const novo=!r0.recebido;
   const r=await DB.updateFinanceiroRow('receivables',id,{recebido:novo, data_recebimento:novo?hojeISO():null});
-  if(r&&r.error){ showStatus('⚠️ '+esc(r.error),true); return; }
+  if(r&&r.error){ showStatus('⚠️ '+esc(r.error),true); Toast.erro('Não mudou o status', r.error); return; }
   const saved=Array.isArray(r&&r.rows)?r.rows[0]:null, i=RECS.findIndex(x=>String(x.id)===String(id));
   if(i>=0) RECS[i]=saved||Object.assign({},RECS[i],{recebido:novo}); render();
+  Toast.lancamento({ oque:'Recebível', acao:novo?'recebido':'pendente', empresa:r0.empresa, data:r0.date, valor:+r0.value||0, descricao:r0.description });
 }
 function excluirReceb(id){
   const r0=RECS.find(x=>String(x.id)===String(id)); if(!r0) return;
   abrirModal('🗑️ Excluir recebível', `<p>Excluir <b>${esc(r0.description||'—')}</b> (${BRL(+r0.value||0)})?</p><div id="eMsg" style="font-size:12px"></div>`, 'Excluir', async()=>{
     modalBusy(true,'Excluindo…');
     const r=await DB.deleteFinanceiroRow('receivables',id);
-    if(r&&r.error){ modalBusy(false); eMsgErr('Erro: '+esc(r.error)); return; }
+    if(r&&r.error){ modalBusy(false); eMsgErr('Erro: '+esc(r.error)); Toast.erro('Não excluiu o recebível', r.error); return; }
     RECS=RECS.filter(x=>String(x.id)!==String(id)); fecharModal(); render();
+    Toast.lancamento({ oque:'Recebível', acao:'excluido', empresa:r0.empresa, data:r0.date, valor:+r0.value||0, descricao:r0.description });
   }, true);
 }
 

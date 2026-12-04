@@ -310,6 +310,7 @@
 </div>
 
 <script src="../js/db.js"></script>
+<script src="../js/toast.js"></script>
 <script src="../js/layout-financeiro.js"></script>
 <script src="../js/sidebar.js"></script>
 <script>
@@ -573,13 +574,15 @@ async function salvarCompra(){
     xml_url: docAnexado ? docAnexado.path : null,
   };
   const r = await DB.addFinanceiroRow('compras_cmv', linha);
-  if (!r || r.error) { alert('Falha ao registrar a compra:\n\n' + motivoErro(r)); return; }
+  if (!r || r.error) { Toast.erro('Não registrou a compra', motivoErro(r)); alert('Falha ao registrar a compra:\n\n' + motivoErro(r)); return; }
   COMPRAS.unshift((r.rows && r.rows[0]) || linha);
   const anexou = !!docAnexado;
   ['cFornecedor','cValor','cObs'].forEach(id => document.getElementById(id).value = '');
   removerDoc();
   renderTudo();
   showStatus(`✅ <b>${esc(CAT_MAP[catSel] ? CAT_MAP[catSel].nome : 'Documento')}</b> de <b>${esc(fornecedor)}</b> registrado em <b>${esc(empSel)}</b> — ${BRL(valor)}${anexou ? ' · comprovante anexado' : ''}.`, false);
+  Toast.lancamento({ oque:'Compra', acao:'lancado', empresa:empSel, data:linha.data_compra, valor, descricao:fornecedor,
+    extra:`${esc(CAT_MAP[catSel] ? CAT_MAP[catSel].nome : 'Documento')} · entrega ${esc(linha.status_entrega)}${anexou ? ' · 📎 comprovante anexado' : ''}` });
 }
 
 // ── Histórico ───────────────────────────────────────────────────────────────
@@ -617,6 +620,7 @@ async function alternarStatus(id){
   if (!r || r.error) { alert('Falha ao mudar o status:\n\n' + motivoErro(r)); return; }
   c.status_entrega = novo;
   renderTudo();
+  Toast.lancamento({ oque:'Compra', acao:novo === 'entregue' ? 'marcada como entregue' : 'voltou para pendente', empresa:c.empresa, data:c.data_compra, valor:valorDe(c), descricao:c.fornecedor_nome });
 }
 async function excluirCompra(id){
   const c = COMPRAS.find(x => String(x.id) === String(id)); if (!c) return;
@@ -625,6 +629,7 @@ async function excluirCompra(id){
   if (!r || r.error) { alert('Falha ao excluir:\n\n' + motivoErro(r)); return; }
   COMPRAS = COMPRAS.filter(x => String(x.id) !== String(id));
   renderTudo();
+  Toast.lancamento({ oque:'Compra', acao:'excluido', empresa:c.empresa, data:c.data_compra, valor:valorDe(c), descricao:c.fornecedor_nome });
 }
 
 function abrirEdit(id){
@@ -656,6 +661,7 @@ async function salvarEdicao(){
   if (!r || r.error) { alert('Falha ao salvar:\n\n' + motivoErro(r)); return; }
   COMPRAS = COMPRAS.map(c => String(c.id) === String(editId) ? { ...c, ...o } : c);
   fecharEdit(); renderTudo();
+  Toast.lancamento({ oque:'Compra', acao:'atualizado', empresa:o.empresa, data:o.data_compra, valor:o.valor_total, descricao:o.fornecedor_nome, extra:`entrega ${esc(o.status_entrega)}` });
 }
 
 // ── Resumo consolidado ──────────────────────────────────────────────────────

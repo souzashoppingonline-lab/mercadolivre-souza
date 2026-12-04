@@ -290,6 +290,7 @@
 </div>
 
 <script src="../js/db.js"></script>
+<script src="../js/toast.js"></script>
 <script src="../js/layout-financeiro.js"></script>
 <script src="../js/sidebar.js"></script>
 <script>
@@ -468,7 +469,7 @@ async function doInsert(row){
   ['fQtd','fRec','fFees','fFrete','fCmv','fAdsMl','fAdsEx','fTax','fOutros'].forEach(id=>document.getElementById(id).value='');
   render();
   fMsg('✅ Lançamento gravado.',false);
-  vcToast('', '✅ Lançamento gravado', `🏢 <b>${esc(STORES[row.store_id]||'')}</b> · ${fmtDate(row.date)}<small>${row.quantity_sales} venda(s) · receita ${BRL(row.gross_revenue)}</small>`);
+  Toast.lancamento({ oque:'Venda', acao:'lancado', empresa:STORES[row.store_id]||'', data:row.date, valor:row.gross_revenue, descricao:`${row.quantity_sales} venda(s)` });
 }
 
 // ── Editar / excluir uma linha do histórico ─────────────────────────────────
@@ -511,12 +512,13 @@ async function doUpdate(id){
   if(!patch.date){ eMsgErr('Informe a data.'); return; }
   modalBusy(true,'Salvando…');
   const r=await DB.updateFinanceiroRow('sales_entries',id,patch);
-  if(r&&r.error){ modalBusy(false); eMsgErr('Erro: '+esc(r.error)); return; }
+  if(r&&r.error){ modalBusy(false); eMsgErr('Erro: '+esc(r.error)); Toast.erro('Não salvou o lançamento', r.error); return; }
   const saved=Array.isArray(r&&r.rows)?r.rows[0]:null;
   const idx=ALL.findIndex(x=>String(x.id)===String(id));
   if(idx>=0) ALL[idx]=saved||Object.assign({},ALL[idx],patch);
   fecharModal(); render();
   fMsg('✅ Lançamento atualizado.',false);
+  Toast.lancamento({ oque:'Venda', acao:'atualizado', empresa:STORES[patch.store_id]||'', data:patch.date, valor:patch.gross_revenue, descricao:`${patch.quantity_sales} venda(s)` });
 }
 function excluirLanc(id){
   const e=ALL.find(x=>String(x.id)===String(id)); if(!e){ return; }
@@ -528,10 +530,12 @@ function excluirLanc(id){
 async function doDelete(id){
   modalBusy(true,'Excluindo…');
   const r=await DB.deleteFinanceiroRow('sales_entries',id);
-  if(r&&r.error){ modalBusy(false); eMsgErr('Erro: '+esc(r.error)); return; }
+  if(r&&r.error){ modalBusy(false); eMsgErr('Erro: '+esc(r.error)); Toast.erro('Não excluiu o lançamento', r.error); return; }
+  const vDel=ALL.find(x=>String(x.id)===String(id));
   ALL=ALL.filter(x=>String(x.id)!==String(id));
   fecharModal(); render();
   fMsg('✅ Lançamento excluído.',false);
+  if(vDel) Toast.lancamento({ oque:'Venda', acao:'excluido', empresa:STORES[vDel.store_id]||'', data:vDel.date, valor:rev(vDel), descricao:`${+vDel.quantity_sales||0} venda(s)` });
 }
 
 // Tabela de histórico do período (respeita os filtros mês/ano/loja).
@@ -1079,26 +1083,7 @@ function juntarLinhasDetalhe(rows){
 
 // v197.16 (pedido do usuário): toast de confirmação no CANTO SUPERIOR ESQUERDO ao gravar a planilha
 // importada e ao lançar um dia manualmente. Empilha, some em 8 s, ✕ fecha.
-function vcToast(cls, titulo, corpo, ms=8000){
-  let box=document.getElementById('vcToasts');
-  if(!box){
-    box=document.createElement('div'); box.id='vcToasts'; document.body.appendChild(box);
-    const st=document.createElement('style'); st.textContent=`
-      #vcToasts{position:fixed;left:18px;top:18px;z-index:10050;display:flex;flex-direction:column;gap:10px;pointer-events:none}
-      .vc-toast{pointer-events:auto;min-width:300px;max-width:400px;background:#1a1d24;border:1px solid #2f3744;border-left:5px solid #3fb950;border-radius:10px;
-        padding:12px 34px 12px 14px;box-shadow:0 12px 32px rgba(0,0,0,.55);color:#ddd;font-size:13px;position:relative;animation:vcToastIn .3s ease}
-      .vc-toast b.t{display:block;font-size:14.5px;color:#5fd38d;margin-bottom:4px}.vc-toast small{display:block;color:#9aa4b2;margin-top:4px}
-      .vc-toast.aviso{border-left-color:#f2c94c}.vc-toast.aviso b.t{color:#f2c94c}.vc-toast.erro{border-left-color:#f85149}.vc-toast.erro b.t{color:#ff8a7a}
-      .vc-toast .x{position:absolute;top:8px;right:11px;cursor:pointer;color:#777}.vc-toast.sai{animation:vcToastOut .25s ease forwards}
-      @keyframes vcToastIn{from{transform:translateX(-110%);opacity:0}to{transform:none;opacity:1}}
-      @keyframes vcToastOut{to{transform:translateX(-110%);opacity:0}}`;
-    document.head.appendChild(st);
-  }
-  const t=document.createElement('div'); t.className='vc-toast '+(cls||'');
-  t.innerHTML=`<span class="x" title="Fechar">✕</span><b class="t">${titulo}</b>${corpo||''}`;
-  const fechar=()=>{ t.classList.add('sai'); setTimeout(()=>t.remove(),260); };
-  t.querySelector('.x').onclick=fechar; box.appendChild(t); setTimeout(fechar, ms);
-}
+function vcToast(cls, titulo, corpo, ms=8000){ return Toast.show(cls, titulo, corpo, ms); } // v197.24: visual único em js/toast.js
 
 async function salvarImport(dias, store_id){
   modalBusy(true,'Gravando…');

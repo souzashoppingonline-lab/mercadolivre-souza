@@ -121,6 +121,7 @@
 </div>
 
 <script src="../js/db.js"></script>
+<script src="../js/toast.js"></script>
 <script src="../js/layout-financeiro.js"></script>
 <script src="../js/sidebar.js"></script>
 <script>
@@ -347,11 +348,14 @@ function renderTags(){
 }
 
 // ── Ações (parcelas / faturas / limite / tags) ──────────────────────────────
+async // v197.24: toast padrão (js/toast.js) com os detalhes da parcela.
+function toastParc(p,acao){ const c=compraDe(p), ct=CARTMAP[p.cartao_id]; Toast.lancamento({ oque:'Parcela', acao, empresa:c&&c.empresa, data:p.data_vencimento, valor:val(p), descricao:c?c.name:'', extra:`💳 ${esc(ct?ct.nome:'—')} · parcela ${p.numero_parcela||'?'}${c&&c.numero_parcelas?'/'+c.numero_parcelas:''} · fatura ${esc(fmtFat(p.fatura_mes||''))}` }); }
 async function patchParc(id,patch,optimistic){ const i=PARCELAS.findIndex(p=>String(p.id)===String(id)); if(i<0) return; const old=PARCELAS[i];
   if(optimistic){ PARCELAS[i]={...old,...patch}; render(); }
   const r=await DB.updateFinanceiroRow('parcelas_cartao',id,patch);
-  if(r&&r.error){ PARCELAS[i]=old; render(); showStatus('⚠️ '+esc(r.error),true); return; }
+  if(r&&r.error){ PARCELAS[i]=old; render(); showStatus('⚠️ '+esc(r.error),true); Toast.erro('Não salvou a parcela', r.error); return; }
   const saved=Array.isArray(r&&r.rows)?r.rows[0]:null; PARCELAS[i]=saved||{...old,...patch}; render();
+  toastParc(PARCELAS[i], patch.status==='pago'&&old.status!=='pago'?'pago':(patch.status==='pendente'&&old.status==='pago'?'pendente':'atualizado'));
 }
 function toggleParc(id){ const p=PARCELAS.find(x=>String(x.id)===String(id)); if(!p) return; patchParc(id,{status:p.status==='pago'?'pendente':'pago'},true); }
 function editarParc(id){ const p=PARCELAS.find(x=>String(x.id)===String(id)); if(!p) return;
@@ -361,7 +365,7 @@ function editarParc(id){ const p=PARCELAS.find(x=>String(x.id)===String(id)); if
     <div><label style="font-size:11px;color:var(--text-muted)">Status</label><select id="mStatus" class="ct-in"><option value="pendente"${p.status!=='pago'?' selected':''}>Pendente</option><option value="pago"${p.status==='pago'?' selected':''}>Pago</option></select></div>
     <div><label style="font-size:11px;color:var(--text-muted)">Tag</label><select id="mTag" class="ct-in"><option value="">Sem tag</option>${TAGS.map(t=>`<option value="${esc(t.id)}"${p.tag_id===t.id?' selected':''}>${esc(t.nome)}</option>`).join('')}</select></div></div>
     <div id="eMsg" style="font-size:12px;margin-top:8px"></div>`;
-  abrirModal('✏️ Editar parcela', body, 'Salvar', async()=>{ const patch={valor:pNum(document.getElementById('mVal').value), data_vencimento:document.getElementById('mVenc').value, status:document.getElementById('mStatus').value, tag_id:document.getElementById('mTag').value||null, fatura_mes:(document.getElementById('mVenc').value||'').slice(0,7)}; modalBusy(true); const r=await DB.updateFinanceiroRow('parcelas_cartao',id,patch); if(r&&r.error){ modalBusy(false); eMsgErr('Erro: '+esc(r.error)); return; } const i=PARCELAS.findIndex(x=>String(x.id)===String(id)); const saved=Array.isArray(r&&r.rows)?r.rows[0]:null; PARCELAS[i]=saved||{...PARCELAS[i],...patch}; fecharModal(); render(); }, false);
+  abrirModal('✏️ Editar parcela', body, 'Salvar', async()=>{ const patch={valor:pNum(document.getElementById('mVal').value), data_vencimento:document.getElementById('mVenc').value, status:document.getElementById('mStatus').value, tag_id:document.getElementById('mTag').value||null, fatura_mes:(document.getElementById('mVenc').value||'').slice(0,7)}; modalBusy(true); const r=await DB.updateFinanceiroRow('parcelas_cartao',id,patch); if(r&&r.error){ modalBusy(false); eMsgErr('Erro: '+esc(r.error)); Toast.erro('Não salvou a parcela', r.error); return; } const i=PARCELAS.findIndex(x=>String(x.id)===String(id)); const saved=Array.isArray(r&&r.rows)?r.rows[0]:null; PARCELAS[i]=saved||{...PARCELAS[i],...patch}; fecharModal(); render(); toastParc(PARCELAS[i],'atualizado'); }, false);
 }
 function tagParc(id){ const p=PARCELAS.find(x=>String(x.id)===String(id)); if(!p) return;
   const body=`<label style="font-size:12px;color:var(--text-muted)">Tag da parcela<select id="mTag" class="ct-in"><option value="">Sem tag</option>${TAGS.map(t=>`<option value="${esc(t.id)}"${p.tag_id===t.id?' selected':''}>${esc(t.nome)}</option>`).join('')}</select></label><div id="eMsg" style="font-size:12px;margin-top:8px"></div>`;
@@ -375,8 +379,9 @@ function pagarFatura(cid,fm){
     modalBusy(true,'Pagando…'); let erro=null;
     for(const p of pend){ const r=await DB.updateFinanceiroRow('parcelas_cartao',p.id,{status:'pago'}); if(r&&r.error){ erro=r.error; break; } const i=PARCELAS.findIndex(x=>String(x.id)===String(p.id)); PARCELAS[i]={...PARCELAS[i],status:'pago'}; }
     if(!erro){ await DB.addFinanceiroRow('fatura_pagamentos',{cartao_id:cid,fatura_mes:fm,data_pagamento:hojeISO(),valor_pago:+tot.toFixed(2),parcelas_count:pend.length}); }
-    if(erro){ modalBusy(false); eMsgErr('Erro: '+esc(erro)); render(); return; }
+    if(erro){ modalBusy(false); eMsgErr('Erro: '+esc(erro)); render(); Toast.erro('Pagamento da fatura parou no meio', erro); return; }
     fecharModal(); render();
+    const ct=CARTMAP[cid]; Toast.lancamento({ oque:'Fatura', acao:'pago', data:hojeISO(), valor:tot, descricao:`${ct?ct.nome:'Cartão'} — ${fmtFat(fm)}`, extra:`${pend.length} parcela(s) marcada(s) como paga(s)` });
   }, false);
 }
 function editarLimite(cid){ const c=CARTMAP[cid]; if(!c) return;

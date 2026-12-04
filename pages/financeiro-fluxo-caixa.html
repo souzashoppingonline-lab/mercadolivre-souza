@@ -181,6 +181,7 @@
 </div>
 
 <script src="../js/db.js"></script>
+<script src="../js/toast.js"></script>
 <script src="../js/layout-financeiro.js"></script>
 <script src="../js/sidebar.js"></script>
 <script>
@@ -371,13 +372,17 @@ function salvar(){
   if(formType==='expense') row.category=category;
   doSalvar(row);
 }
+// v197.24: toast padrão (js/toast.js) com os detalhes do lançamento.
+function toastFx(e,acao){ const ent=e.type!=='expense'; Toast.lancamento({ oque:ent?'Entrada':'Saída', acao, tipo:acao==='excluido'?'excluido':'', empresa:STOREMAP[e.store_id]||'', data:e.date, valor:+e.value||0, descricao:e.reason||'',
+  extra:[e.category?esc(e.category):'', e.conta_bancaria_id?`🏦 ${esc(CONTAMAP[e.conta_bancaria_id]||'')}`:''].filter(Boolean).join(' · ') }); }
 async function doSalvar(row){
   fMsg('Gravando…',false);
   let r;
   if(editId) r=await DB.updateFinanceiroRow('cash_flow_entries',editId,row);
   else r=await DB.addFinanceiroRow('cash_flow_entries',row);
-  if(r&&r.error){ fMsg('Erro: '+esc(r.error),true); return; }
+  if(r&&r.error){ fMsg('Erro: '+esc(r.error),true); Toast.erro('Não gravou o lançamento', r.error); return; }
   const saved=Array.isArray(r&&r.rows)?r.rows[0]:null;
+  toastFx(saved||row, editId?'atualizado':'lancado');
   if(editId){ const i=ENTRIES.findIndex(x=>String(x.id)===String(editId)); if(i>=0) ENTRIES[i]=saved||{...ENTRIES[i],...row}; cancelarEdicao(); }
   else if(saved) ENTRIES.unshift(saved);
   ['fVal','fReason'].forEach(id=>document.getElementById(id).value='');
@@ -398,8 +403,8 @@ function excluir(id){
   const e=ENTRIES.find(x=>String(x.id)===String(id)); if(!e) return;
   abrirModal('🗑️ Excluir lançamento', `<p>Excluir ${isIncome(e)?'a entrada':'a saída'} de <b>${BRL(val(e))}</b> (${fmtDate(e.date)})?</p><div id="eMsg" style="font-size:12px"></div>`, 'Excluir', async()=>{
     modalBusy(true,'Excluindo…'); const r=await DB.deleteFinanceiroRow('cash_flow_entries',id);
-    if(r&&r.error){ modalBusy(false); eMsgErr('Erro: '+esc(r.error)); return; }
-    ENTRIES=ENTRIES.filter(x=>String(x.id)!==String(id)); fecharModal(); render();
+    if(r&&r.error){ modalBusy(false); eMsgErr('Erro: '+esc(r.error)); Toast.erro('Não excluiu o lançamento', r.error); return; }
+    ENTRIES=ENTRIES.filter(x=>String(x.id)!==String(id)); fecharModal(); render(); toastFx(e,'excluido');
   }, true);
 }
 
@@ -595,8 +600,9 @@ async function gerarRecMes(){
     if(r&&r.error){ erro=r.error; break; }
     const saved=Array.isArray(r&&r.rows)?r.rows[0]:null; if(saved){ ENTRIES.unshift(saved); criados++; }
   }
-  if(erro){ eMsgErr('Erro: '+esc(erro)); render(); return; }
+  if(erro){ eMsgErr('Erro: '+esc(erro)); render(); Toast.erro('Geração parou no meio', erro); return; }
   fecharModal(); render(); fMsg(`✅ ${criados} gerado(s), ${pulados} já existiam.`,false);
+  Toast.show(criados?'':'aviso', `🔁 Recorrentes geradas`, `<div>${criados} lançamento(s) criado(s)</div><small>${pulados} já existiam e foram pulados</small>`);
 }
 
 function exportarCsv(){

@@ -102,6 +102,7 @@
 </div>
 
 <script src="../js/db.js"></script>
+<script src="../js/toast.js"></script>
 <script>
 const MESES = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 const BRL = n => new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(Number(n)||0);
@@ -236,13 +237,14 @@ async function salvar(){
     is_recurring: false, recorrencia_vezes_mes: 1, gasto_fixo_mensal: false };
   const bt = document.getElementById('fSalvar'); bt.disabled = true; bt.textContent = 'Salvando…';
   const r = await DB.addFinanceiroRow('expenses', row);
-  if (!r || r.error) { bt.disabled = false; bt.textContent = '💾 Salvar despesa'; msg('Não consegui salvar: ' + esc((r&&r.error)||DB.lastError||'sem resposta'), true); return; }
+  if (!r || r.error) { bt.disabled = false; bt.textContent = '💾 Salvar despesa'; msg('Não consegui salvar: ' + esc((r&&r.error)||DB.lastError||'sem resposta'), true); Toast.erro('Não salvou a despesa', (r&&r.error)||DB.lastError||'sem resposta'); return; }
   document.getElementById('dcForm').style.display = 'none';
   const ok = document.getElementById('dcOk');
   ok.innerHTML = `<div class="ico">✅</div><span class="vl">-${BRL(valor)}</span><span>${esc(desc)}<br>salva em <b>${MESES[c.m-1]}/${c.y}</b> · ${TIPO==='fixed'?'Fixo':'Operacional'} — já aparece em Despesas &amp; DRE</span>
     <button class="dc-salvar" onclick="novaOutra()">📷 Lançar outra</button>`;
   ok.style.display = 'block'; window.scrollTo({ top:0, behavior:'smooth' });
   carregarRecentes();
+  Toast.lancamento({ oque:'Despesa', acao:'lancado', data:row.date, valor, descricao:desc, extra:`${MESES[c.m-1]}/${c.y} · ${TIPO==='fixed'?'Custo fixo':'Custo operacional'}` });
 }
 function novaOutra(){ document.getElementById('dcOk').style.display = 'none'; window.scrollTo({ top:0, behavior:'smooth' }); }
 

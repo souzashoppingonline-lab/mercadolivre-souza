@@ -621,7 +621,7 @@ const filaCaras = []; let caraRodando = false;
 function filaCarinha(m) {
   // Bipe curto em TODA venda (pedido do usuário): com a animação desligada toca na hora;
   // ligada, toca quando a animação da venda aparece (proximaCarinha). Só com 🔊 Som ligado.
-  if (!caraLigada) { if (somLigado) bipeVenda(); return; }
+  if (!caraLigada) { if (somLigado) bipeVenda(); const vv = m.tipo ? m : lojaDaVenda(m); if (vv.tipo === 'flex') motoboyFlex(); return; }
   if (filaCaras.length < 6) filaCaras.push(m.tipo ? m : lojaDaVenda(m));
   if (!caraRodando) proximaCarinha();
 }
@@ -636,6 +636,7 @@ function proximaCarinha() {
     if (cls.includes('vv-sobe')) el.style.left = (15 + Math.random() * 55) + 'vw';   // balão sobe num ponto diferente a cada vez
     document.body.appendChild(el);
     if (somLigado) bipeVenda();
+    if (v.tipo === 'flex') motoboyFlex(v.loja === 'TESTE');   // v197.12: buzina + grito (seg–sáb 11:30–12:15; teste 🎉 sempre)
   } catch (e) { console.warn('[tela-telegram] animação da venda:', e.message); }
   setTimeout(() => { if (el) el.remove(); proximaCarinha(); }, 5000);   // 5 s (pedido do usuário)
 }
@@ -647,6 +648,46 @@ function bipeVenda() {
   o.type = 'sine'; o.frequency.setValueAtTime(1320, ini);
   g.gain.setValueAtTime(0.0001, ini); g.gain.exponentialRampToValueAtTime(0.12, ini + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, ini + 0.12);
   o.connect(g).connect(c.destination); o.start(ini); o.stop(ini + 0.13);
+}
+// ── v197.12 (pedido do usuário): venda FLEX de segunda a sábado entre 11:30 e 12:15 (horário de
+// São Paulo — reta final pra despachar o Flex do dia) → quando a motinha passa, ela BUZINA e o
+// motoboy grita "Olha venda Flex, corre aí!" com ênfase, numa voz diferente da voz dos avisos. ──
+const FLEX_JANELA = { ini: 11 * 60 + 30, fim: 12 * 60 + 15 };   // minutos do dia
+function janelaFlexMotoboy(d = new Date()) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Sao_Paulo', weekday: 'short', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' })
+    .formatToParts(d).map(x => [x.type, x.value]));
+  const min = Number(p.hour) % 24 * 60 + Number(p.minute);
+  return p.weekday !== 'Sun' && min >= FLEX_JANELA.ini && min <= FLEX_JANELA.fim;
+}
+// Buzina de moto: "fom-fom" (2 toques, acorde grave de dente-de-serra) — Web Audio, sem arquivo.
+function buzinaMoto() {
+  const c = ctxAudio(); if (!c || c.state !== 'running') return;
+  [0, 0.32].forEach(t => {
+    const ini = c.currentTime + t, g = c.createGain();
+    g.gain.setValueAtTime(0.0001, ini); g.gain.exponentialRampToValueAtTime(0.32, ini + 0.02);
+    g.gain.setValueAtTime(0.32, ini + 0.2); g.gain.exponentialRampToValueAtTime(0.0001, ini + 0.26);
+    g.connect(c.destination);
+    [415, 523].forEach(f => { const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(f, ini); o.connect(g); o.start(ini); o.stop(ini + 0.27); });
+  });
+}
+// Voz do motoboy: outra voz pt-BR (preferindo masculina), mais grave e mais rápida = grito com ênfase.
+function vozMotoboy() {
+  const vs = (speechSynthesis.getVoices() || []).filter(x => /^pt/i.test(x.lang));
+  const padrao = vs.find(x => /^pt[-_]BR/i.test(x.lang)) || vs[0];
+  return vs.find(x => /daniel|antonio|antônio|felipe|ricardo|male|mascul/i.test(x.name) && x !== padrao) || vs.find(x => x !== padrao) || padrao || null;
+}
+function gritoMotoboy() {
+  try {
+    const u = new SpeechSynthesisUtterance('Olha venda Flex! Corre aí!!!');
+    u.lang = 'pt-BR'; u.rate = 1.18; u.pitch = 0.7; u.volume = 1;
+    const v = vozMotoboy(); if (v) u.voice = v;
+    speechSynthesis.speak(u);
+  } catch (_) {}
+}
+function motoboyFlex(forcar = false) {
+  if (!somLigado || (!forcar && !janelaFlexMotoboy())) return;
+  buzinaMoto();
+  setTimeout(gritoMotoboy, 750);
 }
 // Bloco "Rankeamento hoje" ⇄ "Monitor do Full" (v190, pedido do usuário): alterna a cada 5 min.
 // Sem dado do Full (API antiga/erro), fica sempre no Rankeamento.

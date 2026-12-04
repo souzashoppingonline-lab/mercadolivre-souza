@@ -15,6 +15,8 @@
     .dr-top select { background:var(--bg-card2); color:var(--text-main); border:1px solid var(--border); border-radius:10px; padding:9px 12px; font-size:14px; }
     .dr-btn { background:var(--bg-card2); color:var(--text-main); border:1px solid var(--border); border-radius:10px; padding:8px 14px; font-size:13px; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; gap:7px; }
     .dr-btn:hover { border-color:#3fb950; }
+    .dr-btn.dr-anual { background:linear-gradient(135deg,#312e81,#6d28d9); color:#fff; border-color:transparent; }
+    .dr-btn.dr-anual:hover { filter:brightness(1.15); border-color:transparent; }
     .dr-card { background:var(--bg-card); border:1px solid var(--border); border-radius:14px; padding:16px 18px; margin-bottom:16px; }
     .dr-card-h { display:flex; align-items:center; gap:8px; margin-bottom:14px; flex-wrap:wrap; }
     .dr-card-h h3 { font-size:15px; font-weight:800; margin:0; }
@@ -91,6 +93,8 @@
           <button class="dr-btn" onclick="load()"><i class="fas fa-sync-alt"></i> Atualizar</button>
           <button class="dr-btn" onclick="exportarExcel()"><i class="fas fa-file-excel"></i> Exportar Excel</button>
           <button class="dr-btn" onclick="exportarPdf()"><i class="fas fa-file-pdf"></i> Exportar PDF</button>
+          <button class="dr-btn dr-anual" onclick="fechamentoAnualPdf()" title="Ano inteiro (janeiro a dezembro) com gráficos"><i class="fas fa-book"></i> Fechamento anual PDF</button>
+          <button class="dr-btn dr-anual" onclick="fechamentoAnualExcel()" title="Ano inteiro em Excel com gráficos nativos"><i class="fas fa-chart-column"></i> Fechamento anual Excel</button>
           <select id="drMes"></select><select id="drAno"></select>
         </div>
       </div>
@@ -151,6 +155,8 @@
 <script src="../js/db.js"></script>
 <script src="../js/layout-financeiro.js"></script>
 <script src="../js/sidebar.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="../js/fechamentoAnual.js"></script>
 <script>
 const BRL = n => new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(Number(n)||0);
 const BRLk = n => { n=Number(n)||0; return 'R$'+(Math.abs(n)>=1000?(n/1000).toFixed(0)+'k':n.toFixed(0)); };
@@ -345,6 +351,28 @@ function exportarPdf(){
    <body><h1>Demonstração de Resultado — ${MESES[m-1]}/${y}</h1><div class="sub">Gerado em ${new Date().toLocaleString('pt-BR')}</div>
    <table><tbody>${trs}</tbody></table><script>window.onload=function(){window.print();}<\/script></body></html>`;
   const w=window.open('','_blank'); if(!w){ alert('Permita pop-ups para gerar o PDF.'); return; } w.document.write(html); w.document.close();
+}
+
+// Fechamento anual (v197.23) — ano selecionado inteiro, jan→dez. Lógica/visual em js/fechamentoAnual.js.
+function dadosAno(){
+  return FechamentoAnual.montar({ ano: selY(), mes: (m,y)=>{
+    const a=salesAgg(m,y), exp=expMonth(m,y), porCat={};
+    exp.forEach(e=>{ const c=CATMAP[e.category_id]||'Sem categoria'; porCat[c]=(porCat[c]||0)+(+e.value||0); });
+    return { rec:a.rec, fees:a.fees, frete:a.frete, cmv:a.cmv, adsMl:a.adsMl, adsEx:a.adsEx, tax:a.tax,
+      desp: exp.reduce((s,e)=>s+(+e.value||0),0), despPorCat: porCat };
+  }});
+}
+function fechamentoAnualPdf(){
+  const w=window.open('','_blank'); if(!w){ alert('Permita pop-ups para gerar o PDF.'); return; }
+  w.document.write(FechamentoAnual.htmlPdf(dadosAno())); w.document.close();
+}
+async function fechamentoAnualExcel(){
+  if(typeof JSZip==='undefined'){ alert('Não consegui carregar o gerador de Excel (JSZip). Atualize a página e tente de novo.'); return; }
+  try{
+    const y=selY(), blob=await FechamentoAnual.xlsx(dadosAno(), JSZip), url=URL.createObjectURL(blob);
+    const a=document.createElement('a'); a.href=url; a.download=`fechamento-anual-${y}.xlsx`; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),2000);
+  }catch(e){ console.error('[fechamento anual excel]',e); alert('Erro ao gerar o Excel: '+(e.message||e)); }
 }
 
 function init(){

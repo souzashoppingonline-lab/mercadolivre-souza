@@ -1152,3 +1152,9 @@ v197.3 (mesmo dia): **aderir** também mudou — `promotion_id`/`promotion_type`
 v197.4: `/seller-promotions/promotions/:id/items` aceita no máximo 49 por página ("limit must be lower than 50") — `getPromotionItems` trava em 49 e a elegibilidade (plano B) percorre até 20 páginas (`paging.searchAfter` ou offset). A resposta da elegibilidade passou a trazer `via` e `erro_anuncio` (por que a consulta pelo anúncio falhou) pra diagnóstico.
 
 v197.5: 403 "Caller don't have permissions to access this item" = anúncio de OUTRA loja (token errado). A aba Adicionar Promoções agora descobre a loja dona pelo banco (`items.store_id`, `GET /api/promocoes/loja-do-item`), troca o select sozinha com aviso, e as rotas de elegibilidade/aderir/sair também trocam o `store_id` pela loja dona no servidor (`lojaDoItem`) — nunca chamam o ML com o token de outra loja.
+
+### Fechamento anual do DRE: .xlsx montado à mão com JSZip, gráficos SVG no PDF (v197.23)
+
+**Contexto:** o usuário pediu PDF + Excel do ano inteiro "com gráficos bem modernos". Os exports do mês (`.xls` via tabela HTML e `window.print()`) não suportam gráficos no Excel.
+
+**Decisão:** `js/fechamentoAnual.js` gera o `.xlsx` (OOXML) diretamente — planilhas, estilos, `drawing` e 3 `chart*.xml` nativos — empacotado com **JSZip** (único script novo, 3.10.1 do cdnjs, só na página do DRE). Sem SheetJS/ExcelJS: a versão grátis do SheetJS não grava gráficos e o ExcelJS também não; montar o XML à mão custa ~150 linhas e não traz dependência pesada. Os gráficos do PDF são **SVG inline** (não Chart.js/canvas), pra sair nítidos na impressão e não dependerem de animação/tempo de render antes do `print()`. O módulo é puro (sem DOM/banco) e recebe os números do mês por callback — reusa `salesAgg`/`expMonth` da própria página, não cria nova cópia da fórmula de receita/custos (a derivação MC = receita − custos de venda, lucro = MC − despesas é a mesma da tela).

@@ -61,6 +61,11 @@
     tr.dp-vc + tr:not(.dp-vc) td { border-top:2px solid rgba(34,211,238,.35); }
     .dp-vc-cat { display:inline-flex; align-items:center; gap:6px; padding:3px 11px; border-radius:999px; border:1px solid rgba(34,211,238,.45);
       background:linear-gradient(90deg, rgba(34,211,238,.14), rgba(139,92,246,.14)); font-weight:800; font-size:12px; letter-spacing:.3px; }
+    tr.dp-cat td { background:var(--cat-bg); } tr.dp-cat:hover td { background:var(--cat-bg2); }
+    tr.dp-cat td:first-child { box-shadow:inset 4px 0 0 var(--cat); }
+    .dp-filtro-cat { background:var(--bg-card,#23272f); color:#e6edf3; border:1px solid var(--border,#333); border-radius:9px; padding:8px 10px; font-size:13px; font-weight:700; cursor:pointer; max-width:240px; }
+    .dp-filtro-cat.on { border-color:#facc15; color:#facc15; }
+    .dp-cat-chip { display:inline-block; padding:2px 10px; border-radius:999px; border:1px solid var(--cat-bd); color:var(--cat); background:var(--cat-bg2); font-weight:800; font-size:12px; letter-spacing:.2px; }
     .dp-vc-cat b { background:linear-gradient(90deg, #67e8f9, #c4b5fd); -webkit-background-clip:text; background-clip:text; color:transparent; font-weight:900; }
     .dp-chip.entrada { background:rgba(46,160,67,.15); color:#3fb950; }
     .dp-chip.fixo { background:rgba(59,130,246,.15); color:#60a5fa; }
@@ -194,7 +199,8 @@
             <!-- Lançamentos do mês -->
             <div class="dp-card">
               <div class="dp-card-h"><h3>📄 Lançamentos <span id="dpMesLbl" class="desc"></span></h3>
-                <div style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap">
+                <div style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+                  <select id="dpFiltroCat" class="dp-filtro-cat" onchange="filtrarCat(this.value)" title="Filtrar os lançamentos por categoria"><option value="">🗂️ Todas as categorias</option></select>
                   <button class="dp-btn" onclick="baixarLancCsv()"><i class="fas fa-file-csv"></i> CSV</button>
                   <button class="dp-btn" onclick="baixarLancPdf()"><i class="fas fa-file-pdf"></i> PDF</button>
                   <button class="dp-btn" onclick="load()"><i class="fas fa-sync-alt"></i> Atualizar</button>
@@ -431,12 +437,38 @@ function renderKpis(a,et,lb,ll,mLiq){
     <div class="dp-kpi"><div class="k">📊 Margem Líquida</div><div class="v" style="color:${margemColor(mLiq)}">${PCT(mLiq)}</div><div class="s">lucro líq. / receita</div></div>`;
 }
 
+// v197.17 (pedido do usuário): cada CATEGORIA com uma cor fixa (mesmo nome → mesma cor, sempre) —
+// fundo suave da linha, faixa lateral e selo da categoria. Ciano fica reservado pra Vendas & Custos.
+// Paleta de cores bem diferentes entre si; cada categoria pega a cor pela posição na lista ORDENADA
+// de categorias cadastradas (sem repetir até a 12ª) — muda só se criar/renomear categoria.
+const CAT_CORES=['#f472b6','#a78bfa','#fb923c','#facc15','#4ade80','#60a5fa','#f87171','#e879f9','#a3e635','#d6a46c','#fda4af','#cbd5e1'];
+function catCor(nome){
+  const s=String(nome||'').trim(); if(!s||s==='Sem categoria') return '#94a3b8';
+  const nomes=[...new Set(Object.values(CATMAP||{}).map(x=>String(x).trim()))].sort((x,y)=>x.localeCompare(y,'pt-BR'));
+  let i=nomes.indexOf(s);
+  if(i<0){ let h=0; for(const ch of s.toUpperCase()) h=(h*31+ch.charCodeAt(0))>>>0; i=h; }
+  return CAT_CORES[i%CAT_CORES.length];
+}
+// v197.17: filtro por categoria nos Lançamentos ('' = todas; '__vc' = Vendas & Custos; senão o nome).
+let FILTRO_CAT='', LANC_ULT=null;
+const passaFiltro=(cat)=>!FILTRO_CAT || (FILTRO_CAT==='__vc' ? cat==='Vendas & Custos' : cat===FILTRO_CAT);
+function montarFiltroCat(exp){
+  const sel=document.getElementById('dpFiltroCat'); if(!sel) return;
+  const nomes=[...new Set(exp.map(e=>CATMAP[e.category_id]||'Sem categoria'))].sort((x,y)=>x.localeCompare(y,'pt-BR'));
+  if(FILTRO_CAT && FILTRO_CAT!=='__vc' && !nomes.includes(FILTRO_CAT)) nomes.unshift(FILTRO_CAT);
+  sel.innerHTML='<option value="">🗂️ Todas as categorias</option><option value="__vc">🛒 Vendas &amp; Custos</option>'+nomes.map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join('');
+  sel.value=FILTRO_CAT; sel.classList.toggle('on', !!FILTRO_CAT);
+}
+function filtrarCat(v){ FILTRO_CAT=v; if(LANC_ULT) renderLanc(LANC_ULT[0], LANC_ULT[1]); }
+const rgba=(hex,a)=>{ const n=parseInt(hex.slice(1),16); return `rgba(${n>>16&255},${n>>8&255},${n&255},${a})`; };
 function renderLanc(a,exp){
+  LANC_ULT=[a,exp]; montarFiltroCat(exp);
   const tb=document.getElementById('dpLanc'), ft=document.getElementById('dpLancFoot');
   const auto=[
     ['Receita Bruta','entrada',a.rec],['Taxas Marketplace','oper',-a.fees],['Frete Subsidiado','oper',-a.frete],
     ['CMV (Custo Mercadoria)','oper',-a.cmv],['Ads Mercado Livre','oper',-a.adsMl],['Ads Externos','oper',-a.adsEx],['Impostos','oper',-a.tax],
-  ].filter(r=>r[2]!==0 || r[0]==='Receita Bruta');
+  ].filter(r=>r[2]!==0 || r[0]==='Receita Bruta').filter(()=>passaFiltro('Vendas & Custos'));
+  const expF=exp.filter(e=>passaFiltro(CATMAP[e.category_id]||'Sem categoria'));
   let html=auto.map(([desc,tp,val])=>{
     const isEnt=tp==='entrada';
     return `<tr class="dp-vc">
@@ -446,11 +478,11 @@ function renderLanc(a,exp){
       <td style="color:${isEnt?'#3fb950':'#f87171'}">${isEnt?'+':'-'}${BRL(Math.abs(val))}</td>
       <td style="text-align:center;color:var(--text-muted)"><i class="fas fa-lock" title="Vem da tela Vendas & Custos"></i></td></tr>`;
   }).join('');
-  html+=exp.map(e=>{
-    const fixo=e.type==='fixed';
-    return `<tr>
-      <td><span style="border-left:3px solid ${fixo?'#60a5fa':'#f59e0b'};padding-left:8px">${esc(e.description||'—')}</span>${e.is_recurring?' <span class="dp-chip auto"><i class="fas fa-rotate"></i> mensal</span>':''}</td>
-      <td style="color:var(--text-muted)">${esc(CATMAP[e.category_id]||'Sem categoria')}</td>
+  html+=expF.map(e=>{
+    const fixo=e.type==='fixed', cat=CATMAP[e.category_id]||'Sem categoria', cor=catCor(cat);
+    return `<tr class="dp-cat" style="--cat:${cor};--cat-bg:${rgba(cor,.07)};--cat-bg2:${rgba(cor,.14)};--cat-bd:${rgba(cor,.5)}">
+      <td><span style="padding-left:8px">${esc(e.description||'—')}</span>${e.is_recurring?' <span class="dp-chip auto"><i class="fas fa-rotate"></i> mensal</span>':''}</td>
+      <td><span class="dp-cat-chip">${esc(cat)}</span></td>
       <td>${fixo?'<span class="dp-chip fixo">Custo Fixo</span>':'<span class="dp-chip oper">Custo Operacional</span>'}</td>
       <td class="down">-${BRL(+e.value||0)}</td>
       <td style="text-align:center">
@@ -458,9 +490,15 @@ function renderLanc(a,exp){
         <button class="dp-icon del" title="Excluir" onclick="excluirDespesa('${esc(e.id)}')"><i class="fas fa-trash"></i></button>
       </td></tr>`;
   }).join('');
-  tb.innerHTML=html || '<tr><td colspan="5" class="dp-empty">Sem lançamentos neste mês.</td></tr>';
+  tb.innerHTML=html || `<tr><td colspan="5" class="dp-empty">${FILTRO_CAT?'Nenhum lançamento nessa categoria neste mês.':'Sem lançamentos neste mês.'}</td></tr>`;
   const et=expTotals(exp), entradas=a.rec, custos=a.custoVar+et.total, result=entradas-custos;
-  ft.innerHTML=`<tr><td>TOTAL</td><td></td><td style="color:var(--text-muted)">Entradas ${BRL(entradas)} · Custos ${BRL(custos)}</td><td style="color:${liqColor(result)}">${result>=0?'+':''}${BRL(result)}</td><td></td></tr>`;
+  let rodape=`<tr><td>TOTAL</td><td></td><td style="color:var(--text-muted)">Entradas ${BRL(entradas)} · Custos ${BRL(custos)}</td><td style="color:${liqColor(result)}">${result>=0?'+':''}${BRL(result)}</td><td></td></tr>`;
+  if(FILTRO_CAT){   // subtotal só da categoria filtrada
+    const nLin=auto.length+expF.length, sub=auto.reduce((s,r)=>s+r[2],0)-expF.reduce((s,e)=>s+(+e.value||0),0);
+    const nome=FILTRO_CAT==='__vc'?'Vendas & Custos':FILTRO_CAT, cor=FILTRO_CAT==='__vc'?'#22d3ee':catCor(FILTRO_CAT);
+    rodape=`<tr><td style="color:${cor}">TOTAL DA CATEGORIA</td><td><span class="dp-cat-chip" style="--cat:${cor};--cat-bd:${rgba(cor,.5)};--cat-bg2:${rgba(cor,.14)}">${esc(nome)}</span></td><td style="color:var(--text-muted)">${nLin} lançamento(s)</td><td style="color:${sub>=0?'#3fb950':'#f87171'}">${sub>=0?'+':'-'}${BRL(Math.abs(sub))}</td><td></td></tr>`+rodape;
+  }
+  ft.innerHTML=rodape;
 }
 
 function renderDre(a,et,lb,ll,mLiq){
@@ -1095,6 +1133,10 @@ function lancRows(m,y){
   [['Taxas Marketplace',a.fees],['Frete Subsidiado',a.frete],['CMV (Custo Mercadoria)',a.cmv],['Ads Mercado Livre',a.adsMl],['Ads Externos',a.adsEx],['Impostos',a.tax]].forEach(([d,v])=>{ if(v) rows.push({desc:d,cat:'Vendas & Custos',tipo:'Custo Operacional',valor:-v}); });
   exp.forEach(e=>rows.push({desc:e.description||'—',cat:CATMAP[e.category_id]||'Sem categoria',tipo:e.type==='fixed'?'Custo Fixo':'Custo Operacional',valor:-(+e.value||0)}));
   const et=expTotals(exp), entradas=a.rec, custos=a.custoVar+et.total;
+  if(FILTRO_CAT){   // v197.17: CSV/PDF exportam só a categoria filtrada (totais dela)
+    const fr=rows.filter(r=>passaFiltro(r.cat)), ent=fr.filter(r=>r.valor>0).reduce((s,r)=>s+r.valor,0), cus=fr.filter(r=>r.valor<0).reduce((s,r)=>s-r.valor,0);
+    return {rows:fr, entradas:ent, custos:cus, result:ent-cus};
+  }
   return {rows, entradas, custos, result:entradas-custos};
 }
 function baixarLancCsv(){

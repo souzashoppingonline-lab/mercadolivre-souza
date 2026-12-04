@@ -691,4 +691,4 @@ Continuam indo pro Telegram: **estoque zerado**, **reposição** (estoque subiu)
 
 ## Flex na reta final (v197.12)
 
-Segunda a sábado, **11:30–12:15** (São Paulo): toda venda Flex que aparece na Tela Telegram buzina e o motoboy grita "Olha venda Flex! Corre aí!!!" — alerta sonoro pra despachar o Flex do dia. Fora dessa janela (e domingo) a venda Flex só passa a motinha com o bipe normal.
+Segunda a sábado, **11:30–12:15** (São Paulo): toda venda Flex que aparece na Tela Telegram buzina e o motoboy grita "Vendas Flex, já já tô aí!!!" — alerta sonoro pra despachar o Flex do dia. Fora dessa janela (e domingo) a venda Flex só passa a motinha com o bipe normal.

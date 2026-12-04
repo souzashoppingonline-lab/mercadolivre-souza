@@ -195,6 +195,7 @@
 </div>
 
 <script src="../js/db.js"></script>
+<script src="../js/toast.js"></script>
 <script src="../js/dividasDia.js"></script>
 <script src="../js/layout-financeiro.js"></script>
 <script src="../js/sidebar.js"></script>
@@ -563,10 +564,11 @@ async function adicionar(){
   }
   msg.textContent='Gravando…';
   const r=await DB.addFinanceiroRow('receivables',{description:description||'Recebível',value,date,empresa,recebido:false});
-  if(r&&r.error){ msg.innerHTML='<span class="down">Erro: '+esc(r.error)+'</span>'; return; }
+  if(r&&r.error){ msg.innerHTML='<span class="down">Erro: '+esc(r.error)+'</span>'; Toast.erro('Não gravou o recebível', r.error); return; }
   const saved=Array.isArray(r&&r.rows)?r.rows[0]:null; if(saved) RECS.push(saved);
   document.getElementById('aDesc').value=''; document.getElementById('aVal').value='';
   msg.innerHTML='<span class="up">✅ Recebível adicionado.</span>'; render();
+  Toast.lancamento({ oque:'Recebível', acao:'lancado', empresa, data:date, valor:value, descricao:description||'Recebível', extra:'Pendente — entra nos indicadores até ser recebido.' });
 }
 
 // ── Edição do lançamento ────────────────────────────────────────────────────
@@ -598,9 +600,10 @@ async function salvarEdicao(id){
     return;
   }
   const r = await DB.updateFinanceiroRow('receivables', id, { date, empresa, description: description || 'Recebível', value });
-  if (r && r.error) { showStatus('⚠️ ' + esc(r.error), true); return; }
+  if (r && r.error) { showStatus('⚠️ ' + esc(r.error), true); Toast.erro('Não salvou a edição', r.error); return; }
   const saved = Array.isArray(r && r.rows) ? r.rows[0] : null;
   const i = RECS.findIndex(x => String(x.id) === String(id));
+  Toast.lancamento({ oque:'Recebível', acao:'atualizado', empresa, data:date, valor:value, descricao:description||'Recebível' });
   RECS[i] = saved || { ...atual, date, empresa, description: description || 'Recebível', value };
   editId = null; render();
   showStatus('✅ Recebível atualizado.', false);
@@ -610,15 +613,17 @@ async function toggle(id){
   const novo=!r0.recebido;
   const i=RECS.findIndex(x=>String(x.id)===String(id)); RECS[i]={...r0,recebido:novo}; render(); // otimista
   const r=await DB.updateFinanceiroRow('receivables',id,{recebido:novo, data_recebimento:novo?hojeISO():null});
-  if(r&&r.error){ RECS[i]=r0; render(); showStatus('⚠️ '+esc(r.error),true); return; }
+  if(r&&r.error){ RECS[i]=r0; render(); showStatus('⚠️ '+esc(r.error),true); Toast.erro('Não mudou o status', r.error); return; }
   const saved=Array.isArray(r&&r.rows)?r.rows[0]:null; if(saved){ RECS[i]=saved; render(); }
+  Toast.lancamento({ oque:'Recebível', acao:novo?'recebido':'pendente', empresa:r0.empresa, data:diaISO(r0.date), valor:+r0.value||0, descricao:r0.description, extra:novo?'Saiu dos indicadores e foi para o histórico.':'Voltou a contar nos indicadores.' });
 }
 async function excluir(id){
   const r0=RECS.find(x=>String(x.id)===String(id)); if(!r0) return;
   if(!confirm(`Excluir o recebível "${r0.description||'—'}" (${BRL(+r0.value||0)})?`)) return;
   const r=await DB.deleteFinanceiroRow('receivables',id);
-  if(r&&r.error){ showStatus('⚠️ '+esc(r.error),true); return; }
+  if(r&&r.error){ showStatus('⚠️ '+esc(r.error),true); Toast.erro('Não excluiu o recebível', r.error); return; }
   RECS=RECS.filter(x=>String(x.id)!==String(id)); render();
+  Toast.lancamento({ oque:'Recebível', acao:'excluido', empresa:r0.empresa, data:diaISO(r0.date), valor:+r0.value||0, descricao:r0.description });
 }
 
 function exportarCsv(){

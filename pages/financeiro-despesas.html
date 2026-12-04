@@ -340,6 +340,7 @@
 </div>
 
 <script src="../js/db.js"></script>
+<script src="../js/toast.js"></script>
 <script src="../js/layout-financeiro.js"></script>
 <script src="../js/sidebar.js"></script>
 <script>
@@ -876,12 +877,15 @@ async function doInsertFlow(base){
   let ok=0, err=null;
   for(const r of rows){ const resp=await DB.addFinanceiroRow('expenses',r); if(resp&&resp.error){ err=resp.error; break; } const saved=Array.isArray(resp&&resp.rows)?resp.rows[0]:r; EXPENSES.unshift(saved); ok++; }
   document.getElementById('dpRecCnt').textContent=EXPENSES.filter(e=>e.is_recurring).length;
-  if(err){ modalBusy(false); eMsgErr(`Gravou ${ok} de ${rows.length}. Erro: `+esc(err)); render(); return; }
+  if(err){ modalBusy(false); eMsgErr(`Gravou ${ok} de ${rows.length}. Erro: `+esc(err)); render(); Toast.erro(`Gravou só ${ok} de ${rows.length}`, err); return; }
   fecharModal();
+  Toast.lancamento({ oque:'Despesa', acao:'lancado', data:rows[0].date, valor:rows.reduce((s,x)=>s+(+x.value||0),0), descricao:base.description,
+    extra:`${esc(dpCatNome(base.category_id))} · ${base.type==='fixed'?'Custo fixo':'Custo operacional'}${N>1?` · ${N} parcelas de ${BRL(per)} (${MESES[cm-1]} em diante)`:''}${base.is_recurring?' · 🔁 recorrente':''}` });
   document.getElementById('fDesc').value=''; document.getElementById('fVal').value=''; document.getElementById('fRec').checked=false;
   recVezes=1; recFixo=false; recDividir=false;
   render(); fMsg(`✅ ${ok} lançamento(s) criado(s).`,false);
 }
+function dpCatNome(id){ const c=CATS.find(x=>String(x.id)===String(id)); return c?c.name:'Sem categoria'; }
 function catOptions(sel){ return '<option value="">Sem categoria</option>'+CATS.map(c=>`<option value="${esc(c.id)}"${String(sel)===String(c.id)?' selected':''}>${esc(c.name)}</option>`).join(''); }
 function toggleERecBox(){ document.getElementById('eRecBox').style.display=document.getElementById('eRec').checked?'block':'none'; }
 function editarDespesa(id){
@@ -921,8 +925,10 @@ async function doUpdate(id){
   if(!patch.description){ eMsgErr('Informe a descrição.'); return; }
   modalBusy(true,'Salvando…');
   const r=await DB.updateFinanceiroRow('expenses',id,patch);
-  if(r&&r.error){ modalBusy(false); eMsgErr('Erro: '+esc(r.error)); return; }
+  if(r&&r.error){ modalBusy(false); eMsgErr('Erro: '+esc(r.error)); Toast.erro('Não salvou a despesa', r.error); return; }
   const saved=Array.isArray(r&&r.rows)?r.rows[0]:null, i=EXPENSES.findIndex(x=>String(x.id)===String(id));
+  Toast.lancamento({ oque:'Despesa', acao:'atualizado', data:patch.date, valor:patch.value, descricao:patch.description,
+    extra:`${esc(dpCatNome(patch.category_id))} · competência ${MESES[cm-1]}/${cy}${rec?' · 🔁 recorrente':''}` });
   if(i>=0) EXPENSES[i]=saved||Object.assign({},EXPENSES[i],patch);
   // Parcelas dos meses seguintes: se marcou recorrente com N>1, oferece criar as
   // (N-1) parcelas restantes nos meses à frente (a partir da competência+1).
@@ -953,7 +959,9 @@ function excluirDespesa(id){
 async function doDelete(id){
   modalBusy(true,'Excluindo…');
   const r=await DB.deleteFinanceiroRow('expenses',id);
-  if(r&&r.error){ modalBusy(false); eMsgErr('Erro: '+esc(r.error)); return; }
+  if(r&&r.error){ modalBusy(false); eMsgErr('Erro: '+esc(r.error)); Toast.erro('Não excluiu a despesa', r.error); return; }
+  const exDel=EXPENSES.find(x=>String(x.id)===String(id));
+  if(exDel) Toast.lancamento({ oque:'Despesa', acao:'excluido', data:exDel.date, valor:+exDel.value||0, descricao:exDel.description, extra:esc(dpCatNome(exDel.category_id)) });
   EXPENSES=EXPENSES.filter(x=>String(x.id)!==String(id));
   document.getElementById('dpRecCnt').textContent=EXPENSES.filter(e=>e.is_recurring).length;
   fecharModal(); render();
@@ -1044,26 +1052,7 @@ function somaTrazer(){
   const ok=document.getElementById('dpModalOk'); if(ok){ ok.textContent=l.length?`Lançar ${l.length} em ${MESES[selM()-1]}`:(outras?'Salvar escolhas':'Nada a fazer'); ok.dataset.prev=ok.textContent; ok.disabled=!todas.length; }
 }
 // v197.20 (pedido do usuário): toast de confirmação no canto superior esquerdo (mesmo visual de Vendas & Custos).
-function dpToast(cls, titulo, corpo, ms=8000){
-  let box=document.getElementById('dpToasts');
-  if(!box){
-    box=document.createElement('div'); box.id='dpToasts'; document.body.appendChild(box);
-    const st=document.createElement('style'); st.textContent=`
-      #dpToasts{position:fixed;left:18px;top:18px;z-index:10050;display:flex;flex-direction:column;gap:10px;pointer-events:none}
-      .dp-toast{pointer-events:auto;min-width:300px;max-width:420px;background:#1a1d24;border:1px solid #2f3744;border-left:5px solid #3fb950;border-radius:10px;
-        padding:12px 34px 12px 14px;box-shadow:0 12px 32px rgba(0,0,0,.55);color:#ddd;font-size:13px;position:relative;animation:dpToastIn .3s ease}
-      .dp-toast b.t{display:block;font-size:14.5px;color:#5fd38d;margin-bottom:4px}.dp-toast small{display:block;color:#9aa4b2;margin-top:3px}
-      .dp-toast.erro{border-left-color:#f85149}.dp-toast.erro b.t{color:#ff8a7a}
-      .dp-toast .x{position:absolute;top:8px;right:11px;cursor:pointer;color:#777}.dp-toast.sai{animation:dpToastOut .25s ease forwards}
-      @keyframes dpToastIn{from{transform:translateX(-110%);opacity:0}to{transform:none;opacity:1}}
-      @keyframes dpToastOut{to{transform:translateX(-110%);opacity:0}}`;
-    document.head.appendChild(st);
-  }
-  const t=document.createElement('div'); t.className='dp-toast '+(cls||'');
-  t.innerHTML=`<span class="x" title="Fechar">✕</span><b class="t">${titulo}</b>${corpo||''}`;
-  const fechar=()=>{ t.classList.add('sai'); setTimeout(()=>t.remove(),260); };
-  t.querySelector('.x').onclick=fechar; box.appendChild(t); setTimeout(fechar, ms);
-}
+function dpToast(cls, titulo, corpo, ms=8000){ return Toast.show(cls, titulo, corpo, ms); } // v197.24: visual único em js/toast.js
 async function gravarTrazerRecorrentes(m,y){
   const todas=linhasTrazer(), l=todas.filter(x=>x.on);
   if(l.some(x=>x.v==null)){ eMsgErr('Tem valor inválido — use, ex.: 1.234,56'); return; }
@@ -1155,9 +1144,10 @@ function limparRegistros(){
 async function doLimpar(list){
   modalBusy(true,'Excluindo…'); let erro=null;
   for(const e of list){ const r=await DB.deleteFinanceiroRow('expenses',e.id); if(r&&r.error){ erro=r.error; break; } EXPENSES=EXPENSES.filter(x=>String(x.id)!==String(e.id)); }
-  if(erro){ modalBusy(false); eMsgErr('Erro: '+esc(erro)+' (algumas podem ter sido excluídas)'); render(); return; }
+  if(erro){ modalBusy(false); eMsgErr('Erro: '+esc(erro)+' (algumas podem ter sido excluídas)'); render(); Toast.erro('Limpeza parou no meio', erro); return; }
   document.getElementById('dpRecCnt').textContent=EXPENSES.filter(e=>e.is_recurring).length;
   fecharModal(); render();
+  Toast.lancamento({ oque:`${list.length} despesa(s)`, acao:'excluido', valor:list.reduce((s,e)=>s+(+e.value||0),0), extra:`Limpeza de ${MESES[selM()-1]}/${selY()}` });
 }
 
 // Monta as linhas dos Lançamentos (custos Auto das vendas + despesas manuais).

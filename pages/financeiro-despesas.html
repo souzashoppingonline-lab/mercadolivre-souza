@@ -1039,6 +1039,27 @@ function somaTrazer(){
   const t=document.getElementById('trRecTot'); if(t) t.textContent=`-${BRL(tot)} (${l.length})`;
   const ok=document.getElementById('dpModalOk'); if(ok){ ok.textContent=l.length?`Lançar ${l.length} em ${MESES[selM()-1]}`:(outras?'Salvar escolhas':'Nada a fazer'); ok.dataset.prev=ok.textContent; ok.disabled=!todas.length; }
 }
+// v197.20 (pedido do usuário): toast de confirmação no canto superior esquerdo (mesmo visual de Vendas & Custos).
+function dpToast(cls, titulo, corpo, ms=8000){
+  let box=document.getElementById('dpToasts');
+  if(!box){
+    box=document.createElement('div'); box.id='dpToasts'; document.body.appendChild(box);
+    const st=document.createElement('style'); st.textContent=`
+      #dpToasts{position:fixed;left:18px;top:18px;z-index:10050;display:flex;flex-direction:column;gap:10px;pointer-events:none}
+      .dp-toast{pointer-events:auto;min-width:300px;max-width:420px;background:#1a1d24;border:1px solid #2f3744;border-left:5px solid #3fb950;border-radius:10px;
+        padding:12px 34px 12px 14px;box-shadow:0 12px 32px rgba(0,0,0,.55);color:#ddd;font-size:13px;position:relative;animation:dpToastIn .3s ease}
+      .dp-toast b.t{display:block;font-size:14.5px;color:#5fd38d;margin-bottom:4px}.dp-toast small{display:block;color:#9aa4b2;margin-top:3px}
+      .dp-toast.erro{border-left-color:#f85149}.dp-toast.erro b.t{color:#ff8a7a}
+      .dp-toast .x{position:absolute;top:8px;right:11px;cursor:pointer;color:#777}.dp-toast.sai{animation:dpToastOut .25s ease forwards}
+      @keyframes dpToastIn{from{transform:translateX(-110%);opacity:0}to{transform:none;opacity:1}}
+      @keyframes dpToastOut{to{transform:translateX(-110%);opacity:0}}`;
+    document.head.appendChild(st);
+  }
+  const t=document.createElement('div'); t.className='dp-toast '+(cls||'');
+  t.innerHTML=`<span class="x" title="Fechar">✕</span><b class="t">${titulo}</b>${corpo||''}`;
+  const fechar=()=>{ t.classList.add('sai'); setTimeout(()=>t.remove(),260); };
+  t.querySelector('.x').onclick=fechar; box.appendChild(t); setTimeout(fechar, ms);
+}
 async function gravarTrazerRecorrentes(m,y){
   const todas=linhasTrazer(), l=todas.filter(x=>x.on);
   if(l.some(x=>x.v==null)){ eMsgErr('Tem valor inválido — use, ex.: 1.234,56'); return; }
@@ -1050,7 +1071,7 @@ async function gravarTrazerRecorrentes(m,y){
   const pul=pulados(m,y); todas.filter(x=>x.a==='pular').forEach(x=>pul.add(chaveRec(x.e))); salvarPulados(m,y,pul);
   for(const x of todas.filter(x=>x.a==='acabou')){
     const r=await DB.updateFinanceiroRow('expenses', x.e.id, { is_recurring:false });
-    if(r&&r.error){ modalBusy(false); eMsgErr('Não consegui excluir da lista '+esc(x.e.description)+': '+esc(r.error)); return; }
+    if(r&&r.error){ modalBusy(false); eMsgErr('Não consegui excluir da lista '+esc(x.e.description)+': '+esc(r.error)); dpToast('erro','⚠️ Não terminou',`<small>Não consegui excluir da lista ${esc(x.e.description)}: ${esc(r.error)}</small>`,12000); return; }
     x.e.is_recurring=false;
   }
   const ultimo=new Date(y,m,0).getDate();
@@ -1065,8 +1086,13 @@ async function gravarTrazerRecorrentes(m,y){
     EXPENSES.unshift(Array.isArray(r&&r.rows)?r.rows[0]:row); ok++;
   }
   document.getElementById('dpRecCnt').textContent=EXPENSES.filter(e=>e.is_recurring).length;
-  if(err){ modalBusy(false); eMsgErr(`Gravou ${ok} de ${l.length}. Erro: `+esc(err)); render(); return; }
+  if(err){ modalBusy(false); eMsgErr(`Gravou ${ok} de ${l.length}. Erro: `+esc(err)); render(); dpToast('erro','⚠️ Gravou só uma parte',`<small>${ok} de ${l.length} lançada(s) em ${MESES[m-1]} · erro: ${esc(err)}</small>`,12000); return; }
   fecharModal(); render(); fMsg(`✅ ${ok} recorrente(s) lançada(s) em ${MESES[m-1]}.${exc.length?` 🗑️ ${exc.length} excluída(s).`:''}`,false);
+  const npul=todas.filter(x=>x.a==='pular').length, totL=l.reduce((s,x)=>s+(x.v||0),0);
+  dpToast('', `✅ Recorrentes de ${MESES[mesAnterior(m,y)[0]-1]} revisadas`,
+    `<small>✅ <b style="color:#e6edf3">${ok}</b> lançada(s) em ${MESES[m-1]}/${y}${ok?` · ${BRL(totL)}`:''}</small>`
+    + (npul?`<small>⏭️ <b style="color:#e6edf3">${npul}</b> pulada(s) este mês</small>`:'')
+    + (exc.length?`<small>🗑️ <b style="color:#e6edf3">${exc.length}</b> excluída(s) da lista (${MESES[mesAnterior(m,y)[0]-1]} não foi alterado)</small>`:''));
 }
 
 // Lista de recorrentes (botão 🔁 Recorrentes). v183 (pedido do usuário: "quero

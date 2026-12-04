@@ -651,7 +651,7 @@ function bipeVenda() {
 }
 // ── v197.12 (pedido do usuário): venda FLEX de segunda a sábado entre 11:30 e 12:15 (horário de
 // São Paulo — reta final pra despachar o Flex do dia) → quando a motinha passa, ela BUZINA e o
-// motoboy grita "Olha venda Flex, corre aí!" com ênfase, numa voz diferente da voz dos avisos. ──
+// motoboy grita "Vendas Flex, já já tô aí!!!" (v197.13; antes "Olha venda Flex, corre aí!") com ênfase, numa voz diferente da voz dos avisos. ──
 const FLEX_JANELA = { ini: 11 * 60 + 30, fim: 12 * 60 + 15 };   // minutos do dia
 function janelaFlexMotoboy(d = new Date()) {
   const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Sao_Paulo', weekday: 'short', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' })
@@ -678,7 +678,7 @@ function vozMotoboy() {
 }
 function gritoMotoboy() {
   try {
-    const u = new SpeechSynthesisUtterance('Olha venda Flex! Corre aí!!!');
+    const u = new SpeechSynthesisUtterance('Vendas Flex, já já tô aí!!!');
     u.lang = 'pt-BR'; u.rate = 1.18; u.pitch = 0.7; u.volume = 1;
     const v = vozMotoboy(); if (v) u.voice = v;
     speechSynthesis.speak(u);

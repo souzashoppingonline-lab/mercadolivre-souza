@@ -136,5 +136,42 @@
     return el;
   }
 
-  window.Veiculos = { RODA, svgMoto, SVG_PICAPE, SVG_CAMINHAO, passar, coleta };
+  // v197.14 (pedido do usuário): moto "grande e imponente" pro Flex da Tela Telegram — chopper
+  // ORIGINAL (desenho próprio, sem personagem nem marca): preta e cromada, garfo longo, guidão alto,
+  // motor V2, tanque com chama pintada, rodas e escapamento em chamas, piloto de jaqueta e capacete.
+  const RODA_FOGO = (cx, cy, r) => `<g class="fogo"><circle cx="${cx}" cy="${cy}" r="${r + 7}" fill="none" stroke="#f97316" stroke-width="7" stroke-dasharray="11 6" opacity=".9"/>
+    <circle cx="${cx}" cy="${cy}" r="${r + 3}" fill="none" stroke="#fde047" stroke-width="3" stroke-dasharray="6 9"/></g>
+    <g class="roda"><circle cx="${cx}" cy="${cy}" r="${r}" fill="#0a0a0a" stroke="#1f2937" stroke-width="5"/>
+    <circle cx="${cx}" cy="${cy}" r="${r * .62}" fill="none" stroke="#d1d5db" stroke-width="3"/>
+    <path d="M${cx} ${cy - r * .6} v${r * 1.2} M${cx - r * .6} ${cy} h${r * 1.2} M${cx - r * .42} ${cy - r * .42} l${r * .84} ${r * .84} M${cx + r * .42} ${cy - r * .42} l${r * -.84} ${r * .84}" stroke="#9ca3af" stroke-width="2"/>
+    <circle cx="${cx}" cy="${cy}" r="${r * .18}" fill="#e5e7eb" stroke="#6b7280" stroke-width="2"/></g>`;
+  const SVG_CHOPPER = `<svg viewBox="0 0 380 200" aria-hidden="true"><ellipse cx="205" cy="193" rx="172" ry="6" fill="rgba(0,0,0,.45)"/>
+  <g class="fogo rastro"><path d="M62 150 C34 140 22 118 2 126 C18 132 14 146 0 150 C20 158 14 172 4 182 C32 176 42 168 64 164Z" fill="#f97316"/>
+    <path d="M60 153 C40 147 32 136 18 140 C30 146 26 153 16 157 C32 162 38 162 60 160Z" fill="#fde047"/></g>
+  <g class="carro">
+    <path d="M182 136 L62 150" stroke="#e5e7eb" stroke-width="8" stroke-linecap="round"/><path d="M184 145 L62 159" stroke="#9ca3af" stroke-width="7" stroke-linecap="round"/>
+    <path d="M58 120 Q92 88 136 110" fill="none" stroke="#0b0b0f" stroke-width="11" stroke-linecap="round"/>
+    <path d="M95 150 L150 118 L252 90 L262 76" stroke="#1f2937" stroke-width="10" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M150 118 L196 150 L95 150" stroke="#1f2937" stroke-width="8" fill="none" stroke-linejoin="round"/>
+    <rect x="158" y="110" width="48" height="36" rx="7" fill="#9ca3af" stroke="#4b5563" stroke-width="2"/>
+    <path d="M166 110 l-9 -24 h19 l5 24z M190 110 l6 -24 h19 l-7 24z" fill="#d1d5db" stroke="#4b5563" stroke-width="2"/>
+    <path d="M160 92 h18 M160 99 h20 M196 92 h18 M194 99 h20" stroke="#6b7280" stroke-width="2"/>
+    <path d="M186 88 Q214 64 254 72 L260 92 Q222 101 190 99Z" fill="#0b0b0f" stroke="#a1a1aa" stroke-width="2.5"/><path d="M200 80 Q222 70 246 74" stroke="#e5e7eb" stroke-width="2" fill="none" opacity=".55"/>
+    <path d="M196 94 q10 -7 15 -2 q4 -9 13 -7 q-2 6 6 4 q4 -6 10 -4 q-6 9 -44 9z" fill="#ef4444"/><path d="M204 93 q8 -4 12 -1 q4 -5 9 -3 q-6 5 -21 4z" fill="#fbbf24"/>
+    <path d="M118 100 Q150 84 192 90 L192 100 Q150 104 122 109Z" fill="#111827"/>
+    <path d="M260 78 L316 150" stroke="#e5e7eb" stroke-width="8" stroke-linecap="round"/><path d="M268 75 L322 147" stroke="#9ca3af" stroke-width="4" stroke-linecap="round"/>
+    <path d="M254 76 L247 38 L264 35" stroke="#e5e7eb" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="274" cy="84" r="10" fill="#fde68a" stroke="#d1d5db" stroke-width="3"/><path d="M284 80 l44 -14 v36 z" fill="#fde68a" opacity=".35"/>
+    <path d="M150 96 L196 110 L202 140" stroke="#334155" stroke-width="15" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M150 96 L196 110 L202 140" stroke="#1e293b" stroke-width="11" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M190 137 h25 q3 0 3 4 v6 h-30z" fill="#111" stroke="#64748b" stroke-width="2"/>
+    <path d="M136 98 Q138 52 167 39 L190 45 Q178 70 177 98Z" fill="#3f3f46" stroke="#a1a1aa" stroke-width="2.5"/>
+    <path d="M149 92 Q151 60 171 48" stroke="#71717a" stroke-width="3" fill="none"/><path d="M160 42 L168 96" stroke="#a1a1aa" stroke-width="2" stroke-dasharray="3 3"/>
+    <path d="M178 54 Q214 49 247 42" stroke="#a1a1aa" stroke-width="15" fill="none" stroke-linecap="round"/><path d="M178 54 Q214 49 247 42" stroke="#3f3f46" stroke-width="11" fill="none" stroke-linecap="round"/>
+    <circle cx="249" cy="41" r="7" fill="#18181b" stroke="#a1a1aa" stroke-width="2"/>
+    <circle cx="175" cy="26" r="19" fill="#18181b" stroke="#d4d4d8" stroke-width="3"/><path d="M164 14 q12 -8 26 0" stroke="#ef4444" stroke-width="4" fill="none" stroke-linecap="round"/>
+    <path d="M177 19 h19 q3 9 -2 15 h-17z" fill="#f97316" stroke="#fed7aa" stroke-width="1.5"/>
+  </g>
+  ${RODA_FOGO(95, 150, 40)}${RODA_FOGO(316, 152, 38)}</svg>`;
+
+  window.Veiculos = { RODA, svgMoto, SVG_PICAPE, SVG_CAMINHAO, SVG_CHOPPER, passar, coleta };
 })();

@@ -76,7 +76,7 @@
     .vv svg { display:block; width:100%; overflow:visible; }
     .vv-anda { left:0; bottom:22px; animation:vvAnda 5s linear forwards; }
     .vv-sobe { bottom:-320px; animation:vvSobe 5s linear forwards; }
-    @keyframes vvAnda { from { transform:translateX(-380px); } to { transform:translateX(calc(100vw + 40px)); } }
+    @keyframes vvAnda { from { transform:translateX(-560px); } to { transform:translateX(calc(100vw + 40px)); } }
     @keyframes vvSobe { from { transform:translateY(0); } to { transform:translateY(calc(-100vh - 380px)); } }
     @keyframes vvTreme { 0%,100% { transform:translateY(0); } 50% { transform:translateY(-3px); } }
     @keyframes vvRoda { to { transform:rotate(360deg); } }
@@ -95,6 +95,12 @@
     .vv-van .bandeira .txt-l { font-size:20px; } .vv-van .bandeira .txt-t { font-size:12px; color:#2d3277; }
     /* moto + baú */
     .vv-moto { width:250px; } body.tv .vv-moto { width:300px; }
+    /* v197.14: chopper (seg–sáb 11:30–12:15) — maior, com chamas tremulando nas rodas e no escapamento */
+    .vv-moto.vv-chopper { width:440px; } body.tv .vv-moto.vv-chopper { width:540px; }
+    .vv-chopper .fogo { transform-box:fill-box; transform-origin:center; animation:vvFogo .16s ease-in-out infinite alternate; }
+    .vv-chopper .fogo.rastro { transform-origin:right center; animation-duration:.12s; }
+    @keyframes vvFogo { from { opacity:.7; transform:scale(.96); } to { opacity:1; transform:scale(1.06); } }
+    .vv-moto.vv-chopper .placa-bau { left:2%; bottom:74%; width:34%; }
     .vv-moto .placa-bau { position:absolute; left:0; bottom:76%; width:46%; min-width:120px; background:#fff; border:3px solid #ea580c; border-radius:10px; padding:5px 8px 6px; text-align:center; box-shadow:0 6px 14px rgba(0,0,0,.45); }
     .vv-moto .placa-bau .txt-l { font-size:17px; } .vv-moto .placa-bau .txt-t { font-size:11px; color:#ea580c; }
     /* raio verde (Full) + placa */
@@ -332,7 +338,7 @@
       body.m-ajustes .m-aj-tit { display:block; font-size:13px; color:var(--muted); font-weight:800; text-transform:uppercase; padding:0 2px !important; background:none !important; border:none !important; }
       body.m-ajustes #btnTv, body.m-ajustes #btnLink { display:none; }
       .vv-van { width:210px; } .vv-caminhao { width:260px; } .vv-van .mastro { height:66px; } .vv-van .bandeira { bottom:calc(84% + 20px); min-width:90px; padding:4px 9px 5px 7px; } .vv-van .bandeira .txt-l { font-size:15px; }
-      .vv-moto { width:180px; } .vv-moto .placa-bau .txt-l { font-size:13px; }
+      .vv-moto { width:180px; } .vv-moto.vv-chopper { width:280px; } .vv-moto .placa-bau .txt-l { font-size:13px; }
       .vv-full { width:230px; } .vv-full svg { width:80px; } .vv-full .placa-full { margin-bottom:46px; } .vv-full .placa-full .txt-l { font-size:15px; }
       .vv-balao { width:125px; } .vv-balao .dentro .txt-l { font-size:13px; } .vv-balao .dentro .txt-t { font-size:10px; } .vv-balao .dentro .ico { font-size:24px; }
       .rock { width:150px; } .rock .placa-r { font-size:14px; padding:5px 9px; } .rock .luz { width:300px; height:300px; }
@@ -606,13 +612,17 @@ const SVG_VAN = `<svg viewBox="0 0 240 122" aria-hidden="true"><ellipse cx="120"
   <rect x="228" y="72" width="8" height="8" rx="2" fill="#fff7c2"/></g>
   ${RODA(56, 98, 16)}${RODA(192, 98, 16)}</svg>`;
 const SVG_MOTO = window.Veiculos.svgMoto();
+const SVG_CHOPPER = window.Veiculos.SVG_CHOPPER || SVG_MOTO;   // v197.14: chopper só na reta final do Flex (11:30–12:15)
 const SVG_RAIO = `<svg viewBox="0 0 120 200" aria-hidden="true"><path d="M72 4 L12 112 h44 L34 196 L112 78 h-48 L96 4z" fill="#22c55e" stroke="#14532d" stroke-width="5" stroke-linejoin="round"/><path d="M74 14 L28 100" stroke="#bbf7d0" stroke-width="5" stroke-linecap="round" opacity=".7"/></svg>`;
 const svgBalao = (cor, borda) => `<svg viewBox="0 0 160 260" aria-hidden="true"><path d="M80 6 C30 6 8 46 8 84 C8 132 52 166 76 176 L70 186 h20 L84 176 C108 166 152 132 152 84 C152 46 130 6 80 6z" fill="${cor}" stroke="${borda}" stroke-width="3"/><ellipse cx="48" cy="58" rx="13" ry="24" fill="#fff" opacity=".35" transform="rotate(-20 48 58)"/><path d="M80 186 q-14 20 0 38 q14 18 0 34" stroke="#cbd5e1" stroke-width="2.5" fill="none"/></svg>`;
 function htmlVenda(v) {
   const loja = esc(v.loja);
   if (v.tipo === 'coleta') return { cls: 'vv-anda vv-van vv-caminhao', html: `<div class="mastro"></div><div class="bandeira"><div class="txt-t">🚛 Coleta Mercado Livre</div><div class="txt-l">${loja}</div></div>${window.Veiculos.SVG_CAMINHAO}` };
   if (v.tipo === 'envios') return { cls: 'vv-anda vv-van', html: `<div class="mastro"></div><div class="bandeira"><div class="txt-t">📦 Mercado Envios</div><div class="txt-l">${loja}</div></div>${SVG_VAN}` };
-  if (v.tipo === 'flex') return { cls: 'vv-anda vv-moto', html: `<div class="placa-bau"><div class="txt-t">🏍️ Flex</div><div class="txt-l">${loja}</div></div>${SVG_MOTO}` };
+  if (v.tipo === 'flex') {
+    const chopper = v.loja === 'TESTE' || janelaFlexMotoboy();   // v197.14: chopper só seg–sáb 11:30–12:15 (teste 🎉 sempre)
+    return { cls: 'vv-anda vv-moto' + (chopper ? ' vv-chopper' : ''), html: `<div class="placa-bau"><div class="txt-t">🏍️ Flex</div><div class="txt-l">${loja}</div></div>${chopper ? SVG_CHOPPER : SVG_MOTO}` };
+  }
   if (v.tipo === 'full') return { cls: 'vv-anda vv-full', html: `${SVG_RAIO}<div class="placa-full"><div class="txt-t">⚡ Full</div><div class="txt-l">${loja}</div></div>` };
   if (v.tipo === 'shopee') return { cls: 'vv-sobe vv-balao shopee', html: `<div class="flutua">${svgBalao('#ee4d2d', '#9a2412')}<div class="dentro"><div class="ico">🛍️</div><div class="txt-t">Shopee</div><div class="txt-l">${loja}</div></div></div>` };
   return { cls: 'vv-sobe vv-balao', html: `<div class="flutua">${svgBalao('#facc15', '#a16207')}<div class="dentro"><div class="txt-t" style="color:#7c2d12">🛒 Nova venda</div><div class="txt-l">${loja}</div></div></div>` };
@@ -670,17 +680,21 @@ function buzinaMoto() {
     [415, 523].forEach(f => { const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(f, ini); o.connect(g); o.start(ini); o.stop(ini + 0.27); });
   });
 }
-// Voz do motoboy: outra voz pt-BR (preferindo masculina), mais grave e mais rápida = grito com ênfase.
+// Voz do motoboy (v197.14: MASCULINA, pedido do usuário): procura uma voz masculina em português
+// (Windows: Daniel; Edge: Antonio/Thiago Online; Google/Apple: nomes abaixo). Sem voz masculina no
+// computador → usa a pt-BR que houver, bem mais grave (pitch baixo) pra soar como homem.
+const VOZ_MASC = /daniel|antonio|antônio|thiago|felipe|ricardo|fabio|fábio|humberto|julio|júlio|donato|valerio|valério|nicolau|joaquim|duarte|cristiano|male|mascul|homem/i;
 function vozMotoboy() {
   const vs = (speechSynthesis.getVoices() || []).filter(x => /^pt/i.test(x.lang));
-  const padrao = vs.find(x => /^pt[-_]BR/i.test(x.lang)) || vs[0];
-  return vs.find(x => /daniel|antonio|antônio|felipe|ricardo|male|mascul/i.test(x.name) && x !== padrao) || vs.find(x => x !== padrao) || padrao || null;
+  const masc = vs.find(x => VOZ_MASC.test(x.name) && /^pt[-_]BR/i.test(x.lang)) || vs.find(x => VOZ_MASC.test(x.name));
+  return { voz: masc || vs.find(x => /^pt[-_]BR/i.test(x.lang)) || vs[0] || null, masculina: !!masc };
 }
 function gritoMotoboy() {
   try {
     const u = new SpeechSynthesisUtterance('Vendas Flex, já já tô aí!!!');
-    u.lang = 'pt-BR'; u.rate = 1.18; u.pitch = 0.7; u.volume = 1;
-    const v = vozMotoboy(); if (v) u.voice = v;
+    const { voz, masculina } = vozMotoboy();
+    u.lang = 'pt-BR'; u.rate = 1.15; u.pitch = masculina ? 0.8 : 0.35; u.volume = 1;
+    const v = voz; if (v) u.voice = v;
     speechSynthesis.speak(u);
   } catch (_) {}
 }

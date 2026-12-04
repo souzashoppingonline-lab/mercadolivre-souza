@@ -688,3 +688,7 @@ Pedido do usuário: "muito log de rankeamento e estoque — mais resumido, e o e
 - o "📦 Estoque alterado X → Y" do Rankeamento (`ranking.onItemChange`) vai **só pra tela/linha do tempo** (`tgMode 'silent'`, `detail.por_venda=true`) — não sai no Telegram;
 - o "⚠️ Estoque crítico!" (`tg_reposicao`, ≤ 5) **não** é enviado (o `stock_alert` da tela continua).
 Continuam indo pro Telegram: **estoque zerado**, **reposição** (estoque subiu) e queda **sem** venda recente (ajuste manual, devolução etc.).
+
+## Flex na reta final (v197.12)
+
+Segunda a sábado, **11:30–12:15** (São Paulo): toda venda Flex que aparece na Tela Telegram buzina e o motoboy grita "Olha venda Flex! Corre aí!!!" — alerta sonoro pra despachar o Flex do dia. Fora dessa janela (e domingo) a venda Flex só passa a motinha com o bipe normal.

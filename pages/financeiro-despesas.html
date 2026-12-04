@@ -1014,7 +1014,7 @@ function abrirTrazerRecorrentes(){
   const m=selM(), y=selY(), [pm,py]=mesAnterior(m,y);
   const falta=recorrentesFaltando(m,y);
   if(!falta.length){ abrirModalInfo('🔁 Recorrentes', `<p>Todas as recorrentes de ${MESES[pm-1]} já estão em ${MESES[m-1]}.</p>`); return; }
-  const body=`<div style="font-size:12px;color:var(--text-muted);margin-bottom:8px">Confira cada uma: ajuste o valor do que mudou e marque o que <b>acabou</b> (ex.: parcela que terminou). Entram em <b>${MESES[m-1]}/${y}</b>.</div>
+  const body=`<div style="font-size:12px;color:var(--text-muted);margin-bottom:8px">Confira cada uma: ajuste o valor do que mudou e marque <b>🗑️ Excluir</b> no que acabou (ex.: parcela que terminou) — nada do mês anterior é apagado. Entram em <b>${MESES[m-1]}/${y}</b>.</div>
     <table class="dp-sum" id="trRecTab">${falta.map((e,i)=>`<tr>
       <td>${esc(e.description||'—')}<br><span style="font-size:11px;color:var(--text-muted)">${esc(CATMAP[e.category_id]||'Sem categoria')} · ${e.type==='fixed'?'Fixo':'Operacional'}</span></td>
       <td style="text-align:right;white-space:nowrap"><select class="dp-in" data-a="${i}" onchange="somaTrazer()" style="width:auto;display:inline-block;padding:5px 6px;font-size:12px">

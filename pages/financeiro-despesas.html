@@ -1018,9 +1018,9 @@ function abrirTrazerRecorrentes(){
     <table class="dp-sum" id="trRecTab">${falta.map((e,i)=>`<tr>
       <td>${esc(e.description||'—')}<br><span style="font-size:11px;color:var(--text-muted)">${esc(CATMAP[e.category_id]||'Sem categoria')} · ${e.type==='fixed'?'Fixo':'Operacional'}</span></td>
       <td style="text-align:right;white-space:nowrap"><select class="dp-in" data-a="${i}" onchange="somaTrazer()" style="width:auto;display:inline-block;padding:5px 6px;font-size:12px">
-          <option value="lancar">✅ Lançar</option><option value="pular">⏭️ Pular este mês</option><option value="acabou">🛑 Acabou</option><option value="excluir">🗑️ Excluir</option></select>
+          <option value="lancar">✅ Lançar</option><option value="pular">⏭️ Pular este mês</option><option value="acabou">🗑️ Excluir (não lança mais)</option></select>
         <input class="dp-in" data-v="${i}" inputmode="decimal" value="${(+e.value||0).toFixed(2).replace('.',',')}" oninput="somaTrazer()" style="width:105px;text-align:right;display:inline-block;padding:5px 8px"></td></tr>`).join('')}</table>
-    <div style="font-size:11px;color:var(--text-muted);margin-top:6px">⏭️ <b>Pular este mês</b>: não lança agora e some da faixa só em ${MESES[m-1]}. 🛑 <b>Acabou</b>: tira a marca de recorrente do lançamento de ${MESES[pm-1]} — não aparece mais nos próximos meses. 🗑️ <b>Excluir</b>: <b>apaga</b> o lançamento de ${MESES[pm-1]} (cadastrado errado/duplicado) — sai também do DRE de ${MESES[pm-1]}; pede confirmação.</div>
+    <div style="font-size:11px;color:var(--text-muted);margin-top:6px">⏭️ <b>Pular este mês</b>: não lança agora e some da faixa só em ${MESES[m-1]}. 🗑️ <b>Excluir (não lança mais)</b>: não lança em ${MESES[m-1]} e sai da lista de recorrentes de vez — o lançamento de ${MESES[pm-1]} <b>continua</b> no DRE de ${MESES[pm-1]}.</div>
     <div style="display:flex;justify-content:space-between;margin-top:10px;font-weight:800"><span>Total a lançar</span><span id="trRecTot" class="down"></span></div>
     <div id="eMsg" style="font-size:12px;margin-top:6px;color:var(--text-muted)"></div>`;
   window._trRec=falta;
@@ -1031,7 +1031,7 @@ function lerValorBR(t){ t=String(t||'').trim().replace(/[R$\s]/g,''); if(t.inclu
 function linhasTrazer(){
   return (window._trRec||[]).map((e,i)=>{ const a=document.querySelector(`#trRecTab select[data-a="${i}"]`)?.value||'lancar';
     const inp=document.querySelector(`#trRecTab input[data-v="${i}"]`); if(inp) inp.style.opacity=a==='lancar'?'1':'.35';
-    const tr=inp&&inp.closest('tr'); if(tr) tr.style.textDecoration=a==='excluir'?'line-through':'';   // v197.18
+    const tr=inp&&inp.closest('tr'); if(tr) tr.style.textDecoration=a==='acabou'?'line-through':'';   // v197.19: excluída = riscada
     return { e, a, on:a==='lancar', v:lerValorBR(inp?.value) }; });
 }
 function somaTrazer(){
@@ -1042,20 +1042,15 @@ function somaTrazer(){
 async function gravarTrazerRecorrentes(m,y){
   const todas=linhasTrazer(), l=todas.filter(x=>x.on);
   if(l.some(x=>x.v==null)){ eMsgErr('Tem valor inválido — use, ex.: 1.234,56'); return; }
-  // v197.18 (pedido do usuário): 🗑️ Excluir = apaga o lançamento do mês anterior (confirmação explícita).
-  const exc=todas.filter(x=>x.a==='excluir');
-  if(exc.length && !confirm(`Apagar de vez ${exc.length} lançamento(s) de ${MESES[mesAnterior(m,y)[0]-1]}?\n\n`+exc.map(x=>`• ${x.e.description} — ${BRL(+x.e.value||0)}`).join('\n')+`\n\nSaem também do DRE desse mês. Não dá pra desfazer.`)) return;
+  // v197.19 (pedido do usuário): "🗑️ Excluir (não lança mais)" = o antigo "Acabou" — tira a recorrência,
+  // NÃO apaga o lançamento do mês anterior (a v197.18 apagava; desfeito a pedido).
+  const exc=todas.filter(x=>x.a==='acabou');
   modalBusy(true,'Gravando…');
-  for(const x of exc){
-    const r=await DB.deleteFinanceiroRow('expenses', x.e.id);
-    if(r&&r.error){ modalBusy(false); eMsgErr('Não consegui excluir '+esc(x.e.description)+': '+esc(r.error)); render(); return; }
-    EXPENSES=EXPENSES.filter(y2=>String(y2.id)!==String(x.e.id));
-  }
   // ⏭️ pular só este mês (fica neste navegador) · 🛑 acabou = tira is_recurring do lançamento do mês anterior
   const pul=pulados(m,y); todas.filter(x=>x.a==='pular').forEach(x=>pul.add(chaveRec(x.e))); salvarPulados(m,y,pul);
   for(const x of todas.filter(x=>x.a==='acabou')){
     const r=await DB.updateFinanceiroRow('expenses', x.e.id, { is_recurring:false });
-    if(r&&r.error){ modalBusy(false); eMsgErr('Não consegui marcar "acabou" em '+esc(x.e.description)+': '+esc(r.error)); return; }
+    if(r&&r.error){ modalBusy(false); eMsgErr('Não consegui excluir da lista '+esc(x.e.description)+': '+esc(r.error)); return; }
     x.e.is_recurring=false;
   }
   const ultimo=new Date(y,m,0).getDate();

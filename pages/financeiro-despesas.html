@@ -462,7 +462,7 @@ function montarFiltroCat(exp){
 function filtrarCat(v){ FILTRO_CAT=v; if(LANC_ULT) renderLanc(LANC_ULT[0], LANC_ULT[1]); }
 const rgba=(hex,a)=>{ const n=parseInt(hex.slice(1),16); return `rgba(${n>>16&255},${n>>8&255},${n&255},${a})`; };
 // v197.21: linha Lucro dos cards do gráfico de tendência
-document.head.insertAdjacentHTML('beforeend','<style>.dp-mc .li.lucro{border-top:1px solid rgba(148,163,184,.18);margin-top:4px;padding-top:4px}.dp-mc .li.lucro b{font-size:1.08em;font-weight:900}</style>');
+document.head.insertAdjacentHTML('beforeend','<style>.dp-mc .li.lucro{border-top:1px solid rgba(148,163,184,.18);margin-top:4px;padding-top:4px}.dp-mc .li.lucro b{font-size:1.08em;font-weight:900;white-space:nowrap}.dp-mc .li.lucro .lpct{font-size:.86em;font-weight:800;opacity:.9}</style>');
 function renderLanc(a,exp){
   LANC_ULT=[a,exp]; montarFiltroCat(exp);
   const tb=document.getElementById('dpLanc'), ft=document.getElementById('dpLancFoot');
@@ -609,7 +609,8 @@ function renderTrend(m,y){
       <div class="li"><span>Faturamento</span><b style="color:var(--text-main)">${f?BRL(f):'—'}</b></div>
       <div class="li"><span>Gastos</span><b style="color:var(--text-main)">${BRL(g)}</b></div>
       <div class="li"><span>% do fat.</span><b style="color:${f?(pct<20?'#3fb950':pct<40?'#f59e0b':'#f87171'):'var(--text-muted)'}">${f?PCT(pct):'—'}</b></div>
-      <div class="li lucro"><span>${f-g>=0?'Lucro':'Prejuízo'}</span><b style="color:${f-g>=0?'#3fb950':'#f87171'}">${f?(f-g>=0?'+':'-')+BRL(Math.abs(f-g)):'—'}</b></div></div>`;   // v197.21: lucro em verde (pedido do usuário)
+      <div class="li lucro"><span>${f-g>=0?'Lucro':'Prejuízo'}</span><b style="color:${f-g>=0?'#3fb950':'#f87171'}">${f?(f-g>=0?'+':'-')+BRL(Math.abs(f-g)):'—'}</b></div>
+      <div class="li"><span>% de ${f-g>=0?'lucro':'prejuízo'}</span><b style="color:${f-g>=0?'#3fb950':'#f87171'}">${f?(f-g>=0?'':'-')+PCT(Math.abs(f-g)/f*100):'—'}</b></div></div>`;   // v197.21/.22: lucro em verde + % do faturamento (pedido do usuário)
   }).join('');
 }
 

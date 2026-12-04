@@ -54,6 +54,14 @@
     .dp-t tr:hover td { background:var(--bg-card2); }
     .dp-t tfoot td { position:sticky; bottom:0; background:var(--bg-card); font-weight:800; border-top:2px solid var(--border); }
     .dp-chip { border-radius:999px; padding:2px 9px; font-size:10px; font-weight:800; }
+    /* v197.15 (pedido do usuário): linhas automáticas da categoria Vendas & Custos com destaque próprio */
+    tr.dp-vc td { background:rgba(34,211,238,.06); }
+    tr.dp-vc td:first-child { box-shadow:inset 3px 0 0 #22d3ee; }
+    tr.dp-vc:hover td { background:rgba(34,211,238,.12); }
+    tr.dp-vc + tr:not(.dp-vc) td { border-top:2px solid rgba(34,211,238,.35); }
+    .dp-vc-cat { display:inline-flex; align-items:center; gap:6px; padding:3px 11px; border-radius:999px; border:1px solid rgba(34,211,238,.45);
+      background:linear-gradient(90deg, rgba(34,211,238,.14), rgba(139,92,246,.14)); font-weight:800; font-size:12px; letter-spacing:.3px; }
+    .dp-vc-cat b { background:linear-gradient(90deg, #67e8f9, #c4b5fd); -webkit-background-clip:text; background-clip:text; color:transparent; font-weight:900; }
     .dp-chip.entrada { background:rgba(46,160,67,.15); color:#3fb950; }
     .dp-chip.fixo { background:rgba(59,130,246,.15); color:#60a5fa; }
     .dp-chip.oper { background:rgba(245,158,11,.15); color:#f59e0b; }
@@ -431,9 +439,9 @@ function renderLanc(a,exp){
   ].filter(r=>r[2]!==0 || r[0]==='Receita Bruta');
   let html=auto.map(([desc,tp,val])=>{
     const isEnt=tp==='entrada';
-    return `<tr>
-      <td><span style="border-left:3px solid ${isEnt?'#3fb950':'#f59e0b'};padding-left:8px">${esc(desc)}</span> <span class="dp-chip auto">Auto</span></td>
-      <td style="color:var(--text-muted)">Vendas &amp; Custos</td>
+    return `<tr class="dp-vc">
+      <td><span style="border-left:3px solid ${isEnt?'#3fb950':'#f59e0b'};padding-left:8px;font-weight:700">${esc(desc)}</span> <span class="dp-chip auto">Auto</span></td>
+      <td><span class="dp-vc-cat">🛒 <b>Vendas &amp; Custos</b></span></td>
       <td>${isEnt?'<span class="dp-chip entrada">Entrada</span>':'<span class="dp-chip oper">Custo Operacional</span>'}</td>
       <td style="color:${isEnt?'#3fb950':'#f87171'}">${isEnt?'+':'-'}${BRL(Math.abs(val))}</td>
       <td style="text-align:center;color:var(--text-muted)"><i class="fas fa-lock" title="Vem da tela Vendas & Custos"></i></td></tr>`;

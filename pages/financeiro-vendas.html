@@ -461,13 +461,14 @@ function lancar(){
 async function doInsert(row){
   modalBusy(true,'Gravando…');
   const r=await DB.addFinanceiroRow('sales_entries',row);
-  if(r&&r.error){ modalBusy(false); eMsgErr('Erro: '+esc(r.error)); return; }
+  if(r&&r.error){ modalBusy(false); eMsgErr('Erro: '+esc(r.error)); vcToast('erro','⚠️ Não gravou o lançamento',`<small>${esc(r.error)}</small>`,12000); return; }
   const saved=Array.isArray(r&&r.rows)?r.rows[0]:null;
   ALL.unshift(saved||row);
   fecharModal();
   ['fQtd','fRec','fFees','fFrete','fCmv','fAdsMl','fAdsEx','fTax','fOutros'].forEach(id=>document.getElementById(id).value='');
   render();
   fMsg('✅ Lançamento gravado.',false);
+  vcToast('', '✅ Lançamento gravado', `🏢 <b>${esc(STORES[row.store_id]||'')}</b> · ${fmtDate(row.date)}<small>${row.quantity_sales} venda(s) · receita ${BRL(row.gross_revenue)}</small>`);
 }
 
 // ── Editar / excluir uma linha do histórico ─────────────────────────────────
@@ -1076,12 +1077,35 @@ function juntarLinhasDetalhe(rows){
   return [...by.values()];
 }
 
+// v197.16 (pedido do usuário): toast de confirmação no CANTO SUPERIOR ESQUERDO ao gravar a planilha
+// importada e ao lançar um dia manualmente. Empilha, some em 8 s, ✕ fecha.
+function vcToast(cls, titulo, corpo, ms=8000){
+  let box=document.getElementById('vcToasts');
+  if(!box){
+    box=document.createElement('div'); box.id='vcToasts'; document.body.appendChild(box);
+    const st=document.createElement('style'); st.textContent=`
+      #vcToasts{position:fixed;left:18px;top:18px;z-index:10050;display:flex;flex-direction:column;gap:10px;pointer-events:none}
+      .vc-toast{pointer-events:auto;min-width:300px;max-width:400px;background:#1a1d24;border:1px solid #2f3744;border-left:5px solid #3fb950;border-radius:10px;
+        padding:12px 34px 12px 14px;box-shadow:0 12px 32px rgba(0,0,0,.55);color:#ddd;font-size:13px;position:relative;animation:vcToastIn .3s ease}
+      .vc-toast b.t{display:block;font-size:14.5px;color:#5fd38d;margin-bottom:4px}.vc-toast small{display:block;color:#9aa4b2;margin-top:4px}
+      .vc-toast.aviso{border-left-color:#f2c94c}.vc-toast.aviso b.t{color:#f2c94c}.vc-toast.erro{border-left-color:#f85149}.vc-toast.erro b.t{color:#ff8a7a}
+      .vc-toast .x{position:absolute;top:8px;right:11px;cursor:pointer;color:#777}.vc-toast.sai{animation:vcToastOut .25s ease forwards}
+      @keyframes vcToastIn{from{transform:translateX(-110%);opacity:0}to{transform:none;opacity:1}}
+      @keyframes vcToastOut{to{transform:translateX(-110%);opacity:0}}`;
+    document.head.appendChild(st);
+  }
+  const t=document.createElement('div'); t.className='vc-toast '+(cls||'');
+  t.innerHTML=`<span class="x" title="Fechar">✕</span><b class="t">${titulo}</b>${corpo||''}`;
+  const fechar=()=>{ t.classList.add('sai'); setTimeout(()=>t.remove(),260); };
+  t.querySelector('.x').onclick=fechar; box.appendChild(t); setTimeout(fechar, ms);
+}
+
 async function salvarImport(dias, store_id){
   modalBusy(true,'Gravando…');
   const round2=n=>Math.round(n*100)/100;
   const gv=id=>{ const el=document.getElementById(id); return el?(parseFloat(String(el.value).replace(',','.'))||0):0; };
   const gs=id=>{ const el=document.getElementById(id); return el?String(el.value).trim():''; };
-  let ok=0; const erros=[];
+  let ok=0, fatTotal=0, vendasTotal=0, novos=0, atualizados=0; const erros=[];
   for(let i=0;i<dias.length;i++){
     const date=gs('imp_date_'+i)||dias[i].date;
     const row={ date, store_id,
@@ -1102,9 +1126,10 @@ async function salvarImport(dias, store_id){
       r=await DB.addFinanceiroRow('sales_entries',row);
       if(r&&!r.error){ const saved=Array.isArray(r&&r.rows)?r.rows[0]:row; ALL.unshift(saved); }
     }
-    if(r&&r.error) erros.push(`${fmtDate(date)}: ${r.error}`); else ok++;
+    if(r&&r.error) erros.push(`${fmtDate(date)}: ${r.error}`); else { ok++; fatTotal+=row.gross_revenue; vendasTotal+=row.quantity_sales; if(existe&&existe.id!=null) atualizados++; else novos++; }
   }
-  if(erros.length){ modalBusy(false); eMsgErr('Erros: '+esc(erros.join(' · '))); if(ok>0) render(); return; }
+  if(erros.length){ modalBusy(false); eMsgErr('Erros: '+esc(erros.join(' · '))); if(ok>0) render();
+    vcToast('erro','⚠️ Importação com erro',`${esc(STORES[store_id]||'')}<small>${ok} dia(s) gravado(s) · ${erros.length} com erro — veja a mensagem na janela</small>`,12000); return; }
 
   // Grava o detalhe por venda (sales_entries_detail) em lote, upsert por
   // (store_id, linha_key) — linha_key = pedido|item_id|sku (coluna gerada no
@@ -1124,6 +1149,9 @@ async function salvarImport(dias, store_id){
   render();
   IMP_DETALHE=[];
   impMsg(`✅ ${ok} lançamento(s) gravado(s) a partir da planilha.${detalheMsg}`,false);
+  const datas=dias.map(d=>d.date).sort(), periodo=datas.length?(datas[0]===datas[datas.length-1]?fmtDate(datas[0]):`${fmtDate(datas[0])} a ${fmtDate(datas[datas.length-1])}`):'';
+  vcToast(detalheMsg.includes('NÃO gravou')?'aviso':'', '✅ Planilha importada e gravada',
+    `🏢 <b>${esc(STORES[store_id]||'')}</b> · ${periodo}<small>${ok} dia(s) lançado(s)${atualizados?` (${novos} novo(s), ${atualizados} atualizado(s))`:''} · ${vendasTotal} venda(s) · faturamento ${BRL(fatTotal)}</small>${detalheMsg?`<small>${esc(detalheMsg.trim().replace(/^·\s*/,''))}</small>`:''}`);
 }
 
 document.getElementById('vcModalOk').addEventListener('click', async ()=>{ if(modalAction) await modalAction(); });

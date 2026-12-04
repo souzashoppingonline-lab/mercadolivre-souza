@@ -237,3 +237,5 @@ Cliente HTTP cru que fala direto com `api.mercadolibre.com` usando um token salv
 **Despesas & DRE — v197.18** (pedido do usuário): na janela **🔁 Trazer recorrentes** as opções são ✅ Lançar / ⏭️ Pular este mês / **🗑️ Excluir (não lança mais)** — **v197.19** (pedido do usuário): Excluir = o antigo "Acabou" (não lança no mês e tira `is_recurring` do lançamento do mês anterior; **não apaga** o mês anterior — a v197.18 apagava e foi desfeita); a linha fica riscada e sai do total a lançar.
 
 **Despesas & DRE — v197.20** (pedido do usuário): ao terminar a janela **🔁 Trazer recorrentes**, toast no canto superior esquerdo (`dpToast`, mesmo visual do `vcToast` de Vendas & Custos): "✅ Recorrentes de <mês anterior> revisadas" com quantas foram lançadas (e o total), puladas e excluídas da lista ("<mês anterior> não foi alterado"); erro vira toast vermelho.
+
+**Despesas & DRE — v197.21** (pedido do usuário): os cards de mês do gráfico de tendência (Faturamento / Gastos / % do fat.) ganharam a linha **Lucro** (= faturamento − gastos) em **verde**; mês negativo mostra **Prejuízo** em vermelho.

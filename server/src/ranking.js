@@ -100,7 +100,7 @@ async function onSale({ mlId, order, valorNum, comprador, saleDate, realtime = t
         WHERE ranking_ad_id = $1 AND event_type = 'venda' AND detail->>'order_id' = $2 LIMIT 1`,
       [ad.id, String(orderId)]
     );
-    if (dup.rows.length) return { fase: ad.fase, count: Number(dup.rows[0].n) || null, title: ad.title, ml_id: ad.ml_id, every: ad.milestone_every || 5, faltam: null, marco: null };
+    if (dup.rows.length) return { fase: ad.fase, ciclo: ad.ciclo || 1, count: Number(dup.rows[0].n) || null, title: ad.title, ml_id: ad.ml_id, every: ad.milestone_every || 5, faltam: null, marco: null };
   }
 
   // v80 — fase RECUPERAÇÃO: a 1ª venda depois da intervenção é exatamente a
@@ -139,7 +139,7 @@ async function onSale({ mlId, order, valorNum, comprador, saleDate, realtime = t
   const diasParado = paradoDesde ? Math.floor((now.getTime() - new Date(paradoDesde).getTime()) / 86400000) : null;
   const msgVenda = primeiraDaRecuperacao
     ? `🎉 <b>DESTRAVOU! 1ª venda desde a recuperação</b>\n📦 ${ad.title || ad.ml_id}\n${diasParado != null ? `⏳ Estava <b>${diasParado} dia(s)</b> sem vender\n` : ''}💰 ${BRL(valorNum)}\n👤 ${comprador || '—'}\n🕐 ${saleDate ? fmtDT(saleDate) : fmtDT(now)}\n✅ As alterações fizeram efeito — avalie voltar pra <b>Em rankeamento</b>.\n🔗 ${linkOf(ad.ml_id)}`
-    : `🏆 <b>Venda de produto em rankeamento!</b>\n📦 ${ad.title || ad.ml_id}\n🔢 Venda nº <b>${count}</b> · 📍 ${faseLabel(ad.fase)}\n💰 ${BRL(valorNum)}\n👤 ${comprador || '—'}\n🕐 ${saleDate ? fmtDT(saleDate) : fmtDT(now)}\n🎯 ${faltam === 0 ? 'Marco atingido!' : `Faltam ${faltam} p/ o próximo marco (a cada ${every0})`}\n🔗 ${linkOf(ad.ml_id)}`;
+    : `🏆 <b>Venda de produto em rankeamento!</b>\n📦 ${ad.title || ad.ml_id}\n🔢 Venda nº <b>${count}</b> · 📍 ${faseLabel(ad.fase)}${textoCiclo(ad.fase, ad.ciclo, faltam === 0)}\n💰 ${BRL(valorNum)}\n👤 ${comprador || '—'}\n🕐 ${saleDate ? fmtDT(saleDate) : fmtDT(now)}\n🎯 ${faltam === 0 ? 'Marco atingido!' : `Faltam ${faltam} p/ o próximo marco (a cada ${every0})`}\n🔗 ${linkOf(ad.ml_id)}`;
   await emit(ad, 'venda', msgVenda,
     { order_id: orderId || '—', valor: valorNum, comprador, sales_count: count, fase: ad.fase || 'rankeando', recuperou: primeiraDaRecuperacao || undefined },
     noAvisoDeVenda ? 'silent' : notify);
@@ -148,7 +148,7 @@ async function onSale({ mlId, order, valorNum, comprador, saleDate, realtime = t
   const every = ad.milestone_every || 5;
   const marco = count > 0 && count % every === 0 ? { ...ad, sales_count: count, first_sale_at: rows[0].first_sale_at } : null;
   if (marco && !noAvisoDeVenda) await milestone(marco, realtime);
-  return { fase: ad.fase, count, title: ad.title, ml_id: ad.ml_id, faltam, every: every0, recuperou: primeiraDaRecuperacao, dias_parado: diasParado, marco: noAvisoDeVenda ? marco : null };
+  return { fase: ad.fase, ciclo: ad.ciclo || 1, count, title: ad.title, ml_id: ad.ml_id, faltam, every: every0, recuperou: primeiraDaRecuperacao, dias_parado: diasParado, marco: noAvisoDeVenda ? marco : null };
 }
 
 // Sugestão de estágio pra anúncio que vendeu e NÃO está no Rankeamento (v128,
@@ -166,10 +166,12 @@ function sugerirEstagio({ vendas30 = 0, vendas30Ant = 0, catalogo = false }) {
 
 // Bloco de rankeamento que entra no "🛒 Nova venda!" (v126) — 1 por anúncio
 // em rankeamento do pedido. Mesmo conteúdo da antiga mensagem separada.
+const { textoCiclo } = require('./rankingAvisos');   // v197.34: ciclo de campanha nas mensagens (puro, testado)
+
 function blocoVendaRankeamento(r, { varios = false } = {}) {
   const L = [''];
   if (r.recuperou) L.push(`🎉 <b>DESTRAVOU! 1ª venda desde a recuperação</b>${r.dias_parado != null ? ` — estava <b>${r.dias_parado} dia(s)</b> sem vender` : ''}`, '✅ As alterações fizeram efeito — avalie voltar pra <b>Em rankeamento</b>.');
-  L.push(`📈 <b>RANKEAMENTO</b> · ${faseLabel(r.fase)}${varios ? ` — ${String(r.title || '').slice(0, 45)}` : ''}`);
+  L.push(`📈 <b>RANKEAMENTO</b> · ${faseLabel(r.fase)}${textoCiclo(r.fase, r.ciclo, r.faltam === 0)}${varios ? ` — ${String(r.title || '').slice(0, 45)}` : ''}`);
   L.push(`🔢 Venda nº <b>${r.count}</b>${r.faltam == null ? '' : ` · 🎯 ${r.faltam === 0 ? '<b>Marco atingido!</b>' : `faltam ${r.faltam} p/ o próximo marco (a cada ${r.every})`}`}`);
   L.push(`🔗 ${linkOf(r.ml_id)}`);
   return L.join('\n');
@@ -247,7 +249,7 @@ async function onItemChange({ mlId, price, availableQuantity, status, title }) {
   if (price != null && ad.last_price != null && Number(price) !== Number(ad.last_price)) {
     const dir = Number(price) > Number(ad.last_price) ? '⬆️ subiu' : '⬇️ baixou';
     await emit(ad, 'preco',
-      `💲 <b>Preço ${dir}</b>\n📦 ${title || ad.title || ad.ml_id}\n${BRL(ad.last_price)} → <b>${BRL(price)}</b>`,
+      `💲 <b>Preço ${dir}</b>\n📦 ${title || ad.title || ad.ml_id}\n📍 ${faseLabel(ad.fase)}${textoCiclo(ad.fase, ad.ciclo)}\n${BRL(ad.last_price)} → <b>${BRL(price)}</b>`,
       { de: Number(ad.last_price), para: Number(price) });
     updated = true;
   }
@@ -262,13 +264,13 @@ async function onItemChange({ mlId, price, availableQuantity, status, title }) {
     // inclusive na queda por venda (que só aparece na Tela Telegram) — ajuste do usuário com o exemplo 171 → 170.
     const blocoEst = await require('./estoqueVendas').bloco(pool, ad.ml_id, availableQuantity);
     await emit(ad, 'estoque',
-      `📦 <b>Estoque alterado</b>\n${title || ad.title || ad.ml_id}\n${ad.last_available_quantity} → <b>${availableQuantity}</b> un.${zerou}${blocoEst}`,
+      `📦 <b>Estoque alterado</b>\n${title || ad.title || ad.ml_id}\n📍 ${faseLabel(ad.fase)}${textoCiclo(ad.fase, ad.ciclo)}\n${ad.last_available_quantity} → <b>${availableQuantity}</b> un.${zerou}${blocoEst}`,
       { de: Number(ad.last_available_quantity), para: Number(availableQuantity), por_venda: porVenda }, porVenda ? 'silent' : 'normal');
     updated = true;
   }
   if (status && ad.last_status && status !== ad.last_status) {
     await emit(ad, 'status',
-      `🚦 <b>Status do anúncio mudou</b>\n${title || ad.title || ad.ml_id}\n${ad.last_status} → <b>${status}</b>`,
+      `🚦 <b>Status do anúncio mudou</b>\n${title || ad.title || ad.ml_id}\n📍 ${faseLabel(ad.fase)}${textoCiclo(ad.fase, ad.ciclo)}\n${ad.last_status} → <b>${status}</b>`,
       { de: ad.last_status, para: status });
     updated = true;
   }
@@ -548,4 +550,5 @@ async function buscarFasePorItemIds(itemIds) {
   return map;
 }
 
-module.exports = { getTracked, onSale, blocoVendaRankeamento, sugerirEstagio, faseLabel, onItemChange, milestone, emit, snapshot, avancarCiclo, BRL, linkOf, buscarFasePorItemIds, onCatalogCompetitionUpdate };
+module.exports = {
+  textoCiclo, getTracked, onSale, blocoVendaRankeamento, sugerirEstagio, faseLabel, onItemChange, milestone, emit, snapshot, avancarCiclo, BRL, linkOf, buscarFasePorItemIds, onCatalogCompetitionUpdate };

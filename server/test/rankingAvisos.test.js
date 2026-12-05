@@ -65,3 +65,14 @@ test('textoCiclo: mostra o ciclo só onde há ciclo e a virada no marco', () => 
   assert.strictEqual(av.textoCiclo('ranqueado', 4), '');
   assert.ok(av.textoCiclo('rankeando', 2, true).includes('Ciclo 2 encerrado → agora <b>Ciclo 3</b>'));
 });
+
+// v197.36 — dados de ADS do card nas mensagens.
+test('linhaAds: campanha/orçamento/ROAS do card; vazio fora de rankeando/catálogo', () => {
+  assert.strictEqual(av.linhaAds({ fase: 'ranqueado', campanha_nome: 'X' }), '');
+  assert.ok(av.linhaAds({ fase: 'rankeando' }).includes('nenhuma campanha cadastrada'));
+  const l = av.linhaAds({ fase: 'catalogo', campanha_nome: 'Secar <Verão>', orcamento_diario: '15', roas: '8.5' });
+  assert.ok(l.includes('campanha <b>Secar &lt;Verão&gt;</b>'));
+  assert.ok(/R\$\s15,00\/dia/.test(l));
+  assert.ok(/até R\$\s105,00 em 7 dias/.test(l));
+  assert.ok(l.includes('ROAS 8,5'));
+});

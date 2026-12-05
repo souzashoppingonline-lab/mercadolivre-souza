@@ -58,3 +58,8 @@ Tópicos recomendados a configurar no painel do app ML (de `server/README.md`): 
 ## Credenciais por loja
 
 Cada loja pode ter `ml_client_id`/`ml_client_secret` próprios (`stores.ml_client_id/ml_client_secret`, configurável via `PATCH /api/lojas/:id/credentials`). Se ausentes, usa as credenciais globais do `.env` (`ML_CLIENT_ID`/`ML_CLIENT_SECRET`). Isso permite múltiplas lojas com apps ML diferentes (rate limits independentes de verdade) sem precisar de múltiplos `.env`.
+
+
+## Publicidade (Product Ads) — diagnóstico (v197.35)
+
+Pedido do usuário: nas mensagens, mostrar se o anúncio está em campanha de publicidade, gasto dos últimos 7 dias e média/dia. A API de Publicidade **nunca foi validada** com as contas reais (ver `decisions.md` → Inteligência de Vendas v115.8; `GET /api/publicidade` é só sondagem). `mlClient.get(path, storeId, retries, headers)` passou a aceitar cabeçalhos extras (a API exige `Api-Version`). Script só leitura `server/scripts/diagPublicidade.js <MLB> [store_id]` testa: anunciante (`/advertising/advertisers?product_id=PADS`, v1), anúncio do item com métricas (`/advertising/MLB/product_ads/ads/:item`, v2), busca no anunciante, campanhas e endpoints legados. **Próximo passo**: com a saída real, implementar sync diário (worker, 1 chamada por loja — nunca na hora da mensagem) e a linha `📣 Publicidade` nas mensagens.

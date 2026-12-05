@@ -520,6 +520,8 @@ clientes_30 INT       -- quantos clientes estavam 30+ dias sem comprar na loja n
 ```
 Índice `(store_id, enviado_em DESC)`. O envio em si é no painel do ML (a API não expõe o canal — `GET /users/:id/followers` = 404, confirmado 02/12/2026). v139 também cria `orders_buyer_nickname_idx (buyer_nickname, date_created DESC)` (Clientes: lista, modal e Reativar) e as chaves `app_config` `tg_transmissao='true'` e `transmissao_lembrete_dias='1,4'`.
 
+**v141** (`migrate-v141.sql`): só dado — `app_config.acompanhamento_produtos` (JSON da lista de produtos acompanhados no Telegram, ver `workers.md` → `checkAcompanhamento`), `ON CONFLICT DO NOTHING`.
+
 ### `preco_desejado` — v137: preço em que o dono quer o anúncio (Monitor de Promoções)
 `migrate-v137.sql`. `item_id` TEXT PK, `preco` NUMERIC > 0 (**v138**: opcional), **`sem_promocao` BOOLEAN (v138)** — anúncio ranqueado sem promoção, `obs`, `atualizado_por` (username do login), `atualizado_em`. Gravada só por `PATCH /api/promo-monitor/preco-desejado/:itemId` (o job `checkPromocoes` nunca escreve aqui). Lida em `GET /api/promo-monitor` (LEFT JOIN).
 

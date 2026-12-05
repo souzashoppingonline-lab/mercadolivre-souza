@@ -754,6 +754,41 @@ async function checkTransmissao() {   // agendada: roda e reagenda (cadeia únic
   finally { scheduleAt(10, 5, checkTransmissao, 'transmissao'); }
 }
 
+// ── Acompanhamento de produto (v197.29) — 09:20 todo dia. Lista em app_config `acompanhamento_produtos`
+// (JSON; v141 já grava o Secar Antimofo 80g 24un). Média dos últimos 7 dias FECHADOS dos anúncios somados:
+// caiu abaixo de `min_dia` → avisa UMA vez (estado no Redis); voltou → avisa que voltou; toda SEGUNDA (ou
+// comando manual `acompanhamento`) manda o resumo semanal. Telegram tg_reposicao (estoque/reposição).
+async function acompanharProdutos({ forcar = false } = {}) {
+  const ac = require('./acompanhamentoProduto');
+  const { rows: cfgRows } = await pool.query(`SELECT value FROM app_config WHERE key = 'acompanhamento_produtos'`);
+  const lista = ac.lerConfig(cfgRows[0] && cfgRows[0].value);
+  const segunda = require('./transmissao').diaSemanaSP() === 1;
+  for (const c of lista) {
+    try {
+      const { rows: vendas } = await pool.query(
+        `SELECT to_char(date_created AT TIME ZONE 'America/Sao_Paulo','YYYY-MM-DD') AS dia,
+                SUM(quantity)::int AS unidades, SUM(total_amount)::float AS faturamento
+           FROM orders WHERE item_id = ANY($1) AND status <> 'cancelled' AND date_created >= now() - interval '16 days'
+          GROUP BY 1`, [c.itens]);
+      const { rows: [est] } = await pool.query(`SELECT COALESCE(SUM(available_quantity),0)::int AS estoque FROM items WHERE ml_id = ANY($1) AND status = 'active'`, [c.itens]);
+      const a = ac.analisar({ vendas, estoque: est.estoque, minDia: c.min_dia });
+      const chave = 'acomp:abaixo:' + c.nome.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+      const estava = await redis.get(chave).catch(() => null);
+      let tipo = null;
+      if (a.abaixo && !estava) tipo = 'alerta';
+      else if (!a.abaixo && estava) tipo = 'voltou';
+      if (a.abaixo) await redis.set(chave, '1', 'EX', 60 * 86400).catch(() => {}); else if (estava) await redis.del(chave).catch(() => {});
+      if (!tipo && (segunda || forcar)) tipo = 'semanal';
+      if (tipo) await tgNotify('tg_reposicao', ac.textoAviso({ nome: c.nome, minDia: c.min_dia, tipo, a, prevMes: c.prev_mes }));
+      console.log(`[acompanhamento] ${c.nome}: ${a.ritmo}/dia (mín ${c.min_dia}) · estoque ${a.estoque} · ${tipo || 'sem aviso'}`);
+    } catch (e) { console.error(`[acompanhamento] ${c.nome}:`, e.message); }
+  }
+}
+async function checkAcompanhamento() {   // agendada: roda e reagenda (cadeia única)
+  try { await acompanharProdutos(); } catch (e) { console.error('[acompanhamento] erro:', e.message); }
+  finally { scheduleAt(9, 20, checkAcompanhamento, 'acompanhamento'); }
+}
+
 async function checkFullResumo() {   // agendada: roda e reagenda (cadeia única)
   try { await enviarFullResumo(); } finally { scheduleAt(8, 40, checkFullResumo, 'full-resumo'); }
 }
@@ -4558,6 +4593,7 @@ scheduleAt(6, 20,  checkOutlierEstatistico, 'outlier-check');
 scheduleAt(6, 25,  checkQuedaProdutos, 'queda-produtos');
 scheduleAt(8, 40,  checkFullResumo, 'full-resumo');   // Monitor do Full (v190)
 scheduleAt(10, 5,  checkTransmissao, 'transmissao');   // Lembrete do Canal de transmissão (v196)
+scheduleAt(9, 20,  checkAcompanhamento, 'acompanhamento');   // Acompanhamento de produto no Telegram (v197.29)
 scheduleAt(19, 0,  checkImportacaoMetrizap, 'importacao-metrizap');
 scheduleAt(7,  0,  checkDividasPush, 'dividas-push');
 scheduleAt(19, 0,  checkDividasLembrete, 'dividas-lembrete');
@@ -4624,6 +4660,7 @@ cmdSub.on('message', (channel, msg) => {
       'queda-produtos': 'checkQuedaProdutos',
       'full-resumo': 'checkFullResumo',
       'transmissao': 'checkTransmissao',
+      'acompanhamento': 'checkAcompanhamento',
       'cancelamentos-ml': 'checkCancelamentosML',
       'promo-monitor': 'checkPromocoes',
       'importacao-metrizap': 'runImportacaoMetrizap',
@@ -4773,6 +4810,10 @@ cmdSub.on('message', (channel, msg) => {
     if (cmd === 'checkCancelamentosML') {
       console.log('[worker] checkCancelamentosML disparado manualmente');
       revisarCancelamentosML().catch(e => console.error('[worker] checkCancelamentosML erro:', e.message));
+    }
+    if (cmd === 'checkAcompanhamento') {
+      console.log('[worker] checkAcompanhamento disparado manualmente (manda o resumo mesmo fora de segunda)');
+      acompanharProdutos({ forcar: true }).catch(e => console.error('[worker] checkAcompanhamento erro:', e.message));
     }
     if (cmd === 'checkTransmissao') {
       console.log('[worker] checkTransmissao disparado manualmente (ignora o dia da semana)');

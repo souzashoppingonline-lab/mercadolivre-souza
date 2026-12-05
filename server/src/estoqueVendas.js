@@ -20,10 +20,14 @@ function calcular({ un7 = 0, un15 = 0, un30 = 0, diasAtivo = 30, estoque = null 
     falta: est == null ? null : Math.max(0, proj30 - est) };
 }
 
+// v197.32 (ajuste do usuário: "coloque uma separação entre as vendas"): linha divisória antes do bloco e
+// cada janela de vendas na sua própria linha.
+const SEP = '━━━━━━━━━━━━━━';
 function texto(c) {
-  const L = [`📅 Vendas: 30d <b>${INT(c.un30)}</b> · 15d <b>${INT(c.un15)}</b> · 7d <b>${INT(c.un7)}</b> un`];
+  const L = [SEP, `📅 Vendas 30 dias: <b>${INT(c.un30)} un</b>`, `📅 Vendas 15 dias: <b>${INT(c.un15)} un</b>`, `📅 Vendas 7 dias: <b>${INT(c.un7)} un</b>`];
   if (c.ritmo <= 0) {
-    L.push(c.estoque ? `⏳ Sem venda em 30 dias — estoque de ${INT(c.estoque)} un parado · 🔮 Próx. 30 dias: ~0 un` : '🔮 Próx. 30 dias: ~0 un');
+    if (c.estoque) L.push(`⏳ Sem venda em 30 dias — estoque de ${INT(c.estoque)} un parado`);
+    L.push('🔮 Próx. 30 dias: ~0 un');
     return '\n' + L.join('\n');
   }
   const ritmoTxt = (Math.round(c.ritmo * 10) / 10).toLocaleString('pt-BR');
@@ -32,7 +36,8 @@ function texto(c) {
       : c.dura > 180 ? '⏳ Estoque dura mais de 180 dias'
         : `⏳ Estoque dura <b>~${Math.round(c.dura)} dia${Math.round(c.dura) === 1 ? '' : 's'}</b>`;
   const falta = c.estoque == null ? '' : c.falta > 0 ? ` · faltam <b>~${INT(c.falta)}</b>` : ' · estoque cobre';
-  L.push(`${dura ? dura + ' · ' : ''}🔮 Próx. 30 dias: <b>~${INT(c.proj30)} un</b> (~${ritmoTxt}/dia)${falta}`);
+  if (dura) L.push(dura);
+  L.push(`🔮 Próx. 30 dias: <b>~${INT(c.proj30)} un</b> (~${ritmoTxt}/dia)${falta}`);
   return '\n' + L.join('\n');
 }
 
@@ -52,4 +57,4 @@ async function bloco(pool, itemId, estoque, variacaoId = null) {
   } catch (e) { console.warn('[estoque] bloco de vendas:', e.message); return ''; }
 }
 
-module.exports = { calcular, texto, bloco, SQL };
+module.exports = { calcular, texto, bloco, SQL, SEP };

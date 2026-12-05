@@ -131,7 +131,8 @@ async function getAccessToken(storeId) {
   return promise;
 }
 
-async function get(path, storeId, retries = 1) {
+// headers: cabeçalhos extras (v197.35 — a API de Publicidade exige `Api-Version`). Opcional; chamadas antigas não mudam.
+async function get(path, storeId, retries = 1, headers = {}) {
   // Circuit breaker por loja: se o ML já está penalizando esta loja (429 recente),
   // nem tenta — falha na hora sem tocar no ML nem renovar token, deixando o app
   // dela esfriar. O backoff do BullMQ reagenda; ML para de ver o flood e recupera.
@@ -141,7 +142,7 @@ async function get(path, storeId, retries = 1) {
   const token = await getAccessToken(storeId);
   await acquireToken(storeId); // throttle do app DESTA loja (não bloqueia as outras)
   const res = await fetch(`${BASE}${path}`, {
-    headers: { Authorization: `Bearer ${token}` },
+    headers: { ...headers, Authorization: `Bearer ${token}` },
   });
 
   // 429 — throw immediately so BullMQ's exponential backoff handles the delay.
@@ -157,7 +158,7 @@ async function get(path, storeId, retries = 1) {
   // 5xx transient error — one quick retry after 2 s, then propagate.
   if (res.status >= 500 && retries > 0) {
     await new Promise(r => setTimeout(r, 2000));
-    return get(path, storeId, retries - 1);
+    return get(path, storeId, retries - 1, headers);
   }
 
   // Corpo do erro incluído na mensagem (mesmo padrão do post() logo abaixo) —

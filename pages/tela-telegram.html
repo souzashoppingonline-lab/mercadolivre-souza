@@ -422,6 +422,9 @@ function rotuloDia(d) {
   if (d === ontem) return 'Ontem';
   return new Date(d + 'T12:00:00').toLocaleDateString('pt-BR', { day: 'numeric', month: 'long' });
 }
+// v197.33 (pedido do usuário): a linha "📨 Notificado: …" das vendas some SÓ na Tela Telegram (no Telegram
+// continua — serve pra ver atraso do aviso). Vale também para as mensagens antigas já gravadas.
+function textoTela(t) { return String(t == null ? '' : t).replace(/\n?📨 Notificado:[^\n]*/g, ''); }
 function bolha(m, nova) {
   const d = diaDe(m.criado_em);
   let html = '';
@@ -435,7 +438,7 @@ function bolha(m, nova) {
   if (foto && m.item_id) foto = `<a class="foto-link" href="anuncio-raio-x.html?item=${encodeURIComponent(m.item_id)}" target="_blank" rel="noopener" title="Abrir raio-X do anúncio">${foto}</a>`;
   html += `<div class="msg ${ent ? 'ent' : ''}${nova ? ' nova' : ''}${al ? ' alerta' : ''}" data-id="${m.id}"><div class="bolha${foto ? ' com-foto' : ''}">${foto}<div class="corpo-b">
     ${al ? `<div class="selo">${al.selo}</div>` : ''}${!ent && t ? `<div class="tag" style="color:${t[1]}">${t[0]}</div>` : ''}${ent && m.autor ? `<div class="tag" style="color:#9fc3e6">${esc(m.autor)}</div>` : ''}
-    <div class="txt">${TelegramHtml.paraHtml(m.texto, m.html !== false)}<span class="meta">${hora}</span></div></div></div></div>`;
+    <div class="txt">${TelegramHtml.paraHtml(textoTela(m.texto), m.html !== false)}<span class="meta">${hora}</span></div></div></div></div>`;
   return html;
 }
 function poda() {

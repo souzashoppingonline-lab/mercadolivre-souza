@@ -677,6 +677,22 @@ function somCaixaRegistradora(c, t0, vol = 0.22) {
       o.connect(g).connect(out); o.start(ini); o.stop(ini + dur + 0.02);
     });
   });
+  // gaveta abrindo (ruído deslizando) + MOEDAS tilintando — "som de dinheiro" (ajuste do usuário)
+  const gl = Math.floor(c.sampleRate * 0.22), gbuf = c.createBuffer(1, gl, c.sampleRate), gd = gbuf.getChannelData(0);
+  for (let i = 0; i < gl; i++) gd[i] = (Math.random() * 2 - 1) * Math.sin(Math.PI * i / gl) * 0.5;
+  const gv = c.createBufferSource(), gf = c.createBiquadFilter();
+  gv.buffer = gbuf; gf.type = 'bandpass'; gf.Q.value = 0.8;
+  gf.frequency.setValueAtTime(900, t0 + 0.28); gf.frequency.linearRampToValueAtTime(1800, t0 + 0.5);
+  gv.connect(gf).connect(out); gv.start(t0 + 0.28);
+  for (let k = 0; k < 9; k++) {   // cada moeda: 2 parciais agudas e curtas, em momentos e alturas sorteados
+    const ini = t0 + 0.34 + k * 0.045 + Math.random() * 0.03, f = 3200 + Math.random() * 2600, a = 0.16 * (1 - k / 12);
+    [[f, a, 0.09], [f * 1.48, a * 0.6, 0.06]].forEach(([fq, amp, dur]) => {
+      const o = c.createOscillator(), g = c.createGain();
+      o.type = 'sine'; o.frequency.setValueAtTime(fq, ini);
+      g.gain.setValueAtTime(0.0001, ini); g.gain.exponentialRampToValueAtTime(amp, ini + 0.002); g.gain.exponentialRampToValueAtTime(0.0001, ini + dur);
+      o.connect(g).connect(out); o.start(ini); o.stop(ini + dur + 0.01);
+    });
+  }
 }
 function bipeVenda() {
   const c = ctxAudio(); if (!c || c.state !== 'running') return;

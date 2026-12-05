@@ -49,12 +49,17 @@ const SQL = `SELECT COALESCE(SUM(quantity) FILTER (WHERE date_created >= now() -
                 AND ($2::text IS NULL OR raw_data->'order_items'->0->'item'->>'variation_id' = $2)`;
 
 // variacaoId: venda de variação → conta só as vendas daquela variação (o estoque também é dela).
-async function bloco(pool, itemId, estoque, variacaoId = null) {
+// ads (v197.37): acrescenta a linha "📣 ADS" do anúncio (campanha, gasto 7d, média/dia) — false quando a
+// mensagem já mostra o ADS por outro caminho (rankeamento).
+async function bloco(pool, itemId, estoque, variacaoId = null, { ads = true } = {}) {
   if (!itemId) return '';
+  let txt = '';
   try {
     const { rows: [r] } = await pool.query(SQL, [itemId, variacaoId ? String(variacaoId) : null]);
-    return texto(calcular({ un7: r.un7, un15: r.un15, un30: r.un30, diasAtivo: r.dias_ativo || 30, estoque }));
-  } catch (e) { console.warn('[estoque] bloco de vendas:', e.message); return ''; }
+    txt = texto(calcular({ un7: r.un7, un15: r.un15, un30: r.un30, diasAtivo: r.dias_ativo || 30, estoque }));
+  } catch (e) { console.warn('[estoque] bloco de vendas:', e.message); }
+  if (ads) txt += await require('./adsItem').linhaDoItem(pool, itemId);
+  return txt;
 }
 
 module.exports = { calcular, texto, bloco, SQL, SEP };

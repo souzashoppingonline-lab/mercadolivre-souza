@@ -132,6 +132,10 @@ async function getAccessToken(storeId) {
 }
 
 // headers: cabeçalhos extras (v197.35 — a API de Publicidade exige `Api-Version`). Opcional; chamadas antigas não mudam.
+// v197.37: o ML às vezes devolve a URL com ?access_token=… no corpo do erro (visto no 404 da API de
+// Publicidade) — nunca deixar o token ir para mensagem de erro/log/Telegram.
+const semToken = (t) => String(t).replace(/(access_token=)[^&\s"'<>]+/gi, '$1***').replace(/APP_USR-[\w-]+/g, 'APP_USR-***');
+
 async function get(path, storeId, retries = 1, headers = {}) {
   // Circuit breaker por loja: se o ML já está penalizando esta loja (429 recente),
   // nem tenta — falha na hora sem tocar no ML nem renovar token, deixando o app
@@ -164,7 +168,7 @@ async function get(path, storeId, retries = 1, headers = {}) {
   // Corpo do erro incluído na mensagem (mesmo padrão do post() logo abaixo) —
   // sem isso, um 400 de parâmetro inválido só mostra o código, não o motivo
   // que o ML devolveu (ex: qual query param é inválido).
-  if (!res.ok) throw new Error(`ML API ${path} -> HTTP ${res.status}: ${await res.text()}`);
+  if (!res.ok) throw new Error(`ML API ${path} -> HTTP ${res.status}: ${semToken(await res.text())}`);
   return res.json();
 }
 
@@ -177,7 +181,7 @@ async function post(path, storeId, body) {
     body: JSON.stringify(body),
   });
   if (res.status === 429) rlPenalize(storeId);
-  if (!res.ok) throw new Error(`ML API POST ${path} -> HTTP ${res.status}: ${await res.text()}`);
+  if (!res.ok) throw new Error(`ML API POST ${path} -> HTTP ${res.status}: ${semToken(await res.text())}`);
   return res.json();
 }
 
@@ -189,7 +193,7 @@ async function del(path, storeId) {
     headers: { Authorization: `Bearer ${token}` },
   });
   if (res.status === 429) rlPenalize(storeId);
-  if (!res.ok) throw new Error(`ML API DELETE ${path} -> HTTP ${res.status}: ${await res.text()}`);
+  if (!res.ok) throw new Error(`ML API DELETE ${path} -> HTTP ${res.status}: ${semToken(await res.text())}`);
   return res.text().then((t) => { try { return JSON.parse(t); } catch (_) { return { ok: true }; } });
 }
 
@@ -225,6 +229,7 @@ async function mpPost(path, storeId, body) {
 }
 
 module.exports = {
+  semToken,
   get,
   post,
   // Relatórios de Conciliação MP — type ∈ 'release_report' | 'settlement_report'

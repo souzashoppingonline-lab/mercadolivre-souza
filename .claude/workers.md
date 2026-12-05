@@ -196,3 +196,6 @@ Todo envio passa por `resendClient.sendEmail` (resumo diário/top vendas 06:10, 
 
 
 **v197.30 — bloco padrão de estoque**: `handleOrder` (🛒 Nova venda), `handleItem` (⚠️ Estoque crítico e 🏷️ Alteração de Anúncio quando o estoque mudou), `avisarEventoFull` (zerou no Full) e `ranking.onItemChange` (📦 Estoque alterado) acrescentam `estoqueVendas.bloco(pool, itemId, estoque[, variação])`: vendas 30/15/7 dias, duração do estoque e projeção 30 dias. Regra do cálculo em `business-rules.md`.
+
+
+**v197.37 — `checkAdsItens` (06:15 diário; comando manual `ads-sync`)**: por loja ML com token, `adsItem.sincronizarLoja()` — `GET /advertising/advertisers?product_id=PADS` (Api-Version 1) → `…/advertisers/:id/product_ads/campaigns/search` e `…/product_ads/ads/search` (Api-Version 2, paginado de 50, até 60 páginas) com métricas dos 7 dias fechados → `ads_item_metrics` (transação por loja) + `ads_sync_lojas` (erro gravado por loja, não derruba as outras). Só GET. As mensagens leem a tabela (`adsItem.linhaDoItem`), nunca a API.

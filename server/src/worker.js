@@ -788,6 +788,24 @@ async function acompanharProdutos({ forcar = false } = {}) {
     } catch (e) { console.error(`[acompanhamento] ${c.nome}:`, e.message); }
   }
 }
+// ── ADS por anúncio (v197.37) — 06:15 todo dia: campanha + gasto/cliques/ACOS dos últimos 7 dias FECHADOS de
+// cada anúncio no Product Ads, por loja ML (adsItem.sincronizarLoja → ads_item_metrics). Só GET; ~2–60 chamadas
+// por loja. As mensagens (📣 ADS) leem a tabela — nunca a API na hora. Comando manual `ads-sync`.
+async function syncAdsItens() {
+  const adsItem = require('./adsItem');
+  const { rows: lojas } = await pool.query(`SELECT id, nickname FROM vw_ml_stores WHERE access_token IS NOT NULL ORDER BY id`);
+  for (const l of lojas) {
+    try { const r = await adsItem.sincronizarLoja({ pool, ml, storeId: l.id }); console.log(`[ads-sync] ${l.nickname}: ${r.itens} anúncio(s) em ${r.campanhas} campanha(s)${r.semAnunciante ? ' (sem anunciante)' : ''}`); }
+    catch (e) {
+      console.error(`[ads-sync] ${l.nickname}:`, e.message);
+      await pool.query(`INSERT INTO ads_sync_lojas (store_id, erro, atualizado_em) VALUES ($1,$2,now()) ON CONFLICT (store_id) DO UPDATE SET erro=EXCLUDED.erro, atualizado_em=now()`, [l.id, String(e.message).slice(0, 500)]).catch(() => {});
+    }
+  }
+}
+async function checkAdsItens() {   // agendada: roda e reagenda (cadeia única)
+  try { await syncAdsItens(); } catch (e) { console.error('[ads-sync] erro:', e.message); }
+  finally { scheduleAt(6, 15, checkAdsItens, 'ads-sync'); }
+}
 async function checkAcompanhamento() {   // agendada: roda e reagenda (cadeia única)
   try { await acompanharProdutos(); } catch (e) { console.error('[acompanhamento] erro:', e.message); }
   finally { scheduleAt(9, 20, checkAcompanhamento, 'acompanhamento'); }
@@ -4599,7 +4617,8 @@ scheduleAt(6, 20,  checkOutlierEstatistico, 'outlier-check');
 scheduleAt(6, 25,  checkQuedaProdutos, 'queda-produtos');
 scheduleAt(8, 40,  checkFullResumo, 'full-resumo');   // Monitor do Full (v190)
 scheduleAt(10, 5,  checkTransmissao, 'transmissao');   // Lembrete do Canal de transmissão (v196)
-scheduleAt(9, 20,  checkAcompanhamento, 'acompanhamento');   // Acompanhamento de produto no Telegram (v197.29)
+scheduleAt(9, 20,  checkAcompanhamento, 'acompanhamento');
+scheduleAt(6, 15,  checkAdsItens, 'ads-sync');   // ADS por anúncio (v197.37)   // Acompanhamento de produto no Telegram (v197.29)
 scheduleAt(19, 0,  checkImportacaoMetrizap, 'importacao-metrizap');
 scheduleAt(7,  0,  checkDividasPush, 'dividas-push');
 scheduleAt(19, 0,  checkDividasLembrete, 'dividas-lembrete');
@@ -4667,6 +4686,7 @@ cmdSub.on('message', (channel, msg) => {
       'full-resumo': 'checkFullResumo',
       'transmissao': 'checkTransmissao',
       'acompanhamento': 'checkAcompanhamento',
+      'ads-sync': 'checkAdsItens',
       'cancelamentos-ml': 'checkCancelamentosML',
       'promo-monitor': 'checkPromocoes',
       'importacao-metrizap': 'runImportacaoMetrizap',
@@ -4816,6 +4836,10 @@ cmdSub.on('message', (channel, msg) => {
     if (cmd === 'checkCancelamentosML') {
       console.log('[worker] checkCancelamentosML disparado manualmente');
       revisarCancelamentosML().catch(e => console.error('[worker] checkCancelamentosML erro:', e.message));
+    }
+    if (cmd === 'checkAdsItens') {
+      console.log('[worker] checkAdsItens (ads-sync) disparado manualmente');
+      syncAdsItens().catch(e => console.error('[worker] ads-sync erro:', e.message));
     }
     if (cmd === 'checkAcompanhamento') {
       console.log('[worker] checkAcompanhamento disparado manualmente (manda o resumo mesmo fora de segunda)');

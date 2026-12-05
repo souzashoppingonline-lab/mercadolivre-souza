@@ -210,6 +210,7 @@
     .car-dots i { width:7px; height:7px; border-radius:50%; background:#2a3a4b; } .car-dots i.on { background:#5eb5f7; }
     .tp { display:flex; align-items:center; gap:9px; padding:6px 0; border-top:1px solid #22303f; } .tp:first-child { border-top:none; }
     .tp .pos { width:1.6em; text-align:center; font-weight:900; color:#9fb4c7; flex:none; }
+    .sem-foto { display:flex; align-items:center; justify-content:center; width:2.4em; height:2.4em; border-radius:8px; background:rgba(255,255,255,.08); flex:none; font-size:1.1em; }
     .tp img { width:2.3em; height:2.3em; border-radius:8px; object-fit:cover; background:#fff; flex:none; }
     .tp .t { flex:1; min-width:0; font-size:.86em; } .tp .t b { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-weight:700; } .tp .t span { color:#9fb4c7; font-size:.92em; }
     .tp .v { font-weight:900; white-space:nowrap; font-size:.9em; text-align:right; } .tp .v small { display:block; color:#9fb4c7; font-weight:600; font-size:.82em; }
@@ -1009,14 +1010,20 @@ function renderSaude(sd) {
 // ── Carrossel (v129): gira a cada 30s (v130) entre telas importantes ──
 let CAR_DADOS = null, carIdx = 0;
 const corta = (t, n) => { t = String(t || ''); return t.length > n ? t.slice(0, n - 1) + '…' : t; };
+// v197.26: foto do anúncio no carrossel. O ML grava thumbnail com http:// — numa página https o navegador
+// bloqueia (imagem quebrada). Troca por https e, se ainda assim não carregar, mostra 📦 no lugar.
+function fotoItem(u) {
+  if (!u || !/^https?:\/\//i.test(u)) return '<span class="sem-foto">📦</span>';
+  return `<img src="${esc(String(u).replace(/^http:\/\//i, 'https://'))}" alt="" loading="lazy" onerror="this.outerHTML='<span class=&quot;sem-foto&quot;>📦</span>'">`;
+}
 const SLIDES = [
-  { tit: '🔥 Mais vendidos hoje', html: d => d.carrossel.top_hoje.length ? d.carrossel.top_hoje.map((t, i) => `<div class="tp"><div class="pos">${['🥇', '🥈', '🥉'][i] || i + 1}</div>${t.thumb ? `<img src="${esc(t.thumb)}" alt="">` : ''}<div class="t"><b>${esc(t.titulo)}</b><span>${esc(t.loja || '')}</span></div><div class="v">${R$(t.fat)}<small>${t.pedidos} ped. · ${t.unidades} un</small></div></div>`).join('') : '<div class="pn-vazio">Nenhuma venda ainda hoje.</div>' },
-  { tit: '📅 Mais vendidos da semana — 7 dias × 7 anteriores', html: d => d.carrossel.top_semana && d.carrossel.top_semana.length ? d.carrossel.top_semana.map((t, i) => { const v = t.fat_ant ? Math.round(((t.fat - t.fat_ant) / t.fat_ant) * 100) : null; return `<div class="tp"><div class="pos">${['🥇', '🥈', '🥉'][i] || i + 1}</div>${t.thumb ? `<img src="${esc(t.thumb)}" alt="">` : ''}<div class="t"><b>${esc(t.titulo)}</b><span>${esc(t.loja || '')} · ${t.pedidos} ped.</span></div><div class="v">${R$(t.fat)}<small>${v == null ? '<span style="color:#58a6ff">🆕 novo</span>' : `<span class="${v >= 0 ? 'up' : 'dn'}">${v >= 0 ? '▲' : '▼'} ${Math.abs(v)}%</span> vs sem. ant.`}</small></div></div>`; }).join('') : '<div class="pn-vazio">Sem vendas nos últimos 7 dias.</div>' },
+  { tit: '🔥 Mais vendidos hoje', html: d => d.carrossel.top_hoje.length ? d.carrossel.top_hoje.map((t, i) => `<div class="tp"><div class="pos">${['🥇', '🥈', '🥉'][i] || i + 1}</div>${fotoItem(t.thumb)}<div class="t"><b>${esc(t.titulo)}</b><span>${esc(t.loja || '')}</span></div><div class="v">${R$(t.fat)}<small>${t.pedidos} ped. · ${t.unidades} un</small></div></div>`).join('') : '<div class="pn-vazio">Nenhuma venda ainda hoje.</div>' },
+  { tit: '📅 Mais vendidos da semana — 7 dias × 7 anteriores', html: d => d.carrossel.top_semana && d.carrossel.top_semana.length ? d.carrossel.top_semana.map((t, i) => { const v = t.fat_ant ? Math.round(((t.fat - t.fat_ant) / t.fat_ant) * 100) : null; return `<div class="tp"><div class="pos">${['🥇', '🥈', '🥉'][i] || i + 1}</div>${fotoItem(t.thumb)}<div class="t"><b>${esc(t.titulo)}</b><span>${esc(t.loja || '')} · ${t.pedidos} ped.</span></div><div class="v">${R$(t.fat)}<small>${v == null ? '<span style="color:#58a6ff">🆕 novo</span>' : `<span class="${v >= 0 ? 'up' : 'dn'}">${v >= 0 ? '▲' : '▼'} ${Math.abs(v)}%</span> vs sem. ant.`}</small></div></div>`; }).join('') : '<div class="pn-vazio">Sem vendas nos últimos 7 dias.</div>' },
   { tit: '🔺🔻 Sobe e desce — 7 dias × 7 anteriores', html: d => {
       // v141: os 3 que mais ganharam e os 3 que mais perderam pedidos (base mínima de 3 pedidos num dos períodos). Duas colunas.
       const c = d.carrossel; if (!c.sobe) return '';
       const lin = (x, up) => { const v = x.antes ? Math.round(((x.atual - x.antes) / x.antes) * 100) : null, cor = up ? '#3fb950' : '#f85149';
-        return `<div class="sd-i">${x.thumb ? `<img src="${esc(x.thumb)}" alt="">` : ''}<div class="t"><b>${esc(x.titulo || x.item_id)}</b><span>${x.antes} → <span style="font-weight:900;color:${cor}">${x.atual}</span> ped. · <span style="font-weight:900;color:${cor}">${v == null ? '🆕' : (up ? '+' : '') + v + '%'}</span></span></div></div>`; };
+        return `<div class="sd-i">${fotoItem(x.thumb)}<div class="t"><b>${esc(x.titulo || x.item_id)}</b><span>${x.antes} → <span style="font-weight:900;color:${cor}">${x.atual}</span> ped. · <span style="font-weight:900;color:${cor}">${v == null ? '🆕' : (up ? '+' : '') + v + '%'}</span></span></div></div>`; };
       return `<div class="sd-g"><div><div class="sh-sub" style="color:#3fb950">🔺 Mais subiram</div>${c.sobe.length ? c.sobe.map(x => lin(x, true)).join('') : '<div class="pn-vazio">Nenhum anúncio subiu.</div>'}</div>
         <div><div class="sh-sub" style="color:#f85149">🔻 Mais caíram</div>${c.desce.length ? c.desce.map(x => lin(x, false)).join('') : '<div class="pn-vazio">✅ Nenhum anúncio caiu.</div>'}</div></div>`; } },
   { tit: '🧠 IA Estrategista — ações urgentes', html: d => d.ia.length ? d.ia.map(x => `<div class="tp"><div class="ia"><div class="p" style="background:${corNota(x.nota)}">${x.nota}</div></div><div class="t"><b>${esc(x.titulo)}</b><span>${esc(x.ico)} ${esc(corta(x.problema, 70))}</span>${x.acao ? `<br><span>👉 ${esc(corta(x.acao, 80))}</span>` : ''}</div></div>`).join('') : '<div class="pn-vazio">✅ Nenhuma ação urgente agora.</div>' },
@@ -1116,7 +1123,7 @@ const SLIDES = [
   // ── v164 (pedido do usuário): sem custo · tempo de resposta · reclamações · meta do mês ──
   { tit: '📝 Produtos vendendo sem custo cadastrado', html: d => { const c = d.carrossel.sem_custo; if (!c) return '';
       if (!c.itens.length) return '<div class="pn-vazio">✅ Todo produto que vendeu nos últimos 30 dias tem custo cadastrado.</div>';
-      return c.itens.map(x => `<div class="tp"><div class="pos">📝</div>${x.thumb ? `<img src="${esc(x.thumb)}" alt="">` : ''}<div class="t"><b>${esc(x.titulo)}</b><span>${esc(x.loja || '')} · ${x.vendas} venda(s) em 30 dias</span></div><div class="v" style="color:#f0b429">${R$(x.fat)}<small>vendido</small></div></div>`).join('')
+      return c.itens.map(x => `<div class="tp"><div class="pos">📝</div>${fotoItem(x.thumb)}<div class="t"><b>${esc(x.titulo)}</b><span>${esc(x.loja || '')} · ${x.vendas} venda(s) em 30 dias</span></div><div class="v" style="color:#f0b429">${R$(x.fat)}<small>vendido</small></div></div>`).join('')
         + `<div class="tk-dica">💡 ${c.total > c.itens.length ? `<b>${c.total}</b> produtos vendendo sem custo — mostrando os ${c.itens.length} que mais vendem. ` : ''}Sem custo, a margem fica errada. Cadastre em <b>Resumo por venda</b> ou nos <b>Recebíveis Mercado Pago</b>.</div>`; } },
   { tit: '⏱️ Tempo de resposta às perguntas — hoje × ontem', html: d => { const r = d.carrossel.respostas; if (!r) return '';
       const tempo = s => s == null ? '—' : s < 3600 ? `${Math.max(1, Math.round(s / 60))} min` : s < 86400 ? `${Math.floor(s / 3600)}h${String(Math.round((s % 3600) / 60)).padStart(2, '0')}` : `${Math.round(s / 86400)} dia(s)`;

@@ -27,7 +27,16 @@ const TIPOS_NOTA = { titulo: '🏷️ Título', keywords: '🔑 Palavras-chave',
 const igual = (a, b) => (a == null || a === '' ? null : String(a)) === (b == null || b === '' ? null : String(b))
   || (a != null && b != null && a !== '' && b !== '' && !isNaN(a) && !isNaN(b) && Number(a) === Number(b));
 
-module.exports = {
+// v197.34 (pedido do usuário: "informa qual ciclo o anúncio está"): ciclo de campanha nas mensagens.
+// Só Em rankeamento e Catálogo trabalham por ciclo (business-rules/rankeamento.md); nos outros estágios fica vazio.
+// virou = esta venda bateu o marco → o ciclo vira sozinho (milestone → avancarCiclo).
+function textoCiclo(fase, ciclo, virou = false) {
+  if (fase !== 'rankeando' && fase !== 'catalogo') return '';
+  const c = Number(ciclo) || 1;
+  return virou ? ` · 🔄 Ciclo ${c} encerrado → agora <b>Ciclo ${c + 1}</b>` : ` · 🔄 <b>Ciclo ${c}</b>`;
+}
+
+module.exports = { textoCiclo,
   // v177 (pedido do usuário: "tem muitos repetidos") — as mudanças de visitas de
   // UMA rodada do snapshot viram UMA mensagem (antes: 1 mensagem por anúncio).
   // lista: [{ ml_id, title, de, para, despencou }]; maior variação primeiro.

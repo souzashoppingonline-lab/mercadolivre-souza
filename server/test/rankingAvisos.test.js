@@ -57,3 +57,11 @@ test('visitas: rodada inteira vira UMA mensagem (maior variação primeiro)', ()
   assert.ok(partes.every(p => p.length <= 3900));
   assert.match(partes[1], /continuação/);
 });
+
+// v197.34 — ciclo de campanha nas mensagens (só Em rankeamento/Catálogo).
+test('textoCiclo: mostra o ciclo só onde há ciclo e a virada no marco', () => {
+  assert.strictEqual(av.textoCiclo('rankeando', 3), ' · 🔄 <b>Ciclo 3</b>');
+  assert.strictEqual(av.textoCiclo('catalogo', null), ' · 🔄 <b>Ciclo 1</b>');
+  assert.strictEqual(av.textoCiclo('ranqueado', 4), '');
+  assert.ok(av.textoCiclo('rankeando', 2, true).includes('Ciclo 2 encerrado → agora <b>Ciclo 3</b>'));
+});

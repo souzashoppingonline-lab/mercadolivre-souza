@@ -199,3 +199,12 @@ Todo envio passa por `resendClient.sendEmail` (resumo diário/top vendas 06:10, 
 
 
 **v197.37 — `checkAdsItens` (06:15 diário; comando manual `ads-sync`)**: por loja ML com token, `adsItem.sincronizarLoja()` — `GET /advertising/advertisers?product_id=PADS` (Api-Version 1) → `…/advertisers/:id/product_ads/campaigns/search` e `…/product_ads/ads/search` (Api-Version 2, paginado de 50, até 60 páginas) com métricas dos 7 dias fechados → `ads_item_metrics` (transação por loja) + `ads_sync_lojas` (erro gravado por loja, não derruba as outras). Só GET. As mensagens leem a tabela (`adsItem.linhaDoItem`), nunca a API.
+
+
+**v197.38 — histórico do ADS (página ADS Campanha ML)** — `adsSync.sincronizarLoja()` por loja ML (anunciante + campanhas + `ads/search` POR DIA, paginado; erro num dia não para os outros; 429 para só a loja na rodada):
+- `checkAdsHoje` — a cada 2 h: hoje + ontem (filtros "Hoje"/"Ontem").
+- `checkAdsItens` (06:15) — além do snapshot de 7 dias (v197.37), reprocessa D-1, D-2, D-3 (atribuição atrasada) e completa os dias que faltam nos últimos 30 (`ads_sync_dias`).
+- 1ª carga: 2 min depois do boot, se `ads_item_dia` está vazia → últimos 30 dias.
+- `checkAdsAlertas` (08:55) — `adsDados.carregarAlertas` (consolidado) → `tg_ads` (`adsAnalise.textoTelegram`), só se houver alerta.
+- Comandos: `ads-sync` (snapshot + hoje/ontem + 30 dias), `ads-backfill` (até 90 dias, só o que falta), `ads-alertas` (manda os alertas agora). Trava `adsHistRodando` evita duas rodadas ao mesmo tempo.
+- Custo: ~3–6 GETs por loja/dia (50 anúncios por página) — rodada de 2 h ≈ 30 chamadas no total.

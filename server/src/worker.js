@@ -802,9 +802,47 @@ async function syncAdsItens() {
     }
   }
 }
+// ── Histórico do ADS (v197.38, página ADS Campanha ML) — adsSync.sincronizarLoja por loja ML:
+// `dias` = lista AAAA-MM-DD reprocessada (substitui, nunca duplica) · `backfill` = completa os dias que faltam
+// nos últimos N. Uma loja com erro não para as outras; 429 para só aquela loja nesta rodada.
+const diaSPw = (delta) => new Date(Date.now() + delta * 86400000).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+let adsHistRodando = false;
+async function syncAdsHistorico({ dias = [], backfill = 0, campanhas = true, motivo = '' } = {}) {
+  if (adsHistRodando) { console.warn('[ads-hist] já em execução — ignorando', motivo); return; }
+  adsHistRodando = true;
+  try {
+    const adsSync = require('./adsSync');
+    const { rows: lojas } = await pool.query(`SELECT id, nickname FROM vw_ml_stores WHERE access_token IS NOT NULL ORDER BY id`);
+    for (const l of lojas) {
+      try {
+        const r = await adsSync.sincronizarLoja({ pool, ml, storeId: l.id, dias, backfill, campanhas });
+        console.log(`[ads-hist] ${l.nickname} (${motivo}): ${r.semAnunciante ? 'sem anunciante Product Ads' : `${r.campanhas} campanha(s) · ${r.dias} dia(s) · ${r.anuncios} linha(s)${r.erros ? ` · ${r.erros} erro(s)` : ''}`}`);
+      } catch (e) { console.error(`[ads-hist] ${l.nickname}:`, e.message); }
+    }
+  } finally { adsHistRodando = false; }
+}
 async function checkAdsItens() {   // agendada: roda e reagenda (cadeia única)
   try { await syncAdsItens(); } catch (e) { console.error('[ads-sync] erro:', e.message); }
+  // 06:15 — reprocessa os 3 últimos dias fechados (o ML ainda atribui venda atrasada) e completa os 30 dias.
+  try { await syncAdsHistorico({ dias: [diaSPw(-1), diaSPw(-2), diaSPw(-3)], backfill: 30, motivo: '06:15' }); } catch (e) { console.error('[ads-hist] erro:', e.message); }
   finally { scheduleAt(6, 15, checkAdsItens, 'ads-sync'); }
+}
+async function checkAdsHoje() {   // a cada 2 h: hoje + ontem (filtros "Hoje"/"Ontem" da página)
+  try { await syncAdsHistorico({ dias: [diaSPw(0), diaSPw(-1)], campanhas: true, motivo: '2h' }); } catch (e) { console.error('[ads-hist] erro:', e.message); }
+  finally { scheduleEvery(2, checkAdsHoje, 'ads-hoje'); }
+}
+// Alertas de ADS no Telegram (tg_ads) — 08:55 todo dia, consolidado das 3 contas (adsDados.carregarAlertas).
+async function enviarAlertasAds() {
+  const { carregarAlertas } = require('./adsDados');
+  const { textoTelegram } = require('./adsAnalise');
+  const r = await carregarAlertas({ hoje: diaSPw(0) });
+  const texto = textoTelegram(r.alertas);
+  if (texto) await tgNotify('tg_ads', texto);
+  console.log(`[ads-alertas] ${r.alertas.length} alerta(s)${texto ? ' — enviado' : ''}`);
+}
+async function checkAdsAlertas() {
+  try { await enviarAlertasAds(); } catch (e) { console.error('[ads-alertas] erro:', e.message); }
+  finally { scheduleAt(8, 55, checkAdsAlertas, 'ads-alertas'); }
 }
 async function checkAcompanhamento() {   // agendada: roda e reagenda (cadeia única)
   try { await acompanharProdutos(); } catch (e) { console.error('[acompanhamento] erro:', e.message); }
@@ -4618,7 +4656,16 @@ scheduleAt(6, 25,  checkQuedaProdutos, 'queda-produtos');
 scheduleAt(8, 40,  checkFullResumo, 'full-resumo');   // Monitor do Full (v190)
 scheduleAt(10, 5,  checkTransmissao, 'transmissao');   // Lembrete do Canal de transmissão (v196)
 scheduleAt(9, 20,  checkAcompanhamento, 'acompanhamento');
-scheduleAt(6, 15,  checkAdsItens, 'ads-sync');   // ADS por anúncio (v197.37)   // Acompanhamento de produto no Telegram (v197.29)
+scheduleAt(6, 15,  checkAdsItens, 'ads-sync');   // ADS por anúncio (v197.37)
+scheduleEvery(2,   checkAdsHoje, 'ads-hoje');      // ADS de hoje/ontem a cada 2 h (v197.38)
+scheduleAt(8, 55,  checkAdsAlertas, 'ads-alertas'); // alertas de ADS no Telegram (v197.38)
+// 1ª vez (tabela vazia): 2 min depois do boot completa os últimos 30 dias de histórico do ADS.
+setTimeout(async () => {
+  try {
+    const { rows } = await pool.query('SELECT 1 FROM ads_item_dia LIMIT 1');
+    if (!rows.length) await syncAdsHistorico({ dias: [diaSPw(0)], backfill: 30, motivo: 'primeira carga' });
+  } catch (e) { console.warn('[ads-hist] carga inicial:', e.message); }
+}, 2 * 60 * 1000);   // Acompanhamento de produto no Telegram (v197.29)
 scheduleAt(19, 0,  checkImportacaoMetrizap, 'importacao-metrizap');
 scheduleAt(7,  0,  checkDividasPush, 'dividas-push');
 scheduleAt(19, 0,  checkDividasLembrete, 'dividas-lembrete');
@@ -4687,6 +4734,8 @@ cmdSub.on('message', (channel, msg) => {
       'transmissao': 'checkTransmissao',
       'acompanhamento': 'checkAcompanhamento',
       'ads-sync': 'checkAdsItens',
+      'ads-backfill': 'adsBackfill',
+      'ads-alertas': 'adsAlertas',
       'cancelamentos-ml': 'checkCancelamentosML',
       'promo-monitor': 'checkPromocoes',
       'importacao-metrizap': 'runImportacaoMetrizap',
@@ -4839,7 +4888,16 @@ cmdSub.on('message', (channel, msg) => {
     }
     if (cmd === 'checkAdsItens') {
       console.log('[worker] checkAdsItens (ads-sync) disparado manualmente');
-      syncAdsItens().catch(e => console.error('[worker] ads-sync erro:', e.message));
+      syncAdsItens().catch(e => console.error('[worker] ads-sync erro:', e.message))
+        .then(() => syncAdsHistorico({ dias: [diaSPw(0), diaSPw(-1)], backfill: 30, motivo: 'manual' })).catch(e => console.error('[worker] ads-hist erro:', e.message));
+    }
+    if (cmd === 'adsBackfill') {   // histórico maior: últimos 90 dias (só os que faltam)
+      console.log('[worker] ads-backfill (90 dias) disparado manualmente');
+      syncAdsHistorico({ backfill: 90, motivo: 'backfill 90' }).catch(e => console.error('[worker] ads-backfill erro:', e.message));
+    }
+    if (cmd === 'adsAlertas') {
+      console.log('[worker] ads-alertas disparado manualmente');
+      enviarAlertasAds().catch(e => console.error('[worker] ads-alertas erro:', e.message));
     }
     if (cmd === 'checkAcompanhamento') {
       console.log('[worker] checkAcompanhamento disparado manualmente (manda o resumo mesmo fora de segunda)');

@@ -1162,3 +1162,7 @@ v197.5: 403 "Caller don't have permissions to access this item" = anúncio de OU
 ### Toast de lançamento único em `js/toast.js` (v197.24)
 
 O usuário pediu toast em todo lançamento do Financeiro. Já existiam 2 cópias idênticas (`vcToast` em Vendas & Custos, `dpToast` em Despesas) — virar 9 cópias seria código duplicado. Extraído para `js/toast.js` (sem dependência, injeta o próprio CSS), com `Toast.lancamento()` montando sempre o mesmo formato (empresa · data / valor · descrição / extra) para o padrão ser o mesmo em qualquer página. `vcToast`/`dpToast` continuam como apelidos de uma linha para não mexer nas chamadas já aprovadas. Mensagens inline existentes (`fMsg`, `showStatus`) foram mantidas — o toast é adicional.
+
+### Competência × Caixa: classificação das saídas por regex da categoria (v197.25)
+
+`cash_flow_entries.category` é texto livre (ex.: "FORNECEDOR", "Cartão de Crédito", "FATURA MERCADO LIVRE/FULL/ADS", "PESSOAL") e não tem ligação com as linhas da DRE. Para explicar por que o caixa difere do lucro, `js/competenciaCaixa.js` agrupa as saídas por regex (a **categoria** decide; o `reason` só desempata quando a categoria é genérica — senão "Cartão de Crédito — Fornecedor Principal" viraria estoque). Não cria tabela de mapeamento nem mexe no Supabase: categoria nova que não casar cai em "Despesas da operação". Se o usuário quiser precisão total, o próximo passo seria uma coluna `grupo` nas categorias do Fluxo de Caixa (exige migration no Supabase — só com pedido explícito).

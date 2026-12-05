@@ -36,7 +36,20 @@ function textoCiclo(fase, ciclo, virou = false) {
   return virou ? ` · 🔄 Ciclo ${c} encerrado → agora <b>Ciclo ${c + 1}</b>` : ` · 🔄 <b>Ciclo ${c}</b>`;
 }
 
-module.exports = { textoCiclo,
+// v197.36 (pedido do usuário: "campanha de ADS"): dados de ADS que o usuário preenche no card do ciclo
+// (campanha_nome, orcamento_diario, roas — ranking_ads). Gasto REAL dos 7 dias depende da API de Product Ads
+// (ainda em diagnóstico — scripts/diagPublicidade.js); por enquanto mostra o orçamento × 7 como teto.
+function linhaAds(ad) {
+  if (!ad || (ad.fase !== 'rankeando' && ad.fase !== 'catalogo')) return '';
+  const nome = String(ad.campanha_nome || '').trim(), orc = Number(ad.orcamento_diario), roas = Number(ad.roas);
+  if (!nome && !(orc > 0) && !(roas > 0)) return '\n📣 ADS: <i>nenhuma campanha cadastrada no card</i>';
+  const p = [nome ? `campanha <b>${esc(nome)}</b>` : 'campanha sem nome'];
+  if (orc > 0) p.push(`orçamento <b>${BRL(orc)}/dia</b> (até ${BRL(orc * 7)} em 7 dias)`);
+  if (roas > 0) p.push(`ROAS ${String(roas).replace('.', ',')}`);
+  return '\n📣 ADS: ' + p.join(' · ');
+}
+
+module.exports = { textoCiclo, linhaAds,
   // v177 (pedido do usuário: "tem muitos repetidos") — as mudanças de visitas de
   // UMA rodada do snapshot viram UMA mensagem (antes: 1 mensagem por anúncio).
   // lista: [{ ml_id, title, de, para, despencou }]; maior variação primeiro.

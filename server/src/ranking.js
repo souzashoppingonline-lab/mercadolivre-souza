@@ -258,8 +258,9 @@ async function onItemChange({ mlId, price, availableQuantity, status, title }) {
     // tempo, sem Telegram. Reposição (subiu), zerou ou queda sem venda recente continuam indo pro Telegram.
     const caiu = Number(availableQuantity) < Number(ad.last_available_quantity);
     const porVenda = caiu && !zerou && await vendaRecente(ad.ml_id);
-    // v197.30: bloco padrão — vendas 30/15/7 dias, quanto o estoque dura e projeção 30 dias (só se vai pro Telegram).
-    const blocoEst = porVenda ? '' : await require('./estoqueVendas').bloco(pool, ad.ml_id, availableQuantity);
+    // v197.30/v197.31: bloco padrão — vendas 30/15/7 dias, quanto o estoque dura e projeção 30 dias. Vai SEMPRE,
+    // inclusive na queda por venda (que só aparece na Tela Telegram) — ajuste do usuário com o exemplo 171 → 170.
+    const blocoEst = await require('./estoqueVendas').bloco(pool, ad.ml_id, availableQuantity);
     await emit(ad, 'estoque',
       `📦 <b>Estoque alterado</b>\n${title || ad.title || ad.ml_id}\n${ad.last_available_quantity} → <b>${availableQuantity}</b> un.${zerou}${blocoEst}`,
       { de: Number(ad.last_available_quantity), para: Number(availableQuantity), por_venda: porVenda }, porVenda ? 'silent' : 'normal');

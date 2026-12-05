@@ -77,7 +77,40 @@
     return L;
   }
 
-  const API = { classificar, resumoMes, explicacoes, GRUPOS };
+  // ── v197.28: caixa pelo EXTRATO BANCÁRIO (OFX) — o extrato é importado no último dia do mês (fechamento).
+  // Usa o resumo mensal salvo (`GET /extrato-ofx/mensal`, conta 0 = todas): entradas/saídas já SEM
+  // "entre contas" e "aplicação/resgate" (categorias `fora`), por categoria do OFX.
+  const OFX_GRUPO = { fornecedores: 'estoque', cartao: 'cartao', impostos: 'imposto', pessoal: 'pessoal', emprestimo: 'investimento', frete: 'marketplace' };
+  const OFX_FORA = new Set(['entre_contas', 'investimento']);
+  const mesStr = (m, y) => `${y}-${String(m).padStart(2, '0')}`;
+
+  // ofxMeses: linhas de /mensal · nomes: { id: {nome, ico} } (de /contas → categorias)
+  function resumoExtrato({ m, y, dre, ofxMeses = [], nomes = {}, recebiveis = [], compras = [], fluxoSaldo = null }) {
+    const lucro = n(dre.rec) - n(dre.custoVar) - n(dre.desp);
+    const row = ofxMeses.find((x) => x.mes === mesStr(m, y));
+    const base = resumoMes({ m, y, dre, recebiveis, compras });   // recebíveis/compras/CMV iguais à outra aba
+    if (!row) return { ...base, fonte: 'extrato', temExtrato: false, lucro, fluxoSaldo };
+    const cats = row.categorias || {}, nome = (id) => (nomes[id] && nomes[id].nome) || id, ico = (id) => (nomes[id] && nomes[id].ico) || '❔';
+    const ent = (cats.entradas || []).filter((c) => !OFX_FORA.has(c.categoria)).map((c) => ({ id: c.categoria, nome: nome(c.categoria), ico: ico(c.categoria), total: n(c.total) })).sort((a, b) => b.total - a.total);
+    const sai = (cats.saidas || []).filter((c) => !OFX_FORA.has(c.categoria));
+    const fora = [...(cats.entradas || []), ...(cats.saidas || [])].filter((c) => OFX_FORA.has(c.categoria)).reduce((s, c) => s + n(c.total), 0);
+    const porGrupo = {};
+    sai.forEach((c) => {
+      const g = GRUPOS.find((x) => x.id === (OFX_GRUPO[c.categoria] || 'despesa'));
+      const x = porGrupo[g.id] || (porGrupo[g.id] = { ...g, re: undefined, total: 0, n: 0, cats: {} });
+      x.total += n(c.total); x.n++; x.cats[`${ico(c.categoria)} ${nome(c.categoria)}`] = n(c.total);
+    });
+    const entradas = n(row.entradas), saidas = n(row.saidas), saldo = entradas - saidas;
+    return {
+      ...base, fonte: 'extrato', temExtrato: true, lucro, entradas, saidas, saldo, diferenca: lucro - saldo,
+      nCaixa: n(row.lancamentos), grupos: GRUPOS.map((g) => porGrupo[g.id]).filter(Boolean).sort((a, b) => b.total - a.total),
+      vendasNaoCaidas: n(dre.rec) - entradas, entradasCat: ent, foraTotal: fora,
+      saldoInicial: row.saldo_inicial == null ? null : n(row.saldo_inicial), saldoFinal: row.saldo_final == null ? null : n(row.saldo_final),
+      semCategoria: n(row.sem_categoria), fluxoSaldo, atualizadoEm: row.atualizado_em || null,
+    };
+  }
+
+  const API = { classificar, resumoMes, explicacoes, resumoExtrato, GRUPOS };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   root.CompetenciaCaixa = API;
 })(typeof window !== 'undefined' ? window : globalThis);

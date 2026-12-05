@@ -120,6 +120,7 @@
       <div class="dr-tabs" id="drTabs">
         <button class="on" data-aba="res" onclick="setAba('res')">📊 Resultado (competência)</button>
         <button data-aba="cx" onclick="setAba('cx')">💵 Competência × Caixa</button>
+        <button data-aba="ofx" onclick="setAba('ofx')" title="Usa o Extrato Bancário (OFX), importado no último dia do mês">🏦 Competência × Extrato (fechamento)</button>
       </div>
 
       <div id="abaRes">
@@ -177,12 +178,17 @@
       <!-- Aba Competência × Caixa (v197.25) — cálculo em js/competenciaCaixa.js -->
       <div id="abaCx" style="display:none">
         <div class="dr-card">
-          <div class="dr-card-h"><h3>💵 Lucro × dinheiro na conta <span id="cxLbl" class="desc"></span></h3><span class="desc" style="margin-left:auto">competência = quando vendeu/gastou · caixa = quando o dinheiro entrou/saiu</span></div>
+          <div class="dr-card-h"><h3><span id="cxTit">💵 Lucro × dinheiro na conta</span> <span id="cxLbl" class="desc"></span></h3><span class="desc" style="margin-left:auto" id="cxFonte">competência = quando vendeu/gastou · caixa = quando o dinheiro entrou/saiu (Fluxo de Caixa)</span></div>
           <div id="cxAviso"></div>
           <div class="cx-kpis" id="cxKpis"></div>
           <div class="cx-frase" id="cxFrase"></div>
         </div>
-        <div class="dr-cols">
+        <div class="dr-card" id="cxExtra" style="display:none">
+          <div class="dr-card-h"><h3>🏦 Conferência do fechamento <span class="desc">— extrato bancário × sistema</span></h3></div>
+          <div class="cx-kpis" id="cxExtraKpis"></div>
+          <div class="dr-cols" style="margin-top:14px"><div id="cxExtraConf"></div><div><div style="font-size:11px;font-weight:800;color:var(--text-muted);text-transform:uppercase;margin-bottom:6px">📥 Entradas do extrato por categoria</div><div id="cxEntCat"></div></div></div>
+        </div>
+        <div class="dr-cols" id="cxCorpo1">
           <div class="dr-card">
             <div class="dr-card-h"><h3>🔎 Por que a diferença?</h3></div>
             <div id="cxExplica"></div>
@@ -192,15 +198,15 @@
             <table class="dr-t" id="cxLado"></table>
           </div>
         </div>
-        <div class="dr-card">
-          <div class="dr-card-h"><h3>📤 Saídas do caixa por tipo <span class="desc">— categorias do Fluxo de Caixa</span></h3></div>
+        <div class="dr-card" id="cxCorpo2">
+          <div class="dr-card-h"><h3>📤 Saídas por tipo <span class="desc" id="cxGruposDesc">— categorias do Fluxo de Caixa</span></h3></div>
           <div id="cxGrupos"></div>
         </div>
         <div class="dr-card">
           <div class="dr-card-h"><h3>📅 Mês a mês <span id="cxAnoLbl" class="desc"></span></h3><span class="desc" style="margin-left:auto">verde = lucro (competência) · azul = saldo do caixa · linha = diferença acumulada</span></div>
           <canvas id="cxCh" height="95"></canvas>
           <div style="overflow:auto;margin-top:14px">
-            <table class="dr-t"><thead><tr><th>Mês</th><th>Vendas</th><th>Entradas no caixa</th><th>Lucro (competência)</th><th>Saldo do caixa</th><th>Diferença</th><th>Acumulado</th></tr></thead>
+            <table class="dr-t"><thead id="cxTabHead"></thead>
               <tbody id="cxTab"></tbody><tfoot id="cxFoot"></tfoot></table>
           </div>
           <p style="font-size:11px;color:var(--text-muted);margin-top:8px">Diferença = lucro − saldo do caixa. Positiva: lucrou mais do que ficou na conta (dinheiro preso em estoque, a liberar ou retirado). Negativa: entrou mais dinheiro do que o lucro do mês (vendas antigas liberadas, compras a prazo).</p>
@@ -239,7 +245,7 @@ async function load(){
   const errs=[['expenses',rE],['sales_entries',rS]].filter(([,r])=>r&&r.error).map(([n,r])=>`${n}: ${r.error}`);
   if(errs.length) showStatus(`⚠️ <b>Falha ao ler o banco.</b> ${esc(errs.join(' · '))}.`,true);
   else showStatus(`✅ Carregado: ${SALES.length} lançamentos de venda, ${EXPENSES.length} despesas.`,false);
-  CX=null;   // Atualizar também recarrega a aba Competência × Caixa
+  CX=null; OFX=null;   // Atualizar também recarrega as abas Competência × Caixa/Extrato
   render();
 }
 
@@ -264,7 +270,7 @@ function last6(mm,yy,fn){ const out=[]; let m=mm,y=yy; for(let i=0;i<6;i++){ out
 
 function render(){
   const m=selM(), y=selY();
-  if(ABA==='cx'){ renderCx(m,y); return; }
+  if(ABA==='cx'||ABA==='ofx'){ renderCx(m,y); return; }
   document.getElementById('drAnoLbl').textContent=`— ${y}`;
   document.getElementById('drDreLbl').textContent=`— ${MESES[m-1]}/${y}`;
   document.getElementById('drProjLbl').textContent=`— ${y}`;
@@ -274,15 +280,17 @@ function render(){
   renderProj(y);
 }
 
-// ── Aba Competência × Caixa (v197.25) ─────────────────────────────────────
-// Só busca Fluxo de Caixa/Recebíveis/Compras quando a aba é aberta (quem não usa não paga a leitura).
-let ABA='res', CX=null, CXP=null, chCx;
-try{ if(localStorage.getItem('dre_aba')==='cx') ABA='cx'; }catch(_){}
+// ── Abas Competência × Caixa (v197.25) e Competência × Extrato (v197.28) ───────────────────
+// Mesma tela, 2 fontes de "caixa": 'cx' = Fluxo de Caixa (lançado no dia a dia) · 'ofx' = Extrato
+// Bancário OFX (importado no ÚLTIMO DIA do mês → é a visão do fechamento). Os dados só são buscados
+// quando a aba é aberta (quem não usa não paga a leitura). Cálculo em js/competenciaCaixa.js.
+let ABA='res', CX=null, CXP=null, OFX=null, OFXP=null, chCx;
+try{ const a=localStorage.getItem('dre_aba'); if(a==='cx'||a==='ofx') ABA=a; }catch(_){}
 function setAba(a,semRender){
   ABA=a; try{ localStorage.setItem('dre_aba',a); }catch(_){}
   document.querySelectorAll('#drTabs button').forEach(b=>b.classList.toggle('on',b.dataset.aba===a));
   document.getElementById('abaRes').style.display=a==='res'?'':'none';
-  document.getElementById('abaCx').style.display=a==='cx'?'':'none';
+  document.getElementById('abaCx').style.display=a!=='res'?'':'none';
   if(!semRender) render();
 }
 async function carregarCx(){
@@ -291,51 +299,93 @@ async function carregarCx(){
   const errs=[['cash_flow_entries',rF],['receivables',rR],['compras_cmv',rC]].filter(([,r])=>r&&r.error).map(([n,r])=>`${n}: ${r.error}`);
   CX={ caixa:rF.rows||[], rec:rR.rows||[], compras:rC.rows||[], erro:errs.join(' · ') };
 }
-function resumoCx(m,y){ const a=salesAgg(m,y), desp=expMonth(m,y).reduce((s,e)=>s+(+e.value||0),0);
-  return CompetenciaCaixa.resumoMes({ m, y, dre:{ rec:a.rec, custoVar:a.custoVar, cmv:a.cmv, desp }, caixa:CX.caixa, recebiveis:CX.rec, compras:CX.compras }); }
+async function carregarOfx(){
+  document.getElementById('cxKpis').innerHTML='<div class="dr-empty" style="grid-column:1/-1">Carregando Extrato Bancário (OFX)…</div>';
+  const [rM,rC]=await Promise.all([DB.ofxMensal(0), DB.ofxContas()]);
+  const nomes={}; ((rC&&rC.categorias)||[]).forEach(c=>{ nomes[c.id]={nome:c.nome, ico:c.ico}; });
+  OFX={ meses:(rM&&rM.meses)||[], nomes, contas:(rC&&rC.contas)||[], erro:[rM&&rM.error, rC&&rC.error].filter(Boolean).join(' · ') };
+}
+function dreDoMes(m,y){ const a=salesAgg(m,y), desp=expMonth(m,y).reduce((s,e)=>s+(+e.value||0),0); return { rec:a.rec, custoVar:a.custoVar, cmv:a.cmv, desp }; }
+function resumoCx(m,y){ return CompetenciaCaixa.resumoMes({ m, y, dre:dreDoMes(m,y), caixa:CX.caixa, recebiveis:CX.rec, compras:CX.compras }); }
+function resumoOfx(m,y){ return CompetenciaCaixa.resumoExtrato({ m, y, dre:dreDoMes(m,y), ofxMeses:OFX.meses, nomes:OFX.nomes, recebiveis:CX.rec, compras:CX.compras, fluxoSaldo:resumoCx(m,y).saldo }); }
 async function renderCx(m,y){
-  if(!CX){ CXP=CXP||carregarCx().finally(()=>{ CXP=null; }); await CXP; if(ABA!=='cx') return; }
-  const r=resumoCx(m,y), cor=v=>v>=0?'#3fb950':'#f87171';
+  const aba=ABA, ext=aba==='ofx';
+  if(!CX){ CXP=CXP||carregarCx().finally(()=>{ CXP=null; }); await CXP; }
+  if(ext && !OFX){ OFXP=OFXP||carregarOfx().finally(()=>{ OFXP=null; }); await OFXP; }
+  if(ABA!==aba) return;
+  const r=ext?resumoOfx(m,y):resumoCx(m,y), cor=v=>v>=0?'#3fb950':'#f87171';
+  const NOME=ext?'extrato':'caixa';
+  document.getElementById('cxTit').textContent=ext?'🏦 Lucro × extrato bancário':'💵 Lucro × dinheiro na conta';
+  document.getElementById('cxFonte').textContent=ext?'caixa = Extrato Bancário (OFX), sem transferências entre contas e aplicações · importado no fechamento do mês':'competência = quando vendeu/gastou · caixa = quando o dinheiro entrou/saiu (Fluxo de Caixa)';
+  document.getElementById('cxGruposDesc').textContent=ext?'— categorias do Extrato OFX':'— categorias do Fluxo de Caixa';
   document.getElementById('cxLbl').textContent=`— ${MESES[m-1]}/${y}`;
   document.getElementById('cxAnoLbl').textContent=`— ${y}`;
   const hoje=new Date(), emAndamento=hoje.getFullYear()===y && hoje.getMonth()+1===m;
-  const av=[]; if(CX.erro) av.push(`<div class="cx-al r">⚠️<div><b>Falha ao ler o banco</b><small>${esc(CX.erro)}</small></div></div>`);
-  if(r.nCaixa<5) av.push(`<div class="cx-al y">⚠️<div><b>Só ${r.nCaixa} lançamento(s) no Fluxo de Caixa em ${MESES[m-1]}</b><small>A comparação só fica certa com as entradas e saídas do mês lançadas no Fluxo de Caixa.</small></div></div>`);
+  const erro=[CX.erro, ext&&OFX.erro].filter(Boolean).join(' · ');
+  const av=[]; if(erro) av.push(`<div class="cx-al r">⚠️<div><b>Falha ao ler os dados</b><small>${esc(erro)}</small></div></div>`);
+  const semExtrato=ext && !r.temExtrato;
+  if(semExtrato) av.push(`<div class="cx-al y">🏦<div><b>Extrato de ${MESES[m-1]}/${y} ainda não importado</b><small>O extrato OFX entra no último dia do mês, no fechamento. Enquanto isso, use a aba <a href="#" onclick="setAba('cx');return false" style="color:#60a5fa">💵 Competência × Caixa</a> (Fluxo de Caixa) · <a href="financeiro-extrato-ofx.html" style="color:#60a5fa">importar extrato ↗</a></small></div></div>`);
+  else if(!ext && r.nCaixa<5) av.push(`<div class="cx-al y">⚠️<div><b>Só ${r.nCaixa} lançamento(s) no Fluxo de Caixa em ${MESES[m-1]}</b><small>A comparação só fica certa com as entradas e saídas do mês lançadas no Fluxo de Caixa.</small></div></div>`);
+  if(ext && r.temExtrato && r.semCategoria) av.push(`<div class="cx-al y">❔<div><b>${r.semCategoria} lançamento(s) do extrato sem categoria</b><small>Classifique no <a href="financeiro-extrato-ofx.html" style="color:#60a5fa">Extrato Bancário ↗</a> para a divisão por tipo ficar certa.</small></div></div>`);
   if(emAndamento) av.push(`<div class="cx-al y">⏳<div><b>Mês em andamento</b><small>Os números mudam até o fim do mês — para analisar, prefira um mês fechado.</small></div></div>`);
   document.getElementById('cxAviso').innerHTML=av.join('');
+  ['cxCorpo1','cxCorpo2'].forEach(id=>{ document.getElementById(id).style.display=semExtrato?'none':''; });
+  document.getElementById('cxExtra').style.display=ext && !semExtrato?'':'none';
   document.getElementById('cxKpis').innerHTML=`
     <div class="b"><div class="k">📊 Lucro da DRE (competência)</div><div class="v" style="color:${cor(r.lucro)}">${BRL(r.lucro)}</div><div class="s">vendas do mês ${BRL(r.rec)} − custos e despesas ${BRL(r.custos)}</div></div>
-    <div class="b"><div class="k">🏦 Saldo do caixa no mês</div><div class="v" style="color:${r.saldo>=0?'#60a5fa':'#f87171'}">${BRL(r.saldo)}</div><div class="s">entrou ${BRL(r.entradas)} − saiu ${BRL(r.saidas)} (Fluxo de Caixa)</div></div>
-    <div class="b"><div class="k">↔️ Diferença</div><div class="v" style="color:#f59e0b">${BRL(r.diferenca)}</div><div class="s">${r.diferenca>=0?'lucrou mais do que ficou na conta':'ficou mais na conta do que o lucro do mês'}</div></div>`;
-  const fr = r.lucro>=0 && r.saldo>=0 ? (r.saldo<r.lucro ? `👉 Lucrou <b>${BRL(r.lucro)}</b>, mas só <b>${BRL(r.saldo)}</b> ficou na conta em ${MESES[m-1]}.` : `👉 Lucrou <b>${BRL(r.lucro)}</b> e o caixa ficou ainda melhor: <b>${BRL(r.saldo)}</b> a mais na conta.`)
-    : r.lucro>=0 ? `👉 Lucrou <b>${BRL(r.lucro)}</b> na DRE, mas o caixa <b style="color:#f87171">diminuiu ${BRL(-r.saldo)}</b> em ${MESES[m-1]}.`
-    : r.saldo>=0 ? `👉 A DRE deu <b style="color:#f87171">prejuízo de ${BRL(-r.lucro)}</b>, mas o caixa ficou <b>${BRL(r.saldo)}</b> positivo (dinheiro de meses anteriores entrando).`
-    : `👉 Prejuízo de <b style="color:#f87171">${BRL(-r.lucro)}</b> na DRE e o caixa <b style="color:#f87171">diminuiu ${BRL(-r.saldo)}</b>.`;
-  document.getElementById('cxFrase').innerHTML=fr;
-  const ex=CompetenciaCaixa.explicacoes(r,BRL);
-  document.getElementById('cxExplica').innerHTML=ex.length?ex.map(e=>`<div class="cx-al ${e.cor}"><div><b>${e.t}</b><small>${e.s}</small></div></div>`).join(''):'<div class="dr-empty">Sem diferenças relevantes neste mês.</div>';
-  document.getElementById('cxLado').innerHTML=`<thead><tr><th></th><th>Competência (DRE)</th><th>Caixa (conta)</th><th>Diferença</th></tr></thead><tbody>
-    <tr><td>📥 Entradas</td><td>${BRL(r.rec)}<br><small style="color:var(--text-muted)">vendas do mês</small></td><td>${BRL(r.entradas)}<br><small style="color:var(--text-muted)">dinheiro que caiu</small></td><td>${BRL(r.rec-r.entradas)}</td></tr>
-    <tr><td>📤 Saídas</td><td class="down">-${BRL(r.custos)}<br><small style="color:var(--text-muted)">custos + despesas</small></td><td class="down">-${BRL(r.saidas)}<br><small style="color:var(--text-muted)">pagamentos feitos</small></td><td>${BRL(r.saidas-r.custos)}</td></tr>
-    <tr><td><b>= Resultado</b></td><td style="color:${cor(r.lucro)}"><b>${BRL(r.lucro)}</b></td><td style="color:${cor(r.saldo)}"><b>${BRL(r.saldo)}</b></td><td style="color:#f59e0b"><b>${BRL(r.diferenca)}</b></td></tr>
-    <tr><td>⏳ Recebíveis do mês</td><td colspan="2">${BRL(r.liberado)} liberado · <b>${BRL(r.aLiberar)}</b> pendente</td><td></td></tr>
-    <tr><td>📦 Compras de estoque</td><td>CMV ${BRL(r.cmv)}</td><td>compras ${BRL(r.comprasMes)}</td><td>${BRL(r.comprasMes-r.cmv)}</td></tr></tbody>`;
-  const mx=Math.max(1,...r.grupos.map(g=>g.total));
-  document.getElementById('cxGrupos').innerHTML=r.grupos.length?r.grupos.map(g=>{ const cats=Object.entries(g.cats).sort((a,b)=>b[1]-a[1]).slice(0,4).map(([c,v])=>`${esc(c)} ${BRL(v)}`).join(' · ');
-    return `<div class="cx-g"><div><b>${g.icone} ${esc(g.nome)}</b><small>${g.n} pagamento(s) · ${cats}</small></div><div><div class="bb"><i style="width:${(g.total/mx*100).toFixed(1)}%"></i></div><small>${esc(g.explica)}</small></div><div style="text-align:right;font-weight:800">${BRL(g.total)}<small>${r.saidas?PCT(g.total/r.saidas*100):''} das saídas</small></div></div>`; }).join('')
-    :'<div class="dr-empty">Nenhuma saída no Fluxo de Caixa neste mês.</div>';
-  // Ano: mês a mês + gráfico
-  const ano=[]; let acc=0; for(let mm=1;mm<=12;mm++){ const x=resumoCx(mm,y); if(!x.rec && !x.nCaixa){ ano.push(null); continue; } acc+=x.diferenca; ano.push({...x,acc}); }
-  const v=ano.filter(Boolean);
-  document.getElementById('cxTab').innerHTML=v.length?v.map(x=>`<tr${x.m===m?' style="background:var(--bg-card2)"':''}><td>${MESES[x.m-1]}</td><td>${BRL(x.rec)}</td><td>${BRL(x.entradas)}</td><td style="color:${cor(x.lucro)}">${BRL(x.lucro)}</td><td style="color:${cor(x.saldo)}">${BRL(x.saldo)}</td><td style="color:#f59e0b">${BRL(x.diferenca)}</td><td>${BRL(x.acc)}</td></tr>`).join(''):'<tr><td colspan="7" class="dr-empty">Sem dados no ano.</td></tr>';
-  const sm=k=>v.reduce((s,x)=>s+x[k],0);
-  document.getElementById('cxFoot').innerHTML=v.length?`<tr><td>Total ${y}</td><td>${BRL(sm('rec'))}</td><td>${BRL(sm('entradas'))}</td><td style="color:${cor(sm('lucro'))}">${BRL(sm('lucro'))}</td><td style="color:${cor(sm('saldo'))}">${BRL(sm('saldo'))}</td><td style="color:#f59e0b">${BRL(sm('diferenca'))}</td><td></td></tr>`:'';
+    <div class="b"><div class="k">🏦 ${ext?'Resultado do extrato no mês':'Saldo do caixa no mês'}</div><div class="v" style="color:${semExtrato?'var(--text-muted)':r.saldo>=0?'#60a5fa':'#f87171'}">${semExtrato?'—':BRL(r.saldo)}</div><div class="s">${semExtrato?'extrato não importado':`entrou ${BRL(r.entradas)} − saiu ${BRL(r.saidas)} (${ext?'Extrato OFX':'Fluxo de Caixa'})`}</div></div>
+    <div class="b"><div class="k">↔️ Diferença</div><div class="v" style="color:#f59e0b">${semExtrato?'—':BRL(r.diferenca)}</div><div class="s">${semExtrato?'':r.diferenca>=0?'lucrou mais do que ficou na conta':'ficou mais na conta do que o lucro do mês'}</div></div>`;
+  const fr = semExtrato ? '' : r.lucro>=0 && r.saldo>=0 ? (r.saldo<r.lucro ? `👉 Lucrou <b>${BRL(r.lucro)}</b>, mas só <b>${BRL(r.saldo)}</b> ficou na conta em ${MESES[m-1]}.` : `👉 Lucrou <b>${BRL(r.lucro)}</b> e o ${NOME} ficou ainda melhor: <b>${BRL(r.saldo)}</b> a mais na conta.`)
+    : r.lucro>=0 ? `👉 Lucrou <b>${BRL(r.lucro)}</b> na DRE, mas o ${NOME} <b style="color:#f87171">diminuiu ${BRL(-r.saldo)}</b> em ${MESES[m-1]}.`
+    : r.saldo>=0 ? `👉 A DRE deu <b style="color:#f87171">prejuízo de ${BRL(-r.lucro)}</b>, mas o ${NOME} ficou <b>${BRL(r.saldo)}</b> positivo (dinheiro de meses anteriores entrando).`
+    : `👉 Prejuízo de <b style="color:#f87171">${BRL(-r.lucro)}</b> na DRE e o ${NOME} <b style="color:#f87171">diminuiu ${BRL(-r.saldo)}</b>.`;
+  const fe=document.getElementById('cxFrase'); fe.innerHTML=fr; fe.style.display=fr?'':'none';
+  if(ext && !semExtrato){
+    const dfx=r.fluxoSaldo==null?null:r.saldo-r.fluxoSaldo;
+    document.getElementById('cxExtraKpis').innerHTML=`
+      <div class="b"><div class="k">💰 Saldo no banco</div><div class="v" style="font-size:16px;white-space:nowrap">${r.saldoInicial==null?'—':BRL(r.saldoInicial)} → ${r.saldoFinal==null?'—':BRL(r.saldoFinal)}</div><div class="s">início → fim de ${MESES[m-1]} (todas as contas do extrato)</div></div>
+      <div class="b"><div class="k">📒 Fluxo de Caixa registrou</div><div class="v" style="color:#60a5fa">${BRL(r.fluxoSaldo||0)}</div><div class="s">saldo do mês lançado no sistema</div></div>
+      <div class="b"><div class="k">🔍 Extrato − Fluxo de Caixa</div><div class="v" style="color:${dfx!=null&&Math.abs(dfx)<100?'#3fb950':'#f59e0b'}">${dfx==null?'—':BRL(dfx)}</div><div class="s">${dfx!=null&&Math.abs(dfx)<100?'✅ bateu':'movimento do banco que não está (ou está diferente) no Fluxo de Caixa'}</div></div>`;
+    document.getElementById('cxExtraConf').innerHTML=`<div class="cx-al ${r.foraTotal>0?'y':'g'}"><div><b>🔁 ${BRL(r.foraTotal)} em transferências entre contas e aplicações/resgates</b><small>Ficam fora da comparação — não são receita nem despesa.</small></div></div>
+      <div class="cx-al g"><div><b>🧾 ${r.nCaixa} lançamento(s) no extrato do mês</b><small>${r.atualizadoEm?'resumo atualizado em '+new Date(r.atualizadoEm).toLocaleString('pt-BR'):''}</small></div></div>`;
+    const mxE=Math.max(1,...r.entradasCat.map(c=>c.total));
+    document.getElementById('cxEntCat').innerHTML=r.entradasCat.length?r.entradasCat.map(c=>`<div class="cx-g" style="grid-template-columns:1.2fr 1fr 120px"><div><b>${c.ico} ${esc(c.nome)}</b></div><div class="bb"><i style="width:${(c.total/mxE*100).toFixed(1)}%;background:#3fb950"></i></div><div style="text-align:right;font-weight:800">${BRL(c.total)}</div></div>`).join(''):'<div class="dr-empty">Sem entradas no extrato.</div>';
+  }
+  if(!semExtrato){
+    const ex=CompetenciaCaixa.explicacoes(r,BRL);
+    document.getElementById('cxExplica').innerHTML=ex.length?ex.map(e=>`<div class="cx-al ${e.cor}"><div><b>${e.t}</b><small>${e.s}</small></div></div>`).join(''):'<div class="dr-empty">Sem diferenças relevantes neste mês.</div>';
+    document.getElementById('cxLado').innerHTML=`<thead><tr><th></th><th>Competência (DRE)</th><th>${ext?'Extrato (banco)':'Caixa (conta)'}</th><th>Diferença</th></tr></thead><tbody>
+      <tr><td>📥 Entradas</td><td>${BRL(r.rec)}<br><small style="color:var(--text-muted)">vendas do mês</small></td><td>${BRL(r.entradas)}<br><small style="color:var(--text-muted)">dinheiro que caiu</small></td><td>${BRL(r.rec-r.entradas)}</td></tr>
+      <tr><td>📤 Saídas</td><td class="down">-${BRL(r.custos)}<br><small style="color:var(--text-muted)">custos + despesas</small></td><td class="down">-${BRL(r.saidas)}<br><small style="color:var(--text-muted)">pagamentos feitos</small></td><td>${BRL(r.saidas-r.custos)}</td></tr>
+      <tr><td><b>= Resultado</b></td><td style="color:${cor(r.lucro)}"><b>${BRL(r.lucro)}</b></td><td style="color:${cor(r.saldo)}"><b>${BRL(r.saldo)}</b></td><td style="color:#f59e0b"><b>${BRL(r.diferenca)}</b></td></tr>
+      <tr><td>⏳ Recebíveis do mês</td><td colspan="2">${BRL(r.liberado)} liberado · <b>${BRL(r.aLiberar)}</b> pendente</td><td></td></tr>
+      <tr><td>📦 Compras de estoque</td><td>CMV ${BRL(r.cmv)}</td><td>compras ${BRL(r.comprasMes)}</td><td>${BRL(r.comprasMes-r.cmv)}</td></tr></tbody>`;
+    const mx=Math.max(1,...r.grupos.map(g=>g.total));
+    document.getElementById('cxGrupos').innerHTML=r.grupos.length?r.grupos.map(g=>{ const cats=Object.entries(g.cats).sort((a,b)=>b[1]-a[1]).slice(0,4).map(([c,v])=>`${esc(c)} ${BRL(v)}`).join(' · ');
+      return `<div class="cx-g"><div><b>${g.icone} ${esc(g.nome)}</b><small>${ext?'':`${g.n} pagamento(s) · `}${cats}</small></div><div><div class="bb"><i style="width:${(g.total/mx*100).toFixed(1)}%"></i></div><small>${esc(g.explica)}</small></div><div style="text-align:right;font-weight:800">${BRL(g.total)}<small>${r.saidas?PCT(g.total/r.saidas*100):''} das saídas</small></div></div>`; }).join('')
+      :`<div class="dr-empty">Nenhuma saída no ${ext?'extrato':'Fluxo de Caixa'} neste mês.</div>`;
+  }
+  // Ano: mês a mês + gráfico (no extrato, mês sem extrato aparece como "não importado")
+  const ano=[]; let acc=0;
+  for(let mm=1;mm<=12;mm++){ const x=ext?resumoOfx(mm,y):resumoCx(mm,y);
+    if(ext && !x.temExtrato){ ano.push(x.rec?{...x,semExt:true}:null); continue; }
+    if(!x.rec && !x.nCaixa){ ano.push(null); continue; } acc+=x.diferenca; ano.push({...x,acc}); }
+  const v=ano.filter(Boolean), ok=v.filter(x=>!x.semExt);
+  document.getElementById('cxTabHead').innerHTML=`<tr><th>Mês</th><th>Vendas</th><th>Entradas no ${NOME}</th><th>Lucro (competência)</th><th>${ext?'Resultado do extrato':'Saldo do caixa'}</th>${ext?'<th>Fluxo de Caixa</th>':''}<th>Diferença</th><th>Acumulado</th></tr>`;
+  document.getElementById('cxTab').innerHTML=v.length?v.map(x=>x.semExt
+    ? `<tr${x.m===m?' style="background:var(--bg-card2)"':''}><td>${MESES[x.m-1]}</td><td>${BRL(x.rec)}</td><td colspan="${ext?6:5}" style="text-align:center;color:var(--text-muted)">🏦 extrato não importado · lucro ${BRL(x.lucro)}</td></tr>`
+    : `<tr${x.m===m?' style="background:var(--bg-card2)"':''}><td>${MESES[x.m-1]}</td><td>${BRL(x.rec)}</td><td>${BRL(x.entradas)}</td><td style="color:${cor(x.lucro)}">${BRL(x.lucro)}</td><td style="color:${cor(x.saldo)}">${BRL(x.saldo)}</td>${ext?`<td>${BRL(x.fluxoSaldo||0)}</td>`:''}<td style="color:#f59e0b">${BRL(x.diferenca)}</td><td>${BRL(x.acc)}</td></tr>`).join('')
+    :`<tr><td colspan="${ext?8:7}" class="dr-empty">Sem dados no ano.</td></tr>`;
+  const sm=k=>ok.reduce((s,x)=>s+(x[k]||0),0);
+  document.getElementById('cxFoot').innerHTML=ok.length?`<tr><td>Total ${y}${ext?' <small style="font-weight:400;color:var(--text-muted)">(meses com extrato)</small>':''}</td><td>${BRL(sm('rec'))}</td><td>${BRL(sm('entradas'))}</td><td style="color:${cor(sm('lucro'))}">${BRL(sm('lucro'))}</td><td style="color:${cor(sm('saldo'))}">${BRL(sm('saldo'))}</td>${ext?`<td>${BRL(sm('fluxoSaldo'))}</td>`:''}<td style="color:#f59e0b">${BRL(sm('diferenca'))}</td><td></td></tr>`:'';
   if(typeof Chart!=='undefined'){
     chCx&&chCx.destroy();
-    chCx=new Chart(document.getElementById('cxCh'),{data:{labels:MESHORT,datasets:[
-      {type:'bar',label:'Lucro (competência)',data:ano.map(x=>x?+x.lucro.toFixed(2):null),backgroundColor:'#3fb950',borderRadius:4},
-      {type:'bar',label:'Saldo do caixa',data:ano.map(x=>x?+x.saldo.toFixed(2):null),backgroundColor:'#60a5fa',borderRadius:4},
-      {type:'line',label:'Diferença acumulada',data:ano.map(x=>x?+x.acc.toFixed(2):null),borderColor:'#f59e0b',backgroundColor:'#f59e0b',tension:.3,pointRadius:3,spanGaps:true}]},
+    const val=(x,k)=>x&&!x.semExt?+x[k].toFixed(2):null;
+    const ds=[{type:'bar',label:'Lucro (competência)',data:ano.map(x=>x?+x.lucro.toFixed(2):null),backgroundColor:'#3fb950',borderRadius:4},
+      {type:'bar',label:ext?'Resultado do extrato':'Saldo do caixa',data:ano.map(x=>val(x,'saldo')),backgroundColor:'#60a5fa',borderRadius:4}];
+    if(ext) ds.push({type:'bar',label:'Fluxo de Caixa',data:ano.map(x=>x&&!x.semExt&&x.fluxoSaldo!=null?+x.fluxoSaldo.toFixed(2):null),backgroundColor:'#a78bfa',borderRadius:4});
+    ds.push({type:'line',label:'Diferença acumulada',data:ano.map(x=>val(x,'acc')),borderColor:'#f59e0b',backgroundColor:'#f59e0b',tension:.3,pointRadius:3,spanGaps:true});
+    chCx=new Chart(document.getElementById('cxCh'),{data:{labels:MESHORT,datasets:ds},
       options:{plugins:{legend:{labels:{color:'#94a3b8'}},tooltip:{callbacks:{label:c=>` ${c.dataset.label}: ${BRL(c.raw)}`}}},scales:{x:{ticks:{color:'#64748b'},grid:{display:false}},y:{ticks:{color:'#64748b',callback:v=>BRLk(v)},grid:{color:'rgba(148,163,184,.12)'}}}}});
   }
 }
@@ -507,7 +557,7 @@ function init(){
   MESES.forEach((mm,i)=>sm.insertAdjacentHTML('beforeend',`<option value="${i+1}">${mm}</option>`)); sm.value=now.getMonth()+1;
   for(let yy=now.getFullYear();yy>=now.getFullYear()-4;yy--) sa.insertAdjacentHTML('beforeend',`<option value="${yy}">${yy}</option>`); sa.value=now.getFullYear();
   [sm,sa].forEach(s=>s.addEventListener('change',render));
-  if(ABA==='cx') setAba('cx',true);
+  if(ABA!=='res') setAba(ABA,true);
   load();
 }
 init();

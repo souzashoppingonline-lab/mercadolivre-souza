@@ -37,3 +37,21 @@ test('resumoMes: lucro competência × saldo do caixa do mês', () => {
   assert.ok(ex.some((e) => e.t.includes('Comprou')));
   assert.ok(ex.some((e) => e.t.includes('pessoais')));
 });
+
+test('resumoExtrato: usa o resumo mensal do OFX, ignora entre contas/aplicação', () => {
+  const ofxMeses = [{ mes: '2026-11', entradas: 900, saidas: 700, lancamentos: 40, sem_categoria: 2, saldo_inicial: 1000, saldo_final: 1200,
+    categorias: { entradas: [{ categoria: 'repasse_marketplace', total: 900 }, { categoria: 'entre_contas', total: 300 }],
+      saidas: [{ categoria: 'fornecedores', total: 400 }, { categoria: 'pessoal', total: 100 }, { categoria: 'servicos', total: 200 }, { categoria: 'investimento', total: 50 }] } }];
+  const r = CC.resumoExtrato({ m: 11, y: 2026, dre: { rec: 1000, custoVar: 700, cmv: 400, desp: 100 }, ofxMeses,
+    nomes: { repasse_marketplace: { nome: 'Repasse de marketplace', ico: '🟡' } }, fluxoSaldo: 150 });
+  assert.strictEqual(r.temExtrato, true);
+  assert.strictEqual(r.lucro, 200);
+  assert.strictEqual(r.saldo, 200);
+  assert.strictEqual(r.diferenca, 0);
+  assert.strictEqual(r.foraTotal, 350);
+  assert.deepStrictEqual(r.entradasCat.map((c) => c.nome), ['Repasse de marketplace']);
+  assert.deepStrictEqual(r.grupos.map((g) => g.id), ['estoque', 'despesa', 'pessoal']);
+  assert.strictEqual(r.fluxoSaldo, 150);
+  const sem = CC.resumoExtrato({ m: 12, y: 2026, dre: { rec: 10 }, ofxMeses });
+  assert.strictEqual(sem.temExtrato, false);
+});

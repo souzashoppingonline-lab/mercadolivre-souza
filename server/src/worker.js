@@ -10,6 +10,7 @@ const IORedis = require('ioredis');
 const env = require('./config/env');
 const pool = require('./db/pool');
 const redis = require('./db/redis');
+const estoqueVendas = require('./estoqueVendas');   // v197.30: bloco padrão das mensagens de estoque
 const ml = require('./mlClient');
 const financeService = require('./financeService');
 const { packageDimsFromItem } = require('./mlDims');
@@ -508,8 +509,9 @@ async function handleOrder({ resource, storeId, silent = false }) {
         const linhaBb = vendaInfo.linhaBuybox(cc);
         if (est != null && !Number.isNaN(est)) {
           const alerta = est <= 0 ? ' ⛔ <b>esgotado</b>' : est <= 5 ? ' ⚠️ <b>baixo</b>' : '';   // ≤ 5 = mesmo limiar do "Estoque crítico"
-          const cobertura = vi ? vendaInfo.textoCobertura({ estoque: est, unidades: vi.un30, diasJanela: vi.dias }) : '';
-          linhaEstoque = `\n📊 Estoque restante: <b>${est} ${est === 1 ? 'unidade' : 'unidades'}</b>${daVariacao ? ' (desta variação)' : ''}${alerta}${cobertura}${conhecido ? ' <i>(último conhecido)</i>' : ''}`;
+          // v197.30: vendas 30/15/7 dias + quanto o estoque dura + projeção 30 dias (bloco padrão de estoque).
+          const blocoEst = await estoqueVendas.bloco(pool, item0.item.id, est, daVariacao ? item0.item.variation_id : null);
+          linhaEstoque = `\n📊 Estoque restante: <b>${est} ${est === 1 ? 'unidade' : 'unidades'}</b>${daVariacao ? ' (desta variação)' : ''}${alerta}${conhecido ? ' <i>(último conhecido)</i>' : ''}${blocoEst}`;
         }
         if (vi) {
           const r = vendaInfo.linhaRitmo({ hoje: vi.hoje, d7: vi.d7 });
@@ -691,7 +693,9 @@ async function avisarEventoFull({ evento, itemId, storeId, loja, titulo, permali
     if (!novo) return;
     const { rows } = await pool.query(
       `SELECT COALESCE(SUM(quantity), 0)::int AS u FROM orders WHERE item_id = $1 AND status <> 'cancelled' AND date_created >= now() - interval '30 days'`, [itemId]);
-    await tgNotify('tg_full', fullMonitor.textoAvisoFull(evento, { titulo, loja, itemId, permalink, novoTipo, vendas30d: rows[0]?.u }));
+    // v197.30: zerou no Full = alteração de estoque → bloco padrão (vendas 30/15/7, projeção 30 dias).
+    const blocoEst = evento === 'zerou_full' ? await estoqueVendas.bloco(pool, itemId, 0) : '';
+    await tgNotify('tg_full', fullMonitor.textoAvisoFull(evento, { titulo, loja, itemId, permalink, novoTipo, vendas30d: rows[0]?.u }) + blocoEst);
   } catch (e) { console.error('[full] aviso falhou:', e.message); }
 }
 
@@ -866,7 +870,7 @@ async function handleItem({ resource, storeId }) {
     // v197.11 (pedido do usuário — "muito log de estoque"): queda causada por venda recente já sai no
     // "🛒 Nova venda!" (📊 Estoque restante … ⚠️ baixo) → não repete o "Estoque crítico" no Telegram.
     if (!(await vendaRecenteDoItem(item.id))) {
-      await tgNotify('tg_reposicao', `⚠️ <b>Estoque crítico!</b>\n🏪 Loja: <b>${lojaNome}</b>\n📦 ${item.title}\n🔢 Restam apenas ${item.available_quantity} unidades`);
+      await tgNotify('tg_reposicao', `⚠️ <b>Estoque crítico!</b>\n🏪 Loja: <b>${lojaNome}</b>\n📦 ${item.title}\n🔢 Restam apenas ${item.available_quantity} unidades${await estoqueVendas.bloco(pool, item.id, item.available_quantity)}`);
     }
   }
   const stockTask = await taskEngine.checkStock({
@@ -905,12 +909,14 @@ async function handleItem({ resource, storeId }) {
       return `${label}: ${c.old} → ${c.new}`;
     });
 
+    // v197.30: mudou o estoque → vendas 30/15/7 dias, duração e projeção 30 dias (bloco padrão).
+    const blocoEst = changes.some(c => c.field === 'stock') ? await estoqueVendas.bloco(pool, item.id, item.available_quantity) : '';
     const msg =
       `🏷️ <b>Alteração de Anúncio</b>\n` +
       `🏪 Loja: <b>${lojaNome}</b>\n` +
       `📋 ${(item.title||'').slice(0, 100)}\n` +
       `🕐 ${now}\n\n` +
-      lines.join('\n');
+      lines.join('\n') + blocoEst;
 
     await tgNotify('tg_anuncios', msg);
   }

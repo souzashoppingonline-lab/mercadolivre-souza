@@ -692,3 +692,11 @@ Continuam indo pro Telegram: **estoque zerado**, **reposição** (estoque subiu)
 ## Flex na reta final (v197.12)
 
 Segunda a sábado, **11:30–12:15** (São Paulo): toda venda Flex que aparece na Tela Telegram buzina e o motoboy grita "Vendas Flex, já já tô aí!!!" — alerta sonoro pra despachar o Flex do dia. Fora dessa janela (e domingo) a venda Flex só passa a motinha com o bipe normal.
+
+## Bloco padrão nas mensagens de estoque (v197.30)
+
+Pedido do usuário: **toda alteração de estoque** no Telegram vem com vendas dos últimos 30/15/7 dias, quanto tempo o estoque dura e a projeção dos próximos 30 dias (`server/src/estoqueVendas.js`, testes `estoqueVendas.test.js`). Entra em: 🛒 Nova venda (logo abaixo do "📊 Estoque restante", substitui o antigo "· dá para ~N dias"), ⚠️ Estoque crítico, 🏷️ Alteração de Anúncio (só quando o campo estoque mudou), 📦 Estoque alterado do rankeamento (só quando vai pro Telegram) e 🔴 Estoque zerado no Full.
+- **Vendas**: unidades (não pedidos), sem cancelados, do anúncio (venda de variação → só a variação, mesma regra do estoque restante).
+- **Ritmo** = 0,5 × (7d ÷ 7) + 0,3 × (15d ÷ 15) + 0,2 × (30d ÷ 30) — pesa a tendência recente sem depender de um dia isolado. Anúncio com 1ª venda há menos de N dias divide cada janela pelos dias reais (não dilui anúncio novo).
+- **Dura** = estoque ÷ ritmo (< 1 dia = "acaba hoje"; > 180 = "mais de 180 dias"). **Projeção 30 dias** = ritmo × 30; mostra "faltam ~X" quando a projeção passa do estoque, senão "estoque cobre". Sem venda em 30 dias → "estoque parado".
+- 1 consulta ao Postgres por mensagem, nenhuma chamada à API do ML; erro na consulta → a mensagem sai sem o bloco.

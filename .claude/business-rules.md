@@ -701,3 +701,5 @@ Pedido do usuário: **toda alteração de estoque** no Telegram vem com vendas d
 - **Ritmo** = 0,5 × (7d ÷ 7) + 0,3 × (15d ÷ 15) + 0,2 × (30d ÷ 30) — pesa a tendência recente sem depender de um dia isolado. Anúncio com 1ª venda há menos de N dias divide cada janela pelos dias reais (não dilui anúncio novo).
 - **Dura** = estoque ÷ ritmo (< 1 dia = "acaba hoje"; > 180 = "mais de 180 dias"). **Projeção 30 dias** = ritmo × 30; mostra "faltam ~X" quando a projeção passa do estoque, senão "estoque cobre". Sem venda em 30 dias → "estoque parado".
 - 1 consulta ao Postgres por mensagem, nenhuma chamada à API do ML; erro na consulta → a mensagem sai sem o bloco.
+
+- **📣 ADS no bloco de estoque (v197.37)**: depois da projeção, a linha do Product Ads do anúncio — campanha (ativa/⏸️ pausada), **gasto dos 7 dias fechados**, **média/dia = gasto ÷ 7**, ACOS, vendas atribuídas ao ADS e orçamento diário da campanha (`server/src/adsItem.js`). Loja sincronizada e anúncio fora do ADS → "📣 ADS: fora de campanha"; loja ainda não sincronizada → linha omitida.

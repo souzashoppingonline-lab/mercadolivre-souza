@@ -915,3 +915,10 @@ Mesmo padrão de cache-por-categoria de `category_attributes_cache` (v25), mas S
 - `ofx_resumos_mensais` (mes, conta_id [0 = todas] PK; entradas, saidas, resultado, saldo_inicial, saldo_final, menor_saldo, tarifas, lancamentos, sem_categoria, categorias JSONB, alertas [v128], atualizado_em) — visão mês a mês salva.
 - `ofx_analises_ia` (mes, conta_id PK; analise JSONB {pontos, recomendacoes}, modelo, gerado_em).
 - `ofx_categorias_custom` (v133): id TEXT PK (`u_…`), nome, ico, sentido (`entrada`\|`saida`), criado_por, criado_em — categorias criadas pelo usuário, somadas às fixas de `ofxCategorias.js` (ver `extrato-ofx.md`).
+
+
+### `ads_item_metrics` / `ads_sync_lojas` — v142: ADS (Product Ads) por anúncio (v197.37)
+
+`migrate-v142.sql`. Preenchidas 1×/dia pelo worker (`syncAdsItens`, ver `workers.md`).
+- `ads_item_metrics` (item_id PK, store_id, advertiser_id, campaign_id, campaign_name, campaign_status, ad_status, daily_budget, acos_target, strategy, cost_7d, clicks_7d, prints_7d, units_7d [diretas+indiretas], amount_7d [receita atribuída], acos_7d [% como o ML devolve], periodo_de, periodo_ate, atualizado_em) — 7 dias FECHADOS. A loja é regravada inteira a cada sync (anúncio que saiu do ADS some). Índice `(store_id)`.
+- `ads_sync_lojas` (store_id PK, advertiser_id, itens, campanhas, erro, atualizado_em) — diferencia "📣 fora de campanha" (loja sincronizada, item ausente) de "ainda não sincronizado" (sem linha → mensagem não mostra ADS).

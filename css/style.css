@@ -408,3 +408,28 @@ body.embed-tv .data-table td { padding: 12px 14px; }
 .em-construcao h1 { font-size: 26px; margin: 0; }
 .em-construcao p { color: var(--text-muted); max-width: 460px; font-size: 14px; line-height: 1.5; }
 .em-construcao .ec-tag { background: var(--bg-card2); border: 1px solid var(--border); border-radius: 20px; padding: 6px 16px; font-size: 12px; color: var(--text-muted); }
+
+/* ── Squash and stretch (regra do projeto desde 06/12/2026 — ver .claude/frontend.md "Animação") ──────────
+   Toda tela nova ou alterada usa estas classes QUANDO FIZER SENTIDO (algo aparece, é clicado, chama atenção,
+   cai no lugar). Elástico e curto (≤ 450 ms), nunca em loop infinito em dado de leitura, e respeitando
+   prefers-reduced-motion. Use estas — não crie keyframes de squash/stretch soltos em cada página.
+     .ss-pop     entrada: esmaga e estica até assentar (cards, modais, toasts, linhas novas)
+     .ss-press   botão/chip: achata ao apertar e volta com mola
+     .ss-bounce  chamar atenção 1x (badge de alerta, ícone, número que mudou) — reaplicar a classe p/ repetir
+     .ss-drop    cai, amassa no "chão" e estica de volta (item que entra numa lista/fila)
+     .ss-hover   leve esticada no hover (cards clicáveis)                                                  */
+:root { --ss-mola: cubic-bezier(.34, 1.56, .64, 1); }
+@keyframes ss-pop    { 0% { transform: scale(.55, .55); opacity: 0; } 45% { transform: scale(1.08, .92); opacity: 1; } 70% { transform: scale(.96, 1.05); } 100% { transform: scale(1, 1); } }
+@keyframes ss-bounce { 0%, 100% { transform: translateY(0) scale(1, 1); } 25% { transform: translateY(0) scale(1.18, .82); } 50% { transform: translateY(-22%) scale(.9, 1.12); } 75% { transform: translateY(0) scale(1.06, .94); } }
+@keyframes ss-drop   { 0% { transform: translateY(-40px) scale(.9, 1.15); opacity: 0; } 60% { transform: translateY(0) scale(1.1, .88); opacity: 1; } 80% { transform: scale(.97, 1.04); } 100% { transform: scale(1, 1); } }
+.ss-pop    { animation: ss-pop .42s var(--ss-mola) both; transform-origin: center bottom; }
+.ss-bounce { animation: ss-bounce .5s ease-out 1; transform-origin: center bottom; display: inline-block; }
+.ss-drop   { animation: ss-drop .45s ease-out both; transform-origin: center bottom; }
+.ss-press  { transition: transform .32s var(--ss-mola); }
+.ss-press:active { transform: scale(1.07, .9); transition-duration: .08s; }
+.ss-hover  { transition: transform .28s var(--ss-mola); }
+.ss-hover:hover { transform: scale(1.015, 1.03); }
+@media (prefers-reduced-motion: reduce) {
+  .ss-pop, .ss-bounce, .ss-drop { animation: none !important; }
+  .ss-press, .ss-hover, .ss-press:active, .ss-hover:hover { transition: none !important; transform: none !important; }
+}

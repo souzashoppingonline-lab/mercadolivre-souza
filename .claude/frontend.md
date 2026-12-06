@@ -263,3 +263,11 @@ Central de publicidade do Mercado Livre (Product Ads). Lê só `/api/ml-ads` (`D
 - **📈 Evolução**: Chart.js (altura fixa `.cv`) — investimento × faturamento, ROAS (com meta), ACOS/TACOS (com limite), comparação entre períodos, vendas por campanha, investimento por campanha.
 - **🧠 Analista IA**: resumo, 7 perguntas respondidas e recomendações com impacto em R$ (última análise salva por período/conta).
 - **🚨 Alertas**: 7 dias fechados × 7 anteriores (badge com a quantidade na aba).
+
+
+## Animação — squash and stretch (regra do projeto, pedido do usuário em 06/12/2026)
+
+**Daqui pra frente, toda alteração ou inclusão no front usa _squash and stretch_ quando fizer sentido**: algo que aparece (card, modal, toast, linha nova), é clicado (botão, chip), chama atenção (badge de alerta, número que mudou) ou cai no lugar (item entrando numa lista/fila). Usar as classes prontas de `css/style.css` — **não** criar keyframes de squash/stretch soltos em cada página:
+- `.ss-pop` (entrada elástica) · `.ss-press` (botão achata ao apertar e volta com mola) · `.ss-bounce` (atenção, 1×; reaplicar a classe pra repetir) · `.ss-drop` (cai e amassa no chão) · `.ss-hover` (leve esticada em card clicável). Mola padrão `--ss-mola`.
+- Regras: curto (≤ 450 ms), sem loop infinito em dado de leitura, `transform-origin` embaixo (a "base" assenta), e respeitar `prefers-reduced-motion` (já tratado nas classes). Páginas que não carregam `style.css` (Tela Telegram, Raio-X, login) copiam só o trecho necessário — continuam com as animações próprias delas.
+- Não é retroativo: telas existentes só ganham quando forem alteradas por outro motivo.

@@ -11,7 +11,7 @@
   <script>window.PAGE_TITLE='ADS Campanha ML'; window.ACTIVE_NAV='ads-campanha-ml.html';</script>
   <style>
     /* v197.38 — ADS Campanha ML (Operacional). Cores do sistema (var(--*)) + roxo do ADS. */
-    :root { --ads:#a78bfa; --ads2:#7c3aed; }
+    :root { --ads:#a78bfa; --ads2:#7c3aed; } .ss-linhas { --ss-linha-cor: var(--ads); }
     .main-content, .content-area, .aba { min-width:0; } .content-area { max-width:100%; overflow-x:hidden; }
     .ad-top { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:14px; }
     .ad-chips { display:flex; flex-wrap:wrap; gap:6px; }
@@ -90,7 +90,7 @@
     .aba { display:none; } .aba.on { display:block; }
     /* ── v197.39 — os 20 princípios do front (.claude/frontend.md). Só visual/interação: dados e backend iguais. ── */
     /* Slow in/out + timing: toda transição usa os tokens --ss-t-* / --ss-suave (nada linear). Appeal: mesmos raios/cores. */
-    .ad-chip, .ad-btn, .classes .c, .ad-resp .b, .ad-kpi, .ad-tabs button, .ad-t tbody tr td { transition: border-color var(--ss-t-rapido) var(--ss-suave), color var(--ss-t-rapido) var(--ss-suave), background var(--ss-t-medio) var(--ss-suave), transform var(--ss-t-medio) var(--ss-mola); }
+    .ad-chip, .ad-btn, .classes .c, .ad-resp .b, .ad-kpi, .ad-tabs button { transition: border-color var(--ss-t-rapido) var(--ss-suave), color var(--ss-t-rapido) var(--ss-suave), background var(--ss-t-medio) var(--ss-suave), transform var(--ss-t-medio) var(--ss-mola); }
     /* Fitts + área de clique: alvo ≥ 32 px no desktop, ≥ 44 px no toque; ação principal maior. */
     .ad-chip, .ad-btn { min-height:34px; } .ad-top select { min-height:34px; }
     @media (pointer:coarse) { .ad-chip, .ad-btn, .ad-top select, .ad-filtros input { min-height:44px; } }
@@ -167,7 +167,7 @@
           <div class="ad-card"><h3>🏷️ Classificação das campanhas <small>clique para filtrar</small></h3><div class="classes" id="adClasses"></div>
             <div style="font-size:11.5px;color:var(--text-muted);margin-top:10px;line-height:1.5">A classificação usa a <b>margem real</b> de cada produto (custo, imposto, tarifa e frete), não só o ROAS: <b>ACOS acima da margem de contribuição = prejuízo</b>, mesmo com ROAS alto.</div></div>
         </div>
-        <div class="ad-card"><h3>🏪 Por conta <small>cada conta separada · o total do topo é o consolidado</small></h3><div class="tbl-wrap"><table class="ad-t" id="adLojas"></table></div></div>
+        <div class="ad-card"><h3>🏪 Por conta <small>cada conta separada · o total do topo é o consolidado</small></h3><div class="tbl-wrap"><table class="ad-t ss-linhas" id="adLojas"></table></div></div>
       </div>
 
       <!-- CAMPANHAS -->
@@ -177,14 +177,14 @@
           <div class="ad-chips" id="adClasseF"></div>
           <input id="adBuscaC" type="search" placeholder="🔎 Buscar campanha ou ID…">
         </div>
-        <div class="tbl-wrap"><table class="ad-t" id="adTabC"></table></div>
+        <div class="tbl-wrap"><table class="ad-t ss-linhas" id="adTabC"></table></div>
         <div style="font-size:11.5px;color:var(--text-muted);margin-top:8px">TACOS = investimento ÷ faturamento TOTAL dos anúncios da campanha (vendas com e sem ADS). Lucro estimado = faturamento atribuído × margem de contribuição de cada produto − investimento.</div>
       </div>
 
       <!-- PRODUTOS -->
       <div class="aba" id="aba-produtos">
         <div class="ad-filtros"><div class="ad-chips" id="adDestF"></div><input id="adBuscaP" type="search" placeholder="🔎 Buscar produto, MLB, SKU ou campanha…"></div>
-        <div class="tbl-wrap"><table class="ad-t" id="adTabP"></table></div>
+        <div class="tbl-wrap"><table class="ad-t ss-linhas" id="adTabP"></table></div>
         <div style="font-size:11.5px;color:var(--text-muted);margin-top:8px">Margem de contribuição = vendas do anúncio no período (todas) − custo do produto − imposto − tarifa − frete (memória de margem do Financeiro). Lucro após ADS = margem − investimento. <b>ACOS limite</b> = margem %: acima disso cada venda do ADS dá prejuízo.</div>
       </div>
 
@@ -210,7 +210,7 @@
       <!-- ALERTAS -->
       <div class="aba" id="aba-alertas">
         <div class="ad-aviso">🚨 Comparação dos <b>últimos 7 dias fechados</b> com os 7 anteriores (orçamento: gasto de ontem). Também vai para o Telegram todo dia às <b>08:55</b> (tópico ADS — liga/desliga em Monitor).</div>
-        <div id="adAlertas"></div>
+        <div id="adAlertas" class="ss-linhas"></div>
       </div>
     </div>
   </main>

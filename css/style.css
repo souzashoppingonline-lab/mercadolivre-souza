@@ -477,7 +477,16 @@ body.embed-tv .data-table td { padding: 12px 14px; }
 .ux-esperando::before { content: ''; display: inline-block; width: .9em; height: .9em; margin-right: .45em; vertical-align: -.12em;
   border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: ux-gira .7s linear infinite; }   /* giro contínuo: única exceção ao "nada linear" */
 
+/* Hover de linha (regra 06/12/2026, pedido do usuário): ao passar o mouse numa linha de tabela/lista ela desliza leve para a
+   DIREITA (4 px, mola — slow in/out + follow through) e ganha uma barrinha de cor na esquerda. Coloque .ss-linhas na
+   <table> (anima as <td> da linha) ou no contêiner de uma lista (anima os filhos diretos). Cor: --ss-linha-cor. */
+.ss-linhas { --ss-linha-cor: var(--primary); }
+.ss-linhas tbody tr td, .ss-linhas:not(table) > * { transition: transform var(--ss-t-medio) var(--ss-mola), box-shadow var(--ss-t-rapido) var(--ss-suave), background var(--ss-t-rapido) var(--ss-suave); }
+.ss-linhas tbody tr:hover td, .ss-linhas:not(table) > *:hover { transform: translateX(4px); }
+.ss-linhas tbody tr:hover td:first-child, .ss-linhas:not(table) > *:hover { box-shadow: inset 3px 0 0 var(--ss-linha-cor); }
+
 @media (prefers-reduced-motion: reduce) {
+  .ss-linhas tbody tr:hover td, .ss-linhas:not(table) > *:hover { transform: none !important; }
   .ss-sec, .ss-pop .ss-sec, .ss-salto .ss-sec, .ss-bounce .ss-sec, .ss-drop .ss-sec { animation: none !important; }
   .ss-pop, .ss-bounce, .ss-drop, .ss-salto, .ss-sai, .ss-avanca { animation: none !important; }
   .ss-press, .ss-hover, .ss-press:active, .ss-hover:hover { transition: none !important; transform: none !important; }

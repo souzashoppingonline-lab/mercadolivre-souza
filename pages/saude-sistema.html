@@ -10,6 +10,7 @@
   <script>window.PAGE_TITLE='Saúde do Sistema'; window.ACTIVE_NAV='saude-sistema.html';</script>
   <style>
     .h-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:14px; margin-bottom:18px; }
+    .h-titulo { font-size:12px; color:var(--text-muted); text-transform:uppercase; letter-spacing:.5px; margin:4px 2px 8px; }
     .h-card { background:var(--bg-card); border:1px solid var(--border); border-radius:12px; padding:16px 18px; }
     .h-card.ok   { border-left:3px solid var(--green); }
     .h-card.warn { border-left:3px solid var(--primary); }
@@ -42,10 +43,26 @@
 
       <div class="h-grid" id="procGrid"></div>
 
-      <div style="font-size:12px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.5px;margin:4px 2px 8px"><i class="fas fa-server"></i> Servidor <span id="svHost" style="text-transform:none;font-weight:400"></span></div>
+      <div class="h-titulo"><i class="fas fa-server"></i> Servidor <span id="svHost" style="text-transform:none;font-weight:400"></span></div>
       <div class="h-grid" id="servidorGrid"></div>
 
       <div class="h-grid" id="filaGrid"></div>
+
+      <div class="h-titulo"><i class="fas fa-database"></i> Banco de dados <span id="pgVer" style="text-transform:none;font-weight:400"></span></div>
+      <div class="h-grid" id="bancoGrid"></div>
+      <div class="h-titulo"><i class="fas fa-bolt"></i> Redis <span id="rdVer" style="text-transform:none;font-weight:400"></span></div>
+      <div class="h-grid" id="redisGrid"></div>
+
+      <div class="card" id="bancoCard" style="display:none">
+        <div class="card-header"><h3><i class="fas fa-database"></i> Banco de dados — maiores tabelas <small id="bancoSub" style="font-size:12px;color:var(--text-muted);font-weight:400"></small></h3></div>
+        <div class="table-responsive">
+          <table class="data-table ss-linhas">
+            <thead><tr><th>Tabela</th><th style="width:34%"></th><th class="tbl-num">Total</th><th class="tbl-num">Dados</th><th class="tbl-num">Índices</th><th class="tbl-num">Linhas (aprox.)</th></tr></thead>
+            <tbody id="bancoBody"></tbody>
+          </table>
+        </div>
+        <div id="mortasBox"></div>
+      </div>
 
       <div class="card">
         <div class="card-header"><h3>Jobs agendados (último sync)</h3></div>
@@ -104,6 +121,10 @@ function filaCard(label, valor, limite, icon) {
 }
 
 const fmtGB = b => b == null ? '—' : (b / 1e9).toFixed(1) + ' GB';
+// Tamanho legível (B/KB/MB/GB) com vírgula — banco e tabelas variam de KB a dezenas de GB.
+const fmtTam = b => { if (b == null) return '—'; const a = Math.abs(b), u = a >= 1e9 ? [1e9, 'GB'] : a >= 1e6 ? [1e6, 'MB'] : a >= 1e3 ? [1e3, 'KB'] : [1, 'B'];
+  return (b < 0 ? '−' : '') + (a / u[0]).toLocaleString('pt-BR', { maximumFractionDigits: u[0] === 1 ? 0 : 1 }) + ' ' + u[1]; };
+const escH = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmtUptime = s => {
   if (!s) return '—';
   const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
@@ -122,6 +143,89 @@ function gaugeCard(label, icon, pct, sub, limite) {
     </div>
     <div class="h-sub">${sub}</div>
   </div>`;
+}
+// Banco de dados (v197.44, pedido do usuário): tamanho total no disco (dados + índices), quanto do disco ele ocupa
+// e quanto cresceu em ~7 dias. Barra = % do disco usada só pelo banco.
+function bancoCard(b, disk) {
+  const pct = disk && disk.total ? b.total / disk.total * 100 : null;
+  const cresc = b.crescimento == null ? 'crescimento: medindo (aparece após o 1º dia)'
+    : `${b.crescimento >= 0 ? '▲ +' : '▼ '}${fmtTam(Math.abs(b.crescimento))} desde ${b.desde.slice(8, 10)}/${b.desde.slice(5, 7)}`;
+  return `<div class="h-card ok">
+    <div class="h-label"><i class="fas fa-database"></i> Banco de dados</div>
+    <div class="h-value" style="color:var(--green)">${fmtTam(b.total)}</div>
+    <div style="height:6px;background:rgba(255,255,255,.08);border-radius:4px;overflow:hidden;margin:6px 0 4px"><div style="height:100%;width:${Math.max(1, Math.min(100, pct || 0))}%;background:var(--green)"></div></div>
+    <div class="h-sub">${pct != null ? `${pct.toLocaleString('pt-BR', { maximumFractionDigits: pct < 1 ? 2 : 1 })}% do disco · ` : ''}${cresc}</div>
+  </div>`;
+}
+// Card genérico de status: cls ok/warn/bad pinta a borda; valor grande + linha de detalhe.
+function stCard(label, icon, valor, sub, cls = 'ok', barra = null) {
+  const cor = cls === 'bad' ? 'var(--red)' : cls === 'warn' ? 'var(--primary)' : 'var(--green)';
+  return `<div class="h-card ${cls}"><div class="h-label"><i class="fas ${icon}"></i> ${label}</div>
+    <div class="h-value" style="color:${cor}">${valor}</div>
+    ${barra != null ? `<div style="height:6px;background:rgba(255,255,255,.08);border-radius:4px;overflow:hidden;margin:6px 0 4px"><div style="height:100%;width:${Math.max(1, Math.min(100, barra))}%;background:${cor}"></div></div>` : ''}
+    <div class="h-sub">${sub}</div></div>`;
+}
+const pctBR = (v, c = 1) => v == null ? '—' : v.toLocaleString('pt-BR', { maximumFractionDigits: c }) + '%';
+const durTxt = (s) => !s ? '0 s' : s < 60 ? `${s} s` : s < 3600 ? `${Math.round(s / 60)} min` : `${(s / 3600).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} h`;
+
+// Saúde do Postgres (v197.44): conexões, cache, transações longas, bloqueios/deadlocks, limpeza.
+function renderPostgres(b, disk) {
+  const g = document.getElementById('bancoGrid'), sd = b && b.saude;
+  if (!b) { g.innerHTML = '<div class="h-card bad"><div class="h-sub">Não consegui ler o banco</div></div>'; return; }
+  document.getElementById('pgVer').textContent = sd ? `· PostgreSQL ${String(sd.versao).split(' ')[0]} · no ar há ${fmtUptime(sd.uptime_s)}` : '';
+  const cards = [bancoCard(b, disk)];
+  if (sd) {
+    const c = sd.conexoes;
+    cards.push(stCard('Conexões', 'fa-plug', `${c.total} <span style="font-size:13px;color:var(--text-muted)">de ${c.max}</span>`,
+      `${c.ativas} ativas · ${c.esperando_lock} esperando bloqueio${c.ociosas_em_transacao ? ` · ${c.ociosas_em_transacao} paradas no meio de transação` : ''}`,
+      c.uso_pct >= 90 ? 'bad' : c.uso_pct >= 75 || c.esperando_lock > 3 ? 'warn' : 'ok', c.uso_pct));
+    cards.push(stCard('Leitura pela memória', 'fa-gauge-high', pctBR(sd.cache_hit_pct),
+      sd.cache_hit_pct == null ? 'sem leituras ainda' : sd.cache_hit_pct >= 99 ? 'ótimo — quase tudo vem da memória' : sd.cache_hit_pct >= 95 ? 'bom' : 'lendo muito do disco — banco pode ficar lento',
+      sd.cache_hit_pct != null && sd.cache_hit_pct < 95 ? 'bad' : sd.cache_hit_pct != null && sd.cache_hit_pct < 98 ? 'warn' : 'ok'));
+    cards.push(stCard('Transação mais longa', 'fa-hourglass-half', durTxt(sd.transacao_mais_longa_s),
+      sd.transacoes_acima_5min ? `${sd.transacoes_acima_5min} aberta(s) há mais de 5 min — seguram bloqueios e a limpeza` : 'nenhuma aberta há mais de 5 min',
+      sd.transacao_mais_longa_s > 1800 ? 'bad' : sd.transacoes_acima_5min ? 'warn' : 'ok'));
+    const sujas = sd.linhas_mortas.filter(m => m.mortas > Math.max(10000, m.vivas * 0.2));
+    cards.push(stCard('Limpeza (vacuum)', 'fa-broom', sujas.length ? `${sujas.length} tabela(s)` : 'Em dia',
+      sujas.length ? 'com muita linha apagada esperando limpeza — ver lista abaixo' : `deadlocks desde que ligou: ${sd.deadlocks}`,
+      sujas.length ? 'warn' : sd.deadlocks ? 'warn' : 'ok'));
+  }
+  g.innerHTML = cards.join('');
+}
+
+// Redis (v197.44): memória × limite, chaves, acertos, expulsões e salvamento em disco.
+function renderRedis(r) {
+  const g = document.getElementById('redisGrid');
+  if (!r || r.erro) { document.getElementById('rdVer').textContent = ''; g.innerHTML = stCard('Redis', 'fa-bolt', 'Sem resposta', escH((r && r.erro) || 'não consegui ler o Redis'), 'bad'); return; }
+  document.getElementById('rdVer').textContent = `· Redis ${r.versao || ''} · no ar há ${fmtUptime(r.uptime_s)}`;
+  const m = r.memoria, p = r.persistencia, limite = m.max ? `limite ${fmtTam(m.max)}` : `sem limite · RAM ${fmtGB(m.ram)}`;
+  g.innerHTML = [
+    stCard('Memória', 'fa-memory', fmtTam(m.usada), `${pctBR(m.uso_pct)} · ${limite} · pico ${fmtTam(m.pico)}`, m.uso_pct >= 90 ? 'bad' : m.uso_pct >= 75 ? 'warn' : 'ok', m.uso_pct),
+    stCard('Chaves', 'fa-key', (r.chaves || 0).toLocaleString('pt-BR'), `${r.clientes ?? '—'} conexões · ${r.ops_seg ?? 0} op/s agora`),
+    stCard('Acertos do cache', 'fa-bullseye', pctBR(r.hit_pct), r.expulsas ? `${r.expulsas.toLocaleString('pt-BR')} chave(s) expulsas por falta de memória` : 'nenhuma chave expulsa por falta de memória', r.expulsas ? 'warn' : 'ok'),
+    stCard('Salvamento em disco', 'fa-floppy-disk', p.rdb_status === 'ok' ? 'OK' : (p.rdb_status || '—'),
+      `${p.rdb_ultimo ? 'último ' + relTime(new Date(p.rdb_ultimo).toISOString()) : 'nunca salvou'} · ${(p.mudancas_pendentes || 0).toLocaleString('pt-BR')} mudança(s) ainda não salvas${p.aof ? ' · AOF ligado' : ''}`,
+      p.rdb_status && p.rdb_status !== 'ok' ? 'bad' : 'ok'),
+  ].join('');
+}
+
+function renderBanco(b) {
+  const card = document.getElementById('bancoCard');
+  if (!b || !b.tabelas || !b.tabelas.length) { card.style.display = 'none'; return; }
+  card.style.display = '';
+  const maior = b.tabelas[0].total || 1, soma = b.tabelas.reduce((x, t) => x + t.total, 0);
+  document.getElementById('bancoSub').textContent = `· banco "${b.nome}" ${fmtTam(b.total)} · as ${b.tabelas.length} maiores somam ${fmtTam(soma)} (${Math.round(soma / b.total * 100)}%)`;
+  document.getElementById('bancoBody').innerHTML = b.tabelas.map(t => `<tr>
+    <td><b>${escH(t.tabela)}</b></td>
+    <td><div style="height:8px;background:rgba(255,255,255,.07);border-radius:4px;overflow:hidden"><div style="height:100%;width:${(t.total / maior * 100).toFixed(1)}%;background:linear-gradient(90deg,var(--green),#58a6ff);border-radius:4px"></div></div></td>
+    <td class="tbl-num"><b>${fmtTam(t.total)}</b></td><td class="tbl-num">${fmtTam(t.dados)}</td><td class="tbl-num">${fmtTam(t.indices)}</td>
+    <td class="tbl-num">${t.linhas.toLocaleString('pt-BR')}</td></tr>`).join('');
+  const mortas = (b.saude && b.saude.linhas_mortas) || [];
+  document.getElementById('mortasBox').innerHTML = mortas.length ? `<div style="padding:12px 16px 4px;font-size:12px;color:var(--text-muted)"><b style="color:var(--text-main)">🧹 Linhas apagadas esperando limpeza</b> — o autovacuum do Postgres limpa sozinho; só preocupa se ficar alto por dias.</div>
+    <table class="data-table ss-linhas"><thead><tr><th>Tabela</th><th class="tbl-num">Linhas vivas</th><th class="tbl-num">Apagadas</th><th class="tbl-num">%</th><th>Última limpeza</th></tr></thead><tbody>${mortas.map(m => {
+      const pct = m.vivas ? m.mortas / m.vivas * 100 : 100;
+      return `<tr><td><b>${escH(m.tabela)}</b></td><td class="tbl-num">${m.vivas.toLocaleString('pt-BR')}</td><td class="tbl-num">${m.mortas.toLocaleString('pt-BR')}</td>
+        <td class="tbl-num" style="color:${pct > 20 ? 'var(--primary)' : 'inherit'}">${pctBR(pct, 0)}</td><td>${m.ultimo_vacuum ? relTime(m.ultimo_vacuum) : 'nunca'}</td></tr>`; }).join('')}</tbody></table>` : '';
 }
 function renderServidor(sv, lim) {
   const grid = document.getElementById('servidorGrid');
@@ -153,6 +257,9 @@ async function load() {
 
   // --- Servidor Linux (CPU/RAM/Disco/Uptime) ---
   renderServidor(d.servidor, d.limites || {});
+  renderPostgres(d.banco, d.servidor && d.servidor.disk);
+  renderRedis(d.redis);
+  renderBanco(d.banco);
 
   const f = d.filas || {};
   const lim = d.limites || {};

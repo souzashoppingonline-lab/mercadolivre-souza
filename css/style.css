@@ -418,13 +418,16 @@ body.embed-tv .data-table td { padding: 12px 14px; }
      .ss-bounce  chamar atenção 1x (badge de alerta, ícone, número que mudou) — reaplicar a classe p/ repetir
      .ss-drop    cai, amassa no "chão" e estica de volta (item que entra numa lista/fila)
      .ss-hover   leve esticada no hover (cards clicáveis)                                                  */
-:root { --ss-mola: cubic-bezier(.34, 1.56, .64, 1); }
+/* Slow in / slow out (pedido do usuário, 06/12/2026): nada linear. Entre CADA par de poses o movimento sai devagar,
+   acelera e chega devagar (--ss-suave, aplicado por segmento do @keyframes). Entrada = slow out (--ss-chega), saída =
+   slow in (--ss-parte), "mola" (com exagero) = --ss-mola. */
+:root { --ss-mola: cubic-bezier(.34, 1.56, .64, 1); --ss-suave: cubic-bezier(.45, 0, .55, 1); --ss-chega: cubic-bezier(.22, 1, .36, 1); --ss-parte: cubic-bezier(.64, 0, .78, 0); }
 @keyframes ss-pop    { 0% { transform: scale(.55, .55); opacity: 0; } 45% { transform: scale(1.08, .92); opacity: 1; } 70% { transform: scale(.96, 1.05); } 100% { transform: scale(1, 1); } }
 @keyframes ss-bounce { 0%, 100% { transform: translateY(0) scale(1, 1); } 25% { transform: translateY(0) scale(1.18, .82); } 50% { transform: translateY(-22%) scale(.9, 1.12); } 75% { transform: translateY(0) scale(1.06, .94); } }
 @keyframes ss-drop   { 0% { transform: translateY(-40px) scale(.9, 1.15); opacity: 0; } 60% { transform: translateY(0) scale(1.1, .88); opacity: 1; } 80% { transform: scale(.97, 1.04); } 100% { transform: scale(1, 1); } }
 .ss-pop    { animation: ss-pop .42s var(--ss-mola) both; transform-origin: center bottom; }
-.ss-bounce { animation: ss-bounce .5s ease-out 1; transform-origin: center bottom; display: inline-block; }
-.ss-drop   { animation: ss-drop .45s ease-out both; transform-origin: center bottom; }
+.ss-bounce { animation: ss-bounce .5s var(--ss-suave) 1; transform-origin: center bottom; display: inline-block; }
+.ss-drop   { animation: ss-drop .45s var(--ss-suave) both; transform-origin: center bottom; }
 .ss-press  { transition: transform .32s var(--ss-mola); }
 .ss-press:active { transform: scale(1.07, .9); transition-duration: .08s; }
 .ss-hover  { transition: transform .28s var(--ss-mola); }
@@ -438,10 +441,44 @@ body.embed-tv .data-table td { padding: 12px 14px; }
 @keyframes ss-salto  { 0% { transform: translateY(0) scale(1, 1); } 20% { transform: translateY(6%) scale(1.14, .84); } 45% { transform: translateY(-28%) scale(.9, 1.14); } 70% { transform: translateY(0) scale(1.08, .92); } 100% { transform: translateY(0) scale(1, 1); } }
 @keyframes ss-sai    { 0% { transform: translateY(0) scale(1, 1); opacity: 1; } 22% { transform: translateY(5%) scale(1.06, .92); opacity: 1; } 100% { transform: translateY(-120%) scale(.85, 1.2); opacity: 0; } }
 @keyframes ss-avanca { 0% { transform: translateX(0) scale(1, 1); } 30% { transform: translateX(-18%) scale(.92, 1.06); } 65% { transform: translateX(22%) scale(1.1, .94); } 100% { transform: translateX(0) scale(1, 1); } }
-.ss-salto  { animation: ss-salto .55s ease-out 1; transform-origin: center bottom; display: inline-block; }
-.ss-sai    { animation: ss-sai .4s ease-in both; transform-origin: center bottom; pointer-events: none; }
-.ss-avanca { animation: ss-avanca .45s ease-in-out 1; display: inline-block; }
+.ss-salto  { animation: ss-salto .55s var(--ss-suave) 1; transform-origin: center bottom; display: inline-block; }
+.ss-sai    { animation: ss-sai .4s var(--ss-parte) both; transform-origin: center bottom; pointer-events: none; }
+.ss-avanca { animation: ss-avanca .45s var(--ss-suave) 1; display: inline-block; }
+/* Secondary action (regra 06/12/2026): gesto de APOIO que reforça a ação principal sem competir com ela. Marque um filho com
+   .ss-sec (ícone, número, seta) — quando o pai faz .ss-pop/.ss-salto/.ss-bounce/.ss-drop, o filho balança logo depois
+   (atraso --ss-sec-atraso), menor e mais curto. Motion.aplicar espera o filho terminar antes de tirar a classe do pai. */
+:root { --ss-sec-atraso: .16s;
+  /* Timing (regra 06/12/2026): a duração dá o peso/intenção. Rápido = leve/resposta ao toque; médio = entrada/saída; lento = destaque.
+     Nada acima de --ss-t-lento em interação (Doherty: < 400 ms + assentamento). */
+  --ss-t-rapido: .15s; --ss-t-medio: .3s; --ss-t-lento: .45s; }
+@keyframes ss-sec { 0%, 100% { transform: rotate(0) scale(1, 1); } 30% { transform: rotate(-10deg) scale(1.08, .93); } 60% { transform: rotate(6deg) scale(.96, 1.04); } 85% { transform: rotate(-2deg); } }
+.ss-sec { display: inline-block; transform-origin: center bottom; }
+.ss-pop .ss-sec, .ss-salto .ss-sec, .ss-bounce .ss-sec, .ss-drop .ss-sec { animation: ss-sec .42s var(--ss-suave) var(--ss-sec-atraso) both; }
+/* Solid drawing (regra 06/12/2026): o objeto tem peso e volume. Ao esmagar/esticar a massa se conserva (sx×sy entre 0,9 e 1,1
+   — testado em server/test/motionUx.test.js), a base fica no chão (transform-origin embaixo) e a sombra acompanha a altura:
+   .ss-solido ganha sombra que encolhe/clareia quando o elemento sobe (.ss-salto/.ss-bounce) e alarga ao amassar no chão. */
+.ss-solido { --ss-sombra: 0 2px 4px rgba(0, 0, 0, .18); box-shadow: var(--ss-sombra); }
+@keyframes ss-sombra-salto { 0%, 100% { box-shadow: 0 2px 4px rgba(0,0,0,.18); } 20% { box-shadow: 0 1px 6px rgba(0,0,0,.24); } 45% { box-shadow: 0 14px 18px rgba(0,0,0,.08); } 70% { box-shadow: 0 1px 7px rgba(0,0,0,.26); } }
+.ss-solido.ss-salto  { animation-name: ss-salto, ss-sombra-salto; }
+.ss-solido.ss-bounce { animation-name: ss-bounce, ss-sombra-salto; }
+
+/* Lei de Fitts (regra 06/12/2026): quanto maior e mais perto o alvo, mais rápido de acertar. Ação principal grande e perto de
+   onde o olho/dedo já está; alvo clicável ≥ 44×44 px no toque (≥ 32 px no desktop). .alvo-fitts garante o tamanho mínimo;
+   .alvo-amplo aumenta só a ÁREA DE CLIQUE (8 px em volta) sem mudar o desenho — para ícones pequenos (lixeira, lápis, ×). */
+.alvo-fitts { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+@media (pointer: fine) { .alvo-fitts { min-width: 32px; min-height: 32px; } }
+.alvo-amplo { position: relative; }
+.alvo-amplo::after { content: ''; position: absolute; inset: -8px; }
+
+/* Limiar de Doherty (regra 06/12/2026): resposta < 400 ms mantém o usuário no fluxo. Toda ação dá retorno visual NA HORA
+   (botão afunda/desabilita); se o servidor passar de 400 ms aparece o indicador .ux-esperando (UX.aguardar em js/ux.js). */
+@keyframes ux-gira { to { transform: rotate(360deg); } }
+.ux-esperando { position: relative; pointer-events: none; opacity: .8; }
+.ux-esperando::before { content: ''; display: inline-block; width: .9em; height: .9em; margin-right: .45em; vertical-align: -.12em;
+  border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: ux-gira .7s linear infinite; }   /* giro contínuo: única exceção ao "nada linear" */
+
 @media (prefers-reduced-motion: reduce) {
+  .ss-sec, .ss-pop .ss-sec, .ss-salto .ss-sec, .ss-bounce .ss-sec, .ss-drop .ss-sec { animation: none !important; }
   .ss-pop, .ss-bounce, .ss-drop, .ss-salto, .ss-sai, .ss-avanca { animation: none !important; }
   .ss-press, .ss-hover, .ss-press:active, .ss-hover:hover { transition: none !important; transform: none !important; }
 }

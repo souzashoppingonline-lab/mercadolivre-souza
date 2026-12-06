@@ -350,14 +350,46 @@
        Fundo com luz ambiente (azul Telegram + roxo + verde-água) fixa atrás de tudo; barra de cima, conversa e painel
        lateral viram painéis de vidro flutuantes e arredondados (backdrop-filter SÓ nesses 3 — bolhas e cards ficam
        translúcidos sem desfoque, pra TV não pesar). Mesmas cores/tópicos de antes; nada muda no funcionamento. */
-    :root { --vd-bg: rgba(16, 24, 34, .32); --vd-borda: rgba(255, 255, 255, .09); --vd-gap: 12px; }
+    :root { --vd-bg: rgba(16, 24, 34, .26); --vd-borda: rgba(255, 255, 255, .09); --vd-gap: 12px; }
     html { background:#070b12; } body { background:transparent !important; }   /* body transparente: senão o fundo dele cobre a luz ambiente (::before z-index -1) */
-    body::before { content:''; position:fixed; inset:0; z-index:-1; pointer-events:none;
+    /* ══ v197.48 — FUNDO VIVO (pedido do usuário): 1) cor da luz = ESTADO (azul tudo em dia · âmbar pergunta/chat
+       esperando > 15 min ou aviso amarelo · vermelho suave quando crítico: worker sem sinal, token vencido, muito tempo sem
+       venda, servidor no limite) — dá pra ver de longe sem ler; 2) AURORA: as manchas se deslocam devagar (ciclo ~2 min,
+       só transform → GPU, leve na TV; evita imagem parada em OLED); 3) PULSO DE VENDA: onda verde atravessa o fundo 1×
+       a cada venda nova. Cores trocam com transição suave (@property). prefers-reduced-motion: tudo parado. */
+    @property --au1 { syntax:'<color>'; inherits:true; initial-value:rgba(94,181,247,.30); }
+    @property --au2 { syntax:'<color>'; inherits:true; initial-value:rgba(139,92,246,.28); }
+    @property --au3 { syntax:'<color>'; inherits:true; initial-value:rgba(45,212,191,.10); }
+    @property --au-borda { syntax:'<color>'; inherits:true; initial-value:rgba(255,255,255,.09); }
+    @property --au-brilho { syntax:'<color>'; inherits:true; initial-value:rgba(94,181,247,0); }
+    body { --au1:rgba(94,181,247,.38); --au2:rgba(139,92,246,.32); --au3:rgba(45,212,191,.14); --au-borda:rgba(255,255,255,.09); --au-brilho:rgba(94,181,247,0);
+      transition:--au1 2.5s ease-in-out, --au2 2.5s ease-in-out, --au3 2.5s ease-in-out, --au-borda 2.5s ease-in-out, --au-brilho 2.5s ease-in-out; }
+    body.fundo-atencao { --au1:rgba(245,166,35,.46); --au2:rgba(234,88,12,.34); --au3:rgba(250,204,21,.16); --au-borda:rgba(245,166,35,.55); --au-brilho:rgba(245,166,35,.10); }
+    body.fundo-critico { --au1:rgba(248,81,73,.42); --au2:rgba(190,18,60,.34); --au3:rgba(251,113,133,.12); --au-borda:rgba(248,81,73,.6); --au-brilho:rgba(248,81,73,.11); }
+    /* A cor do estado também nas BORDAS e num brilho interno dos painéis — é o que se vê de longe, porque na TV os
+       painéis cobrem quase a tela toda. */
+    .tg-top, #chat, #painel { border-color:var(--au-borda) !important; box-shadow:0 18px 50px rgba(0, 0, 0, .4), inset 0 1px 0 rgba(255, 255, 255, .08), inset 0 0 60px var(--au-brilho) !important; }
+    body::before { content:''; position:fixed; inset:-22%; z-index:-1; pointer-events:none; will-change:transform;
       background:
-        radial-gradient(900px 620px at 8% 10%, rgba(94, 181, 247, .3), transparent 62%),
-        radial-gradient(760px 620px at 92% 88%, rgba(139, 92, 246, .28), transparent 62%),
-        radial-gradient(620px 460px at 60% 30%, rgba(45, 212, 191, .09), transparent 64%),
-        radial-gradient(520px 520px at 30% 95%, rgba(43, 82, 120, .35), transparent 66%); }
+        radial-gradient(52% 54% at 22% 26%, var(--au1), transparent 72%),
+        radial-gradient(50% 56% at 80% 76%, var(--au2), transparent 72%),
+        radial-gradient(44% 42% at 58% 40%, var(--au3), transparent 74%),
+        radial-gradient(36% 38% at 32% 84%, rgba(43, 82, 120, .30), transparent 72%);
+      animation:aurora 120s cubic-bezier(.45, 0, .55, 1) infinite alternate; }
+    @keyframes aurora {
+      0%   { transform:translate(-4%, -3%) rotate(0deg) scale(1); }
+      33%  { transform:translate(3%, -5%) rotate(6deg) scale(1.06); }
+      66%  { transform:translate(5%, 4%) rotate(-4deg) scale(1.03); }
+      100% { transform:translate(-3%, 5%) rotate(3deg) scale(1.08); } }
+    /* Pulso de venda: faixa de luz verde que atravessa a tela da esquerda pra direita (~2 s), atrás dos painéis. */
+    .pulso-venda { position:fixed; inset:0; z-index:-1; pointer-events:none; overflow:hidden; }
+    .pulso-venda::after { content:''; position:absolute; top:-10%; bottom:-10%; left:-40%; width:40%;
+      background:linear-gradient(90deg, transparent, rgba(34,197,94,.10) 30%, rgba(74,222,128,.32) 50%, rgba(34,197,94,.10) 70%, transparent);
+      filter:blur(30px); transform:skewX(-12deg); animation:pulsoVenda 2.1s cubic-bezier(.45, 0, .55, 1) forwards; }
+    @keyframes pulsoVenda { 0% { transform:translateX(0) skewX(-12deg); opacity:0; } 12% { opacity:1; } 85% { opacity:1; } 100% { transform:translateX(350%) skewX(-12deg); opacity:0; } }
+    @media (prefers-reduced-motion: reduce) { body::before { animation:none; } .pulso-venda::after { animation:pulsoFade 1.6s ease-in-out forwards; left:0; width:100%; transform:none; } }
+    @keyframes pulsoFade { 0%, 100% { opacity:0; } 40% { opacity:.6; } }
+}
     .vidro, .tg-top, #chat, #painel {
       background:linear-gradient(165deg, rgba(255, 255, 255, .07), rgba(255, 255, 255, .02) 40%, rgba(0, 0, 0, .12)), var(--vd-bg) !important;
       -webkit-backdrop-filter:blur(18px) saturate(160%); backdrop-filter:blur(18px) saturate(160%);
@@ -533,7 +565,7 @@ async function buscar(novas) {
     poda();
     mostrarNova();
     tocarAlerta(ms.map(m => { const a = tipoAlerta(m); return a ? { a, loja: lojaDaVenda(m).loja } : null; }).filter(Boolean));
-    ms.filter(ehVendaNova).forEach(m => filaCarinha(m));
+    ms.filter(ehVendaNova).forEach(m => { filaCarinha(m); pulsoVenda(); });
     avisarNovasM(ms.length);
     painelDepoisDeMensagem();
   } catch (e) { console.warn('[tela-telegram]', e.message); }
@@ -1025,7 +1057,7 @@ async function carregarPainel() {
       <div class="ont"><span>📅 Ontem (dia inteiro)</span><span><b>${R$(d.ontem.fat)}</b> · ${d.ontem.pedidos} pedidos</span></div>
       <div class="lj">${p.lojas.length ? p.lojas.slice(0, 3).map(l => `<div class="l"><span class="n">${l.mkt === 'SHOPEE' ? '🟠 Shopee · ' : l.mkt === 'TIKTOK' ? '🎵 TikTok · ' : '🏪 '}${esc(l.loja)}</span><span class="q">${l.pedidos} ped.</span><span class="f">${R$(l.fat)}</span></div><div class="bar"><i style="width:${Math.round((l.fat / max) * 100)}%"></i></div>`).join('') + (p.lojas.length > 3 ? `<div class="pn-vazio" style="margin-top:2px;font-size:.72em">+${p.lojas.length - 3} loja(s)</div>` : '') : '<div class="pn-vazio">Nenhuma venda ainda hoje.</div>'}</div>`;
     ULTIMAS = d.ultimas_logistica || null; renderBlocoPlacar();
-    CAR_DADOS = d; renderSaude(d.saude); renderPendentes(d.pendentes);
+    CAR_DADOS = d; renderSaude(d.saude); renderPendentes(d.pendentes); estadoFundo(d.saude, d.pendentes);
     renderBlocoEstagios(d);
     CAR_DADOS = d; renderCarrossel();
     document.getElementById('painel').hidden = false;
@@ -1071,6 +1103,27 @@ function recordeHtml(rec, fatHoje) {
 }
 // Saúde: worker (heartbeat < 2 min), tokens do ML, última venda (8–22h: amarelo > 2h, vermelho > 4h).
 // v150 — aviso fixo: perguntas/chats sem resposta. Some quando tudo foi respondido.
+// ── Fundo vivo (v197.48) ── cor da luz pelo ESTADO: crítico (algum chip vermelho de saúde) > atenção (chip amarelo, ou
+// pergunta/chat esperando há mais de 15 min) > tudo em dia (azul). Recalcula a cada atualização do painel (1 min).
+const ATENCAO_MIN = 15;
+function estadoFundo(sd, p) {
+  const chips = document.querySelectorAll('#saude .sd');
+  const critico = [...chips].some(c => c.classList.contains('ruim'));
+  const amarelo = [...chips].some(c => c.classList.contains('alerta'));
+  const tot = p ? (p.perguntas || 0) + (p.chats || 0) : 0;
+  const esperaMin = tot && p.mais_antiga ? (Date.now() - new Date(p.mais_antiga)) / 60000 : 0;
+  const atencao = amarelo || (tot > 0 && esperaMin > ATENCAO_MIN);
+  document.body.classList.toggle('fundo-critico', critico);
+  document.body.classList.toggle('fundo-atencao', !critico && atencao);
+}
+// Onda de luz verde atravessando o fundo a cada venda nova (independe da animação 🎉 e do som — dá pra ver de longe no mudo).
+let pulsosAtivos = 0;
+function pulsoVenda() {
+  if (pulsosAtivos >= 2) return;   // várias vendas juntas: no máximo 2 ondas ao mesmo tempo
+  pulsosAtivos++;
+  const el = document.createElement('div'); el.className = 'pulso-venda'; document.body.appendChild(el);
+  setTimeout(() => { el.remove(); pulsosAtivos--; }, 2300);
+}
 function renderPendentes(p) {
   const el = document.getElementById('pend'); if (!el) return;
   const tot = p ? (p.perguntas || 0) + (p.chats || 0) : 0;

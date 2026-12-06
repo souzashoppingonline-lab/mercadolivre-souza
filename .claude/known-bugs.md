@@ -270,3 +270,8 @@ Print do usuário (27/11/2026): venda Full 4x **sem** o selo "estimado" (ou seja
 ## A confirmar ao vivo — `GET /items/:id/sale_price` no Monitor de Promoções (v193)
 
 `ml.getItemSalePrice` segue o contrato documentado do ML (`/items/:id/sale_price?context=channel_marketplace` → `{amount, regular_amount, metadata.promotion_type}`), mas não foi testado contra a API real neste ambiente. Se responder 404/403 ou outro formato, o job cai no plano B (`/items/:id`, `original_price`/`sale_price`), que já é usado pela rota de promoção de 1 item. Conferir após o deploy: `journalctl -u ml-worker-novo | grep promo-monitor` (linha "N conferido(s)") e se `promo_monitor.fonte` é `sale_price`.
+
+## A corrigir (front, visto em 06/12/2026) — Rankeamento: evento ao vivo some do card logo depois de aparecer
+
+No `WS.on('ranking_event')` de `pages/rankeamento.html` o evento novo é inserido no topo da linha do tempo e em seguida `loadCards()` redesenha os cards — mas `renderPanel` só busca eventos de quem **não** está no cache `EVENTS[a.id]`, então o card volta a ser desenhado com o cache antigo e o evento recém-chegado **some** até recarregar a página (o contador/estatísticas atualizam, a linha da timeline não). Correção esperada (só front): no handler, `EVENTS[p.ranking_ad_id]` recebe o evento no início (`unshift`) antes do `loadCards()`. Não corrigido na v197.40 porque o pedido era só visual — aguardando o OK do usuário.
+

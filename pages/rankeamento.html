@@ -145,7 +145,7 @@
     .rk-ev .when { color: var(--text-muted); font-size: 10px; flex-shrink: 0; }
     .rk-ev.venda { background: rgba(255,214,10,.06); border-radius: 6px; padding: 6px 8px; }
     .rk-ev.marco { background: rgba(46,160,67,.10); border-radius: 6px; padding: 6px 8px; }
-    .rk-ev.novo { animation: rkFlash 1.4s ease-out; }
+    .rk-ev.novo { animation: rkFlash 1.4s var(--ss-chega); }
     @keyframes rkFlash { 0% { background: rgba(255,214,10,.5); } 100% { background: transparent; } }
 
     /* Tabela de todos os anúncios */
@@ -180,6 +180,35 @@
     .rk-preco td.up { color: var(--red, #f85149); font-weight: 700; }
     .rk-preco td.down { color: var(--green, #2ea043); font-weight: 700; }
     .rk-preco .var { font-size: 11px; }
+
+    /* ── v197.40 — os 20 princípios do front (.claude/frontend.md). Só visual/interação: dados e backend iguais. ── */
+    /* Slow in/out + timing: transições com os tokens (nada linear). */
+    .rk-tab, .rk-icon-btn, .rk-add-btn, .rk-add-sel, .rk-btn-ok, .rk-btn-stop, .rk-mon-btn, .rk-bb-filter-btn, .rk-modal-close, .rk-card {
+      transition: transform var(--ss-t-medio) var(--ss-mola), background var(--ss-t-rapido) var(--ss-suave), color var(--ss-t-rapido) var(--ss-suave), border-color var(--ss-t-rapido) var(--ss-suave), opacity var(--ss-t-medio) var(--ss-suave); }
+    /* Squash + antecipação do clique: o botão achata ao apertar e volta com mola. */
+    .rk-tab:active, .rk-icon-btn:active, .rk-add-btn:active, .rk-btn-ok:active, .rk-btn-stop:active, .rk-mon-btn:active, .rk-bb-filter-btn:active, .rk-modal-close:active { transform: scale(1.07, .9); transition-duration: .08s; }
+    .rk-tab:hover:not(.active) { color: var(--text-main); border-color: rgba(255,214,10,.45); }
+    /* Card: leve subida no hover (sem esticar — card alto deformaria demais: exagero contido). */
+    .rk-card:hover { transform: translateY(-2px); }
+    /* Fitts + área de clique: botões de ícone ≥ 30 px no desktop, 44 no toque; × e lixeira com área ampliada. */
+    .rk-icon-btn { min-height: 30px; min-width: 30px; display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
+    .rk-add-btn, .rk-btn-ok, .rk-btn-stop, .rk-mon-btn, .rk-add-sel { min-height: 32px; }
+    .rk-modal-close { min-width: 34px; min-height: 34px; }
+    @media (pointer: coarse) { .rk-icon-btn, .rk-add-btn, .rk-add-sel, .rk-btn-ok, .rk-btn-stop, .rk-mon-btn, .rk-tab, .rk-bb-filter-btn, .rk-modal-close { min-height: 44px; } .rk-icon-btn, .rk-modal-close { min-width: 44px; } }
+    .rk-link-chip i, .rk-nota .del { position: relative; padding: 2px; }
+    .rk-link-chip i::after, .rk-nota .del::after { content: ''; position: absolute; inset: -8px; }
+    /* Postel: campos de ADS aceitam "1.234,56", "R$ 89,90", "3,5" — inválido fica vermelho. */
+    .rk-ads input.erro { border-color: #f85149; }
+    /* Doherty: 1ª carga com esqueleto (pulsa com slow in/out) em vez de painel vazio. */
+    @keyframes rk-pulsa { 0%, 100% { opacity: .45; } 50% { opacity: .9; } }
+    .rk-esq { background: var(--bg-card); border: 1px solid var(--border); border-radius: 12px; height: 260px; animation: rk-pulsa 1.2s var(--ss-suave) infinite; }
+    /* Modais (appeal + slow in/out): fundo aparece suave, a caixa entra com .ss-pop e sai com antecipação (.ss-sai). */
+    @keyframes rk-fundo { from { background: rgba(0,0,0,0); } to { background: rgba(0,0,0,.6); } }
+    .rk-modal-ov.open { animation: rk-fundo var(--ss-t-medio) var(--ss-chega) both; }
+    /* Arcos: miniatura que voa da linha até a aba do estágio escolhido. */
+    .rk-voo { position: fixed; z-index: 9999; pointer-events: none; width: 34px; height: 34px; border-radius: 8px; object-fit: cover; background: #ffd60a; box-shadow: 0 6px 14px rgba(0,0,0,.35); display: flex; align-items: center; justify-content: center; font-size: 16px; }
+    .rk-tab-badge { display: inline-block; }
+    @media (prefers-reduced-motion: reduce) { .rk-card:hover { transform: none; } .rk-modal-ov.open, .rk-esq { animation: none; } }
   </style>
 </head>
 <body>
@@ -256,7 +285,7 @@
         <option value="ML">Mercado Livre</option>
         <option value="SHOPEE">Shopee</option>
       </select>
-      <input id="rkSearch" placeholder="Buscar por título ou ID..." autocomplete="off">
+      <input id="rkSearch" type="search" placeholder="Buscar por título ou ID..." autocomplete="off">
     </div>
     <div style="overflow-x:auto">
       <table class="rk-table ss-linhas">
@@ -328,7 +357,7 @@
     <div class="rk-modal-body">
       <p style="font-size:12px;color:var(--text-muted);margin:0 0 10px">Busque o anúncio (ex.: o de <b>catálogo</b> do mesmo produto) e vincule — as vendas dele passam a contar <b>neste card</b>. Preço/estoque continuam do anúncio principal.</p>
       <input id="vincSearch" placeholder="Buscar por título ou MLB..." autocomplete="off" style="width:100%;background:var(--bg-card2);border:1px solid var(--border);color:var(--text-main);border-radius:10px;padding:10px 14px;font-size:14px;margin-bottom:8px">
-      <div id="vincResults"></div>
+      <div id="vincResults" class="ss-linhas"></div>
     </div>
   </div>
 </div>
@@ -350,9 +379,9 @@
           <span style="font-size:11px;color:var(--text-muted)">Escolher um tipo transforma em <b>intervenção medida</b>: guardamos visitas/conversão/vendas de agora e comparamos em 7 dias.</span>
         </div>
         <textarea id="notaTexto" placeholder="O que foi alterado? Ex.: baixei o preço de 79,90 para 74,90, troquei a foto de capa e ajustei o título."></textarea>
-        <div style="text-align:right;margin-top:6px"><button class="rk-add-btn" onclick="salvarNota()"><i class="fas fa-plus"></i> Registrar alteração</button></div>
+        <div style="text-align:right;margin-top:6px"><button class="rk-add-btn" id="notaSalvarBtn" onclick="salvarNota()" title="Ctrl+Enter também registra"><i class="fas fa-plus"></i> Registrar alteração</button></div>
       </div>
-      <div id="notasList"></div>
+      <div id="notasList" class="ss-linhas"></div>
     </div>
   </div>
 </div>
@@ -377,13 +406,16 @@
           <textarea id="avisoAdsMensagem" placeholder="Ex.: revisar performance, testar novo valor de ADS" style="width:100%;background:var(--bg-card2);border:1px solid var(--border);color:var(--text-main);border-radius:10px;padding:10px 14px;font-size:13px;resize:vertical;min-height:60px;box-sizing:border-box;font-family:inherit"></textarea>
         </div>
       </div>
-      <div style="text-align:right;margin-top:12px"><button class="rk-add-btn" onclick="salvarAvisoAds()"><i class="fas fa-calendar-check"></i> Agendar</button></div>
-      <div id="avisoAdsList" style="margin-top:14px;padding-top:14px;border-top:1px dashed var(--border)"></div>
+      <div style="text-align:right;margin-top:12px"><button class="rk-add-btn" id="avisoSalvarBtn" onclick="salvarAvisoAds()"><i class="fas fa-calendar-check"></i> Agendar</button></div>
+      <div id="avisoAdsList" class="ss-linhas" style="margin-top:14px;padding-top:14px;border-top:1px dashed var(--border)"></div>
     </div>
   </div>
 </div>
 
 <script src="../js/db.js"></script>
+<script src="../js/toast.js"></script>
+<script src="../js/motion.js"></script>
+<script src="../js/ux.js"></script>
 <script src="../js/websocket.js"></script>
 <script src="../js/layout.js"></script>
 <script src="../js/sidebar.js"></script>
@@ -483,7 +515,52 @@ function switchTab(t) {
     document.getElementById('panel-'+x).classList.toggle('active', x === t);
   });
   if (t === 'todos') loadTable(document.getElementById('rkSearch').value);
+  entrarCards(document.getElementById('panel-' + t));
 }
+
+// ── Animação (regras do front): staging, arcos, modais, contadores ──
+// Staging: ao abrir uma aba, os cards dela caem em sequência (só os 9 primeiros — o resto já está parado embaixo).
+function entrarCards(painel) {
+  if (!painel) return;
+  [...painel.querySelectorAll('.rk-card')].slice(0, 9).forEach((el, i) => { el.style.opacity = '0'; setTimeout(() => { el.style.opacity = ''; Motion.aplicar(el, 'ss-drop'); }, i * 55); });
+}
+// Abre/fecha modal: abre na hora com squash (Doherty + .ss-pop); fecha com antecipação (.ss-sai) e só então some.
+const obsModal = new MutationObserver(ms => ms.forEach(m => { const ov = m.target;
+  if (ov.classList.contains('open') && !ov.dataset.aberto) { ov.dataset.aberto = '1'; Motion.aplicar(ov.querySelector('.rk-modal'), 'ss-pop'); }
+  if (!ov.classList.contains('open')) delete ov.dataset.aberto; }));
+document.querySelectorAll('.rk-modal-ov').forEach(ov => obsModal.observe(ov, { attributes: true, attributeFilter: ['class'] }));
+function fecharOv(id) {
+  const ov = document.getElementById(id);
+  if (!ov || !ov.classList.contains('open') || ov.dataset.saindo) return;
+  ov.dataset.saindo = '1';
+  Motion.aplicar(ov.querySelector('.rk-modal'), 'ss-sai').then(() => { ov.classList.remove('open'); delete ov.dataset.saindo; });
+}
+// Contador da aba: pula 1× quando o número muda (atenção + squash), nunca na 1ª carga.
+const CNT_ANTES = {};
+function setCnt(id, n) {
+  const el = document.getElementById(id); if (!el) return;
+  el.textContent = n;
+  if (CNT_ANTES[id] != null && CNT_ANTES[id] !== n) Motion.aplicar(el, 'ss-bounce');
+  CNT_ANTES[id] = n;
+}
+// Arcos: a miniatura da linha voa em curva até a aba do estágio escolhido; a aba dá um salto ao receber (secondary action).
+function voarParaAba(origem, fase) {
+  const tab = document.getElementById('tab-' + fase); if (!origem || !tab) return Promise.resolve();
+  const a = origem.getBoundingClientRect(), b = tab.getBoundingClientRect();
+  const img = origem.querySelector('img'), voo = document.createElement(img && img.style.display !== 'none' ? 'img' : 'div');
+  voo.className = 'rk-voo'; if (voo.tagName === 'IMG') voo.src = img.src; else voo.textContent = '➕';
+  voo.style.left = (a.left + 12) + 'px'; voo.style.top = (a.top + a.height / 2 - 17) + 'px'; document.body.appendChild(voo);
+  return Motion.arco(voo, (b.left + b.width / 2) - (a.left + 29), (b.top + b.height / 2) - (a.top + a.height / 2), { altura: 110 })
+    .then(() => { voo.remove(); return Motion.aplicar(tab, 'ss-salto'); });
+}
+// Depois de uma venda/marco ao vivo, o contador do card salta (atenção no que mudou — staging).
+function destacarCard(id, tipo) {
+  if (tipo !== 'venda' && tipo !== 'marco') return;
+  const el = document.querySelector(`#rkcard-${id} .rk-counter-num`);
+  if (el) { el.style.display = 'inline-block'; Motion.aplicar(el, 'ss-salto'); }
+}
+// Doherty: enquanto a 1ª carga não chega, esqueleto no lugar dos cards.
+['rkCards', 'rkCardsRanq', 'rkCardsMon', 'rkCardsRec', 'rkCardsCat'].forEach(id => { document.getElementById(id).innerHTML = '<div class="rk-esq"></div><div class="rk-esq"></div><div class="rk-esq"></div>'; });
 
 function onMktChange() {
   MKT = document.getElementById('rkMkt').value;
@@ -506,11 +583,11 @@ async function loadCards() {
   CATALOGO_ADS = d5.ads || [];
   renderFiltroBuyBox();
   await renderCatalogoFiltrado();
-  document.getElementById('cnt-catalogo').textContent = CATALOGO_ADS.length;
-  document.getElementById('cnt-rankeando').textContent = (d1.ads || []).length;
-  document.getElementById('cnt-ranqueado').textContent = (d2.ads || []).length;
-  document.getElementById('cnt-monitoramento').textContent = (d3.ads || []).length;
-  document.getElementById('cnt-recuperacao').textContent = (d4.ads || []).length;
+  setCnt('cnt-catalogo', CATALOGO_ADS.length);
+  setCnt('cnt-rankeando', (d1.ads || []).length);
+  setCnt('cnt-ranqueado', (d2.ads || []).length);
+  setCnt('cnt-monitoramento', (d3.ads || []).length);
+  setCnt('cnt-recuperacao', (d4.ads || []).length);
 }
 
 async function renderPanel(ads, wrapId, emptyId) {
@@ -668,7 +745,8 @@ function cardHtml(a) {
   const evs = (EVENTS[a.id] || []).map(evHtml).join('') || `<div class="rk-empty" style="border:none">${rankeando?'Aguardando a 1ª venda…':'Sem alertas — tudo certo 👍'}</div>`;
 
   // Bloco de campanha de ADS + preços, informados manualmente (por ciclo).
-  const inNum = (campo, val, ph) => `<input id="rk-${campo}-${a.id}" type="number" min="0" step="0.01" value="${val==null?'':val}" placeholder="${ph}" onchange="salvarAds(${a.id},'${campo}',this.value)">`;
+  // Postel: texto com teclado numérico — aceita "1.234,56", "R$ 89,90", "3,5" (UX.numero) e mostra com vírgula.
+  const inNum = (campo, val, ph) => `<input id="rk-${campo}-${a.id}" type="text" inputmode="decimal" autocomplete="off" value="${val==null?'':String(val).replace('.', ',')}" placeholder="${ph}" onchange="salvarAdsNum(this,${a.id},'${campo}')">`;
   const inTxt = (campo, val, ph) => `<input type="text" maxlength="200" value="${val==null?'':esc(val)}" placeholder="${ph}" onchange="salvarAds(${a.id},'${campo}',this.value)">`;
   const adsBlock = `<div class="rk-ads">
       <label style="grid-column:1/-1">Nome da campanha ${inTxt('campanha_nome', a.campanha_nome, 'ex.: Talheres — Ciclo 2')}</label>
@@ -840,7 +918,7 @@ async function mudarFase(id, fase) {
   }[fase];
   if (msg && !confirm(msg)) { loadCards(); return; } // reload reseta o select se cancelar
   const r = await DB.patchRankingAd(id, { fase });
-  if (!r) alert('Não consegui mudar o estágio. Servidor reiniciado após o deploy?');
+  if (!r) Toast.erro('Não consegui mudar o estágio', DB.lastError || 'servidor reiniciado após o deploy?');
   loadCards();
 }
 
@@ -849,7 +927,7 @@ async function mudarFase(id, fase) {
 async function marcarRecuperou(id) {
   if (!confirm('Marcar como RECUPERADO?\n\nO anúncio volta para "Em rankeamento" e passa a ser acompanhado venda-a-venda de novo.')) return;
   const r = await DB.patchRankingAd(id, { fase: 'rankeando' });
-  if (!r) { alert('Não consegui mudar o estágio. Servidor reiniciado após o deploy?'); return; }
+  if (!r) { Toast.erro('Não consegui mudar o estágio', DB.lastError || 'servidor reiniciado após o deploy?'); return; }
   loadCards();
 }
 async function encerrarRecuperacao(id) {
@@ -857,7 +935,7 @@ async function encerrarRecuperacao(id) {
   const hoje = new Date().toLocaleDateString('pt-BR');
   await DB.addRankingNota(id, `⏹ Recuperação encerrada em ${hoje} — sem resultado após as intervenções registradas.`, 'outro');
   const r = await DB.patchRankingAd(id, { active: false });
-  if (!r) { alert('Não consegui pausar o card. Servidor reiniciado após o deploy?'); return; }
+  if (!r) { Toast.erro('Não consegui pausar o card', DB.lastError || 'servidor reiniciado após o deploy?'); return; }
   loadCards();
 }
 
@@ -871,6 +949,15 @@ function evHtml(e, isNew) {
 
 // Salva ADS/ROAS/orçamento manual — sem re-renderizar (não perde o foco do input).
 // DB._patch devolve null em falha (não lança), por isso checamos o retorno.
+// Postel: o campo numérico aceita como a pessoa digita; manda o MESMO formato de antes ("12.5" ou "" para limpar).
+function salvarAdsNum(el, id, campo) {
+  const txt = el.value.trim();
+  if (!txt) { el.classList.remove('erro'); return salvarAds(id, campo, ''); }
+  const n = UX.numero(txt);
+  if (n == null || n < 0) { el.classList.add('erro'); Toast.erro('Valor não entendido', 'use números — ex.: 89,90 · 1.234,56 · R$ 89,90'); return; }
+  el.classList.remove('erro'); el.value = String(n).replace('.', ',');
+  return salvarAds(id, campo, String(n));
+}
 async function salvarAds(id, campo, valor) {
   const r = await DB.patchRankingAd(id, { [campo]: valor });
   if (!r) console.warn('[rankeamento] falha ao salvar', campo, '— servidor reiniciado?');
@@ -883,15 +970,15 @@ async function salvarAds(id, campo, valor) {
 async function lancarPrecoHistorico(id) {
   const deEl = document.getElementById(`rk-preco_anterior-${id}`);
   const paraEl = document.getElementById(`rk-preco_atual-${id}`);
-  const de = deEl && deEl.value !== '' ? Number(deEl.value) : null;
-  const para = paraEl && paraEl.value !== '' ? Number(paraEl.value) : null;
-  if (para == null) { alert('Preencha ao menos o "Preço atual" antes de lançar no histórico.'); return; }
+  const de = deEl && deEl.value.trim() !== '' ? UX.numero(deEl.value) : null;
+  const para = paraEl && paraEl.value.trim() !== '' ? UX.numero(paraEl.value) : null;
+  if (para == null) { Toast.erro('Falta o preço atual', 'preencha ao menos o "Preço atual" (ex.: 89,90) antes de lançar no histórico.'); return; }
   const r = await DB.registrarRankingPreco(id, de, para);
   if (!r || !r.ok) {
-    alert('Não consegui lançar no histórico.\n\nProvável causa: o servidor não foi reiniciado após o deploy (a rota nova ainda não está no ar).\nRode:  sudo systemctl restart ml-dashboard-novo ml-worker-novo');
+    Toast.erro('Não consegui lançar no histórico', 'provável causa: servidor não reiniciado após o deploy — sudo systemctl restart ml-dashboard-novo ml-worker-novo');
     return;
   }
-  alert(`Lançado no histórico de preço:\n${de != null ? BRL(de) + ' → ' : ''}${BRL(para)} — hoje.\n\nConfira no botão 📈 "Histórico de preço" do card.`);
+  Toast.show('', '📈 Lançado no histórico de preço', `<small>${de != null ? BRL(de) + ' → ' : ''}<b>${BRL(para)}</b> — hoje. Confira no 📈 do card.</small>`);
 }
 
 // Encerra o ciclo atual e começa o próximo (arquiva os números do ciclo).
@@ -901,7 +988,7 @@ async function novoCiclo(id, ciclo) {
   if (!confirm(`Encerrar o Ciclo ${ciclo} e começar o Ciclo ${ciclo+1}?\n\nAs vendas CONTINUAM contando (não zeram). O preço atual vira o "preço anterior" e um snapshot do ciclo vai para o histórico.`)) return;
   const r = await DB.novoCicloRankingAd(id);
   if (!r || !r.ad) {
-    alert('Não consegui iniciar o novo ciclo.\n\nProvável causa: o servidor não foi reiniciado após o deploy (a rota nova ainda não está no ar).\nRode:  sudo systemctl restart ml-dashboard-novo ml-worker-novo');
+    Toast.erro('Não consegui iniciar o novo ciclo', 'provável causa: servidor não reiniciado após o deploy — sudo systemctl restart ml-dashboard-novo ml-worker-novo');
     return;
   }
   await popularCiclos();
@@ -960,7 +1047,7 @@ async function abrirPrecoModal(id, titulo) {
       }).join('')}</tbody></table>`;
   } catch (e) { body.innerHTML = `<div class="rk-empty">Erro: ${esc(e.message || '')}</div>`; }
 }
-function fecharPrecoModal() { document.getElementById('precoModal').classList.remove('open'); }
+function fecharPrecoModal() { fecharOv('precoModal'); }
 
 // Modal de concorrentes do catálogo (v88) — reusa a rota já existente de
 // Qualidade de Anúncio (GET /api/qualidade-anuncio/:itemId/concorrentes,
@@ -989,7 +1076,7 @@ async function abrirConcorrentesModal(itemId, titulo) {
       </tr>`).join('')}</tbody></table>`;
   } catch (e) { body.innerHTML = `<div class="rk-empty">Erro: ${esc(e.message || '')}</div>`; }
 }
-function fecharConcorrentesModal() { document.getElementById('concorrentesModal').classList.remove('open'); }
+function fecharConcorrentesModal() { fecharOv('concorrentesModal'); }
 
 // Vendas por período (v88.2, GET /ads/:id/vendas-periodo) — total 15d/30d +
 // dia a dia dos últimos 30 dias. Backend já devolve a série zero-preenchida
@@ -1021,7 +1108,7 @@ async function abrirVendasModal(id, titulo) {
       </table>`;
   } catch (e) { body.innerHTML = `<div class="rk-empty">Erro: ${esc(e.message || '')}</div>`; }
 }
-function fecharVendasModal() { document.getElementById('vendasModal').classList.remove('open'); }
+function fecharVendasModal() { fecharOv('vendasModal'); }
 function fmtDia(iso) { const [y,m,d] = iso.split('-'); return `${d}/${m}`; }
 
 // ── Vincular anúncio (catálogo/tradicional) ao card ─────────────────────────
@@ -1034,7 +1121,7 @@ function abrirVincularModal(id, titulo) {
   document.getElementById('vincModal').classList.add('open');
   setTimeout(() => document.getElementById('vincSearch').focus(), 50);
 }
-function fecharVincModal() { document.getElementById('vincModal').classList.remove('open'); VINC_AD = null; }
+function fecharVincModal() { fecharOv('vincModal'); VINC_AD = null; }
 document.getElementById('vincSearch').addEventListener('input', e => {
   clearTimeout(vincTimer); const q = e.target.value.trim();
   vincTimer = setTimeout(() => vincBuscar(q), 350);
@@ -1057,7 +1144,7 @@ async function vincular(mlId, btn) {
   if (btn) { btn.disabled = true; btn.textContent = '...'; }
   const r = await DB.vincularRankingAd(VINC_AD, mlId);
   if (!r || !r.link) {
-    alert(`Não foi possível vincular ${mlId}.\nMotivos possíveis: o anúncio não está sincronizado no banco, já é um card próprio de rankeamento, ou já está vinculado a outro card.`);
+    Toast.erro(`Não foi possível vincular ${mlId}`, 'o anúncio não está sincronizado no banco, já é um card próprio de rankeamento, ou já está vinculado a outro card.');
     if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fas fa-link"></i> Vincular'; }
     return;
   }
@@ -1066,7 +1153,7 @@ async function vincular(mlId, btn) {
 async function desvincular(id, linkId) {
   if (!confirm('Desvincular este anúncio do card? As vendas dele deixam de contar aqui (o que já foi contado permanece).')) return;
   const r = await DB.desvincularRankingLink(id, linkId);
-  if (r && r.error) { alert(r.error); return; }
+  if (r && r.error) { Toast.erro('Não consegui desvincular', r.error); return; }
   loadCards();
 }
 // ── Alterações / anotações (log livre, usado no Monitoramento) ──────────────
@@ -1081,7 +1168,7 @@ function abrirNotasModal(id, titulo) {
   document.getElementById('notasModal').classList.add('open');
   carregarNotas();
 }
-function fecharNotasModal() { document.getElementById('notasModal').classList.remove('open'); NOTAS_AD = null; }
+function fecharNotasModal() { fecharOv('notasModal'); NOTAS_AD = null; }
 async function carregarNotas() {
   const box = document.getElementById('notasList');
   box.innerHTML = '<div class="rk-empty" style="border:none">Carregando…</div>';
@@ -1101,8 +1188,8 @@ async function salvarNota() {
   const t = document.getElementById('notaTexto').value.trim();
   if (!t) return;
   const tipo = document.getElementById('notaTipo').value || undefined;
-  const r = await DB.addRankingNota(NOTAS_AD, t, tipo);
-  if (!r || !r.nota) { alert('Falha ao salvar a anotação. Servidor reiniciado após o deploy?'); return; }
+  const r = await UX.aguardar(document.getElementById('notaSalvarBtn'), DB.addRankingNota(NOTAS_AD, t, tipo));   // Doherty
+  if (!r || !r.nota) { Toast.erro('Falha ao salvar a anotação', DB.lastError || 'servidor reiniciado após o deploy?'); return; }
   document.getElementById('notaTexto').value = '';
   carregarNotas();
   loadCards(); // atualiza o contador no card
@@ -1130,7 +1217,7 @@ function abrirAvisoAdsModal(id, titulo) {
   const iso = amanha.toISOString().slice(0, 16);
   document.getElementById('avisoAdsDataHora').value = iso;
 }
-function fecharAvisoAdsModal() { document.getElementById('avisoAdsModal').classList.remove('open'); AVISO_ADS_ID = null; }
+function fecharAvisoAdsModal() { fecharOv('avisoAdsModal'); AVISO_ADS_ID = null; }
 async function carregarAvisos() {
   const box = document.getElementById('avisoAdsList');
   box.innerHTML = '<div class="rk-empty" style="border:none;font-size:11px">Carregando…</div>';
@@ -1148,18 +1235,21 @@ async function carregarAvisos() {
 }
 async function salvarAvisoAds() {
   const dtLocal = document.getElementById('avisoAdsDataHora').value;
-  if (!dtLocal) { alert('Escolha uma data e hora.'); return; }
+  if (!dtLocal) { Toast.erro('Falta a data', 'escolha uma data e hora para o aviso.'); return; }
   const msg = document.getElementById('avisoAdsMensagem').value.trim();
   // Converte datetime-local para ISO (tipo 2026-08-20T09:00:00Z)
   const dt = new Date(dtLocal + ':00');
   const iso = dt.toISOString();
 
-  const r = await DB.agendarRankingAlert(AVISO_ADS_ID, iso, msg || null);
-  if (!r || !r.alert) { alert('Falha ao agendar o aviso.'); return; }
+  const r = await UX.aguardar(document.getElementById('avisoSalvarBtn'), DB.agendarRankingAlert(AVISO_ADS_ID, iso, msg || null));   // Doherty
+  if (!r || !r.alert) { Toast.erro('Falha ao agendar o aviso', DB.lastError || ''); return; }
+  Toast.show('', '⏰ Aviso agendado', `<small>${fmtDT(iso)} — chega no Telegram.</small>`);
   document.getElementById('avisoAdsDataHora').value = '';
   document.getElementById('avisoAdsMensagem').value = '';
   carregarAvisos();
 }
+// Jakob: Ctrl+Enter registra a anotação (como em qualquer caixa de comentário).
+document.getElementById('notaTexto').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) salvarNota(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { fecharPrecoModal(); fecharVincModal(); fecharNotasModal(); fecharAvisoAdsModal(); fecharConcorrentesModal(); fecharVendasModal(); } });
 
 async function togglePause(id, activate) { await DB.patchRankingAd(id, { active: activate }); loadCards(); }
@@ -1214,12 +1304,13 @@ async function addAd(mlId, fase, sel) {
   if (sel) sel.disabled = true;
   const r = await DB.addRankingAd(mlId, undefined, fase);
   if (!r) {
-    alert(DB.lastError || 'Erro ao adicionar');
+    Toast.erro('Não consegui adicionar', DB.lastError || 'erro ao adicionar');
     if (sel) { sel.disabled = false; sel.value = ''; }
     return;
   }
-  await loadCards();
+  await Promise.all([voarParaAba(sel && sel.closest('tr'), fase), loadCards()]);   // arco enquanto recarrega
   await loadTable(document.getElementById('rkSearch').value);
+  Toast.show('', '➕ Anúncio adicionado', `<small>${esc(mlId)} → ${esc((FASES[fase] || FASES.rankeando).label)}</small>`);
   if (fase === 'rankeando') document.getElementById('rkCards').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
@@ -1232,13 +1323,13 @@ WS.on('ranking_event', (p) => {
     tl.insertAdjacentHTML('afterbegin', evHtml({ event_type: p.event_type, message: p.message, created_at: p.created_at || new Date().toISOString() }, true));
   }
   // qualquer evento pode alterar contador/stats/saúde → recarrega os cards
-  loadCards();
+  loadCards().then(() => destacarCard(p.ranking_ad_id, p.event_type));
 });
 WS.on('_connected', () => { document.getElementById('wsStatus').innerHTML = '<i class="fas fa-circle" style="color:var(--green);font-size:8px"></i> ao vivo'; });
 
 popularLojas();
 popularCiclos();
-loadCards();
+loadCards().then(() => entrarCards(document.querySelector('.rk-panel.active')));
 loadTable();
 </script>
 </body>

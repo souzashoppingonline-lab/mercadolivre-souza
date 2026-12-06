@@ -429,7 +429,19 @@ body.embed-tv .data-table td { padding: 12px 14px; }
 .ss-press:active { transform: scale(1.07, .9); transition-duration: .08s; }
 .ss-hover  { transition: transform .28s var(--ss-mola); }
 .ss-hover:hover { transform: scale(1.015, 1.03); }
+/* Anticipation (antecipação, pedido do usuário em 06/12/2026): um pequeno movimento CONTRÁRIO antes da ação —
+   agacha antes de pular, recua antes de sair. Combina com squash and stretch.
+     .ss-salto   agacha (antecipação) → salta esticado → cai amassado → assenta (confirmar ação, sucesso, "olha aqui")
+     .ss-sai     recua um pouco e sai para cima esticando (item removido/enviado/concluído — remover do DOM no animationend)
+     .ss-avanca  recua para a esquerda e avança para a direita (próximo, enviar, seguir — ícone/seta de botão)
+     .ss-press   (acima) já tem a antecipação do clique: achata ao apertar antes da mola                       */
+@keyframes ss-salto  { 0% { transform: translateY(0) scale(1, 1); } 20% { transform: translateY(6%) scale(1.14, .84); } 45% { transform: translateY(-28%) scale(.9, 1.14); } 70% { transform: translateY(0) scale(1.08, .92); } 100% { transform: translateY(0) scale(1, 1); } }
+@keyframes ss-sai    { 0% { transform: translateY(0) scale(1, 1); opacity: 1; } 22% { transform: translateY(5%) scale(1.06, .92); opacity: 1; } 100% { transform: translateY(-120%) scale(.85, 1.2); opacity: 0; } }
+@keyframes ss-avanca { 0% { transform: translateX(0) scale(1, 1); } 30% { transform: translateX(-18%) scale(.92, 1.06); } 65% { transform: translateX(22%) scale(1.1, .94); } 100% { transform: translateX(0) scale(1, 1); } }
+.ss-salto  { animation: ss-salto .55s ease-out 1; transform-origin: center bottom; display: inline-block; }
+.ss-sai    { animation: ss-sai .4s ease-in both; transform-origin: center bottom; pointer-events: none; }
+.ss-avanca { animation: ss-avanca .45s ease-in-out 1; display: inline-block; }
 @media (prefers-reduced-motion: reduce) {
-  .ss-pop, .ss-bounce, .ss-drop { animation: none !important; }
+  .ss-pop, .ss-bounce, .ss-drop, .ss-salto, .ss-sai, .ss-avanca { animation: none !important; }
   .ss-press, .ss-hover, .ss-press:active, .ss-hover:hover { transition: none !important; transform: none !important; }
 }

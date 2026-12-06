@@ -229,3 +229,48 @@ body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-even
 @media (prefers-reduced-motion: reduce) { .nav-item, .nav-item:hover, .nav-item:active { transform: none !important; } }
 /* Navegador sem backdrop-filter: vidro mais opaco pra continuar legível */
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .sidebar { background: rgba(30, 33, 41, .96); } }
+
+/* ════════════════════════════════════════════════════════════════════════════
+   v197.43 — Topbar "vidro" (pedido do usuário: "deixar do mesmo jeito a parte superior").
+   Mesmo vidro da sidebar: barra flutuante (12 px do topo/direita), cantos 18 px, fundo translúcido com
+   desfoque — ao rolar, o conteúdo passa por trás e aparece borrado. Botões viram pílulas/círculos de vidro;
+   ativo continua amarelo (--primary) com brilho. Mesmas classes em todos os layouts (ML, Amazon, Shopee,
+   TikTok, Financeiro, Inteligência) — nada muda no HTML.
+   ════════════════════════════════════════════════════════════════════════════ */
+.topbar {
+  top: var(--sb-gap); margin: var(--sb-gap) var(--sb-gap) 0 6px; padding: 0 14px 0 10px; border-radius: 18px;
+  border: 1px solid rgba(255, 255, 255, .09);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, .08), rgba(255, 255, 255, .02) 60%, rgba(0, 0, 0, .08)),
+    rgba(26, 29, 36, .3);
+  -webkit-backdrop-filter: blur(16px) saturate(170%); backdrop-filter: blur(16px) saturate(170%);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, .35), inset 0 1px 0 rgba(255, 255, 255, .08);
+}
+.topbar .page-title { font-size: 18px; font-weight: 800; letter-spacing: -.2px; }
+.topbar .menu-toggle, .topbar .btn-refresh {
+  width: 36px; height: 36px; padding: 0; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 14px;
+  background: rgba(255, 255, 255, .06); border: 1px solid rgba(255, 255, 255, .08); color: var(--text-main);
+  transition: background var(--ss-t-rapido, .15s) var(--ss-suave, ease), transform var(--ss-t-medio, .3s) var(--ss-mola, ease); }
+.topbar .menu-toggle:hover, .topbar .btn-refresh:hover { background: rgba(255, 255, 255, .13); }
+.topbar .menu-toggle:active, .topbar .btn-refresh:active { transform: scale(1.1, .88); transition-duration: .08s; }
+.topbar .module-switcher { border-left: none; padding-left: 10px; position: relative; }
+.topbar .module-switcher::before { content: ''; position: absolute; left: 0; top: 4px; bottom: 4px; width: 1px; background: linear-gradient(180deg, transparent, rgba(255, 255, 255, .16), transparent); }
+.topbar .module-switcher a, .topbar .mkt-switcher-compact a, .topbar .store-switcher-btn {
+  border-radius: 999px; background: rgba(255, 255, 255, .055); border: 1px solid rgba(255, 255, 255, .08); color: rgba(255, 255, 255, .72); min-height: 32px;
+  transition: background var(--ss-t-rapido, .15s) var(--ss-suave, ease), color var(--ss-t-rapido, .15s) var(--ss-suave, ease), transform var(--ss-t-medio, .3s) var(--ss-mola, ease), box-shadow var(--ss-t-medio, .3s) var(--ss-suave, ease); }
+.topbar .module-switcher a:hover, .topbar .mkt-switcher-compact a:hover, .topbar .store-switcher-btn:hover { background: rgba(255, 255, 255, .12); color: #fff; border-color: rgba(255, 255, 255, .16); transform: translateY(-1px); }
+.topbar .module-switcher a:active, .topbar .mkt-switcher-compact a:active, .topbar .store-switcher-btn:active { transform: scale(1.06, .9); transition-duration: .08s; }
+.topbar .module-switcher a.active, .topbar .mkt-switcher-compact a.active {
+  color: #141414; border-color: transparent; background: linear-gradient(135deg, var(--primary), color-mix(in srgb, var(--primary) 72%, #fff));
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--primary) 30%, transparent), inset 0 1px 0 rgba(255, 255, 255, .35); }
+.topbar .store-switcher-btn { padding: 4px 12px 4px 4px; }
+/* Celular: antes o título quebrava em 3 linhas e os botões vazavam da tela. Agora título numa linha (…) e a
+   fileira de botões rola de lado com o dedo, dentro da barra. */
+@media (max-width: 768px) {
+  .topbar { margin: 8px 8px 0; top: 8px; padding: 0 8px; gap: 8px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+  .topbar::-webkit-scrollbar { display: none; }
+  .topbar-left, .topbar-right { flex: none; }
+  .topbar .page-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 46vw; font-size: 15px; }
+}
+@media (prefers-reduced-motion: reduce) { .topbar a, .topbar button { transform: none !important; } }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .topbar { background: rgba(30, 33, 41, .96); } }

@@ -3,6 +3,7 @@
 //   GET   /resumo?periodo=hoje|ontem|7d|15d|30d|mes|mes_ant|custom&de&ate&store_id → tudo da página + período anterior
 //   GET   /alertas?store_id                       → alertas (7 dias fechados × 7 anteriores)
 //   GET   /diario?periodo…                        → gasto diário por empresa (investimento, faturamento total, TACOS)
+//   GET   /dia?dia=AAAA-MM-DD&lojas=1,2             → drawer: tudo de um dia + dia anterior (comparativo)
 //   POST  /analise-ia { periodo, de, ate, store_id } → Analista de ADS (IA só interpreta os números calculados)
 //   GET   /analise-ia?periodo…                    → última análise salva do mesmo escopo
 //   GET   /metas · PATCH /metas {acos_max, roas_meta, gasto_min_sem_venda, cpc_alta_pct, conv_queda_pct}
@@ -27,6 +28,26 @@ router.get('/resumo', async (req, res) => {
     ]);
     res.json({ periodo: p, ...atual, anterior: { totais: anterior.totais, serie: anterior.serie }, variacao: A.variacao(atual.totais, anterior.totais) });
   } catch (e) { console.error('[ml-ads] resumo', e.message); res.status(500).json({ error: e.message }); }
+});
+
+// Drawer "detalhe do dia" (v197.46): tudo de UM dia (contas marcadas) + o dia anterior pra comparar. Só leitura.
+//   GET /dia?dia=AAAA-MM-DD&lojas=1,2,3  (lojas vazio = todas)
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+router.get('/dia', async (req, res) => {
+  try {
+    const dia = String(req.query.dia || '');
+    if (!ISO.test(dia) || isNaN(new Date(dia + 'T12:00:00Z'))) return res.status(400).json({ error: 'dia inválido — use AAAA-MM-DD' });
+    const lojas = String(req.query.lojas || '').split(',').filter((x) => /^\d+$/.test(x)).join(',');
+    const ant = new Date(dia + 'T12:00:00Z'); ant.setUTCDate(ant.getUTCDate() - 1); const diaAnt = ant.toISOString().slice(0, 10);
+    const metas = await D.lerMetas();
+    const [atual, anterior] = await Promise.all([
+      D.carregar({ de: dia, ate: dia, storeId: lojas, metas, detalhe: true }),
+      D.carregar({ de: diaAnt, ate: diaAnt, storeId: lojas, metas }),
+    ]);
+    const ativas = atual.campanhas.filter((c) => c.investimento > 0 || c.impressoes > 0);
+    res.json({ dia, dia_anterior: diaAnt, lojas, metas, totais: atual.totais, porLoja: atual.porLoja, campanhas: ativas, produtos: atual.produtos,
+      itens_campanha: atual.itens_campanha, sync: atual.sync, anterior: { totais: anterior.totais }, variacao: A.variacao(atual.totais, anterior.totais) });
+  } catch (e) { console.error('[ml-ads] dia', e.message); res.status(500).json({ error: e.message }); }
 });
 
 // Aba "💸 Gasto diário": por dia × empresa (investimento, faturamento total, TACOS). Mesmo período da página.

@@ -145,8 +145,8 @@
 /* Luz ambiente atrás do vidro — sem ela o "transparente" não aparece (fundo liso). Fica atrás de tudo. */
 body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
   background:
-    radial-gradient(520px 380px at -4% 8%, color-mix(in srgb, var(--primary) 16%, transparent), transparent 62%),
-    radial-gradient(520px 520px at 6% 92%, rgba(139, 92, 246, .16), transparent 62%),
+    radial-gradient(560px 420px at -4% 8%, color-mix(in srgb, var(--primary) 20%, transparent), transparent 62%),
+    radial-gradient(560px 560px at 6% 92%, rgba(139, 92, 246, .2), transparent 62%),
     radial-gradient(420px 340px at 22% 48%, rgba(56, 189, 248, .07), transparent 64%); }
 
 .sidebar {
@@ -155,9 +155,9 @@ body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-even
   width: calc(var(--sidebar-width) - var(--sb-gap) * 1.5);
   border-radius: 22px; border: 1px solid rgba(255, 255, 255, .09);
   background:
-    linear-gradient(165deg, rgba(255, 255, 255, .085), rgba(255, 255, 255, .025) 38%, rgba(0, 0, 0, .18)),
-    rgba(26, 29, 36, .52);
-  -webkit-backdrop-filter: blur(22px) saturate(160%); backdrop-filter: blur(22px) saturate(160%);
+    linear-gradient(165deg, rgba(255, 255, 255, .09), rgba(255, 255, 255, .02) 38%, rgba(0, 0, 0, .1)),
+    rgba(26, 29, 36, .3);   /* v197.42b: mais transparente (pedido do usuário) — era .52 */
+  -webkit-backdrop-filter: blur(16px) saturate(170%); backdrop-filter: blur(16px) saturate(170%);
   box-shadow: 0 22px 60px rgba(0, 0, 0, .45), inset 0 1px 0 rgba(255, 255, 255, .09);
   overflow: hidden;
   transition: width var(--ss-t-medio, .3s) var(--ss-suave, ease-in-out), transform var(--ss-t-medio, .3s) var(--ss-suave, ease-in-out);
@@ -174,7 +174,7 @@ body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-even
 /* Cartão do usuário + busca (inseridos por js/sidebarGlass.js) */
 .sb-extra { padding: 0 12px 6px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 .sb-sep { height: 1px; margin: 2px 6px; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .12), transparent); }
-.sb-user { min-width: 0; display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 16px; background: rgba(255, 255, 255, .045); border: 1px solid rgba(255, 255, 255, .06); }
+.sb-user { min-width: 0; display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 16px; background: rgba(255, 255, 255, .06); border: 1px solid rgba(255, 255, 255, .06); }
 .sb-avatar { width: 38px; height: 38px; border-radius: 50%; flex: none; display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 14px; color: #111;
   background: linear-gradient(135deg, var(--sb-acc), color-mix(in srgb, var(--sb-acc) 55%, #fff)); box-shadow: 0 0 0 2px rgba(255, 255, 255, .12), 0 6px 16px color-mix(in srgb, var(--sb-acc) 35%, transparent); }
 .sb-user .nm { font-weight: 800; font-size: 13.5px; color: var(--text-main); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

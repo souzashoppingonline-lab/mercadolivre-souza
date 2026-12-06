@@ -21,7 +21,7 @@ function buildAmazonSidebar(activeHref) {
   }).join('');
 
   return `
-    <aside class="sidebar" id="sidebar">
+    <aside class="sidebar" id="sidebar" style="--sb-acc:#ff9900">
       <div class="sidebar-header">
         <h2 class="brand-name" style="color:#ff9900"><i class="fab fa-amazon"></i> Amazon</h2>
         <button class="sidebar-toggle" id="sidebarToggle"><i class="fas fa-bars"></i></button>
@@ -60,3 +60,6 @@ document.addEventListener('DOMContentLoaded', () => {
   if (sidebarEl) sidebarEl.outerHTML = buildAmazonSidebar(window.ACTIVE_NAV || '');
   if (topbarEl)  topbarEl.outerHTML  = buildAmazonTopbar(window.PAGE_TITLE || 'Amazon');
 });
+
+// Sidebar "vidro" (v197.42): carrega os extras (usuário, busca, lembrar recolhida) — ver js/sidebarGlass.js.
+(function () { if (document.querySelector('script[data-sb-glass]')) return; const s = document.createElement('script'); s.src = '/js/sidebarGlass.js'; s.defer = true; s.dataset.sbGlass = '1'; document.head.appendChild(s); })();

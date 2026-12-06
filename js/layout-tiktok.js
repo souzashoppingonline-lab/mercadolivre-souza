@@ -20,7 +20,7 @@ function buildTiktokSidebar(activeHref) {
   }).join('');
 
   return `
-    <aside class="sidebar" id="sidebar">
+    <aside class="sidebar" id="sidebar" style="--sb-acc:#ff0050">
       <div class="sidebar-header">
         <h2 class="brand-name" style="color:#ff0050"><i class="fab fa-tiktok"></i> TikTok Shop</h2>
         <button class="sidebar-toggle" id="sidebarToggle"><i class="fas fa-bars"></i></button>
@@ -92,3 +92,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   if (topbarEl)  topbarEl.outerHTML  = buildTiktokTopbar(window.PAGE_TITLE || 'TikTok Shop', staffUser);
   initTiktokLogout();
 });
+
+// Sidebar "vidro" (v197.42): carrega os extras (usuário, busca, lembrar recolhida) — ver js/sidebarGlass.js.
+(function () { if (document.querySelector('script[data-sb-glass]')) return; const s = document.createElement('script'); s.src = '/js/sidebarGlass.js'; s.defer = true; s.dataset.sbGlass = '1'; document.head.appendChild(s); })();

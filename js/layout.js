@@ -102,7 +102,7 @@ function buildSidebar(activeHref, staffUser, base = '') {
   return `
     <aside class="sidebar" id="sidebar">
       <div class="sidebar-header">
-        <h2 class="brand-name">ML Dashboard</h2>
+        <h2 class="brand-name"><i class="fas fa-chart-line"></i> ML Dashboard</h2>
         <button class="sidebar-toggle" id="sidebarToggle"><i class="fas fa-bars"></i></button>
       </div>
       <nav class="sidebar-nav">${sections}</nav>
@@ -280,6 +280,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   // Sem sessão staff (auth desligado, ou usuário anônimo em rota pública)
   // fetchStaffUser resolve null e o layout fica exatamente como sempre foi.
   const staffUser = await fetchStaffUser();
+  window.STAFF_USER = staffUser;   // sidebarGlass.js reaproveita (cartão do usuário) sem buscar de novo
   if (sidebarEl) sidebarEl.outerHTML = buildSidebar(window.ACTIVE_NAV || '', staffUser, window.NAV_BASE || '');
   if (topbarEl)  topbarEl.outerHTML  = buildTopbar(window.PAGE_TITLE || 'Dashboard', staffUser);
   applyModuleAuth(staffUser); // esconde módulos não autorizados (inclui switcher inline do index.html)
@@ -541,3 +542,6 @@ function initAlerts() {
     );
   });
 }
+
+// Sidebar "vidro" (v197.42): carrega os extras (usuário, busca, lembrar recolhida) — ver js/sidebarGlass.js.
+(function () { if (document.querySelector('script[data-sb-glass]')) return; const s = document.createElement('script'); s.src = '/js/sidebarGlass.js'; s.defer = true; s.dataset.sbGlass = '1'; document.head.appendChild(s); })();

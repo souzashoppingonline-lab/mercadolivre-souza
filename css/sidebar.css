@@ -132,3 +132,100 @@
   }
   .overlay.active { display: block; }
 }
+
+/* ════════════════════════════════════════════════════════════════════════════
+   v197.42 — Sidebar "vidro" (pedido do usuário: "mais bonito, elegante e estilo transparente").
+   Painel flutuante translúcido com desfoque do fundo (backdrop-filter), cartão do usuário, busca no menu,
+   itens em pílula com ícone em círculo e item ativo preenchido na cor do módulo (--sb-acc). Vale pra TODAS as
+   sidebars (ML, Amazon, Shopee, TikTok, Financeiro, Inteligência) — cada uma só define --sb-acc no <aside>.
+   Regras do front: hover desliza pra direita (mola), clique achata (squash), recolher com slow in/out,
+   alvo ≥ 36 px, prefers-reduced-motion respeitado. Extras (usuário/busca/lembrar recolhido): js/sidebarGlass.js.
+   ════════════════════════════════════════════════════════════════════════════ */
+:root { --sidebar-width: 262px; --sb-gap: 12px; }
+/* Luz ambiente atrás do vidro — sem ela o "transparente" não aparece (fundo liso). Fica atrás de tudo. */
+body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(520px 380px at -4% 8%, color-mix(in srgb, var(--primary) 16%, transparent), transparent 62%),
+    radial-gradient(520px 520px at 6% 92%, rgba(139, 92, 246, .16), transparent 62%),
+    radial-gradient(420px 340px at 22% 48%, rgba(56, 189, 248, .07), transparent 64%); }
+
+.sidebar {
+  --sb-acc: var(--primary);
+  top: var(--sb-gap); left: var(--sb-gap); height: calc(100vh - var(--sb-gap) * 2);
+  width: calc(var(--sidebar-width) - var(--sb-gap) * 1.5);
+  border-radius: 22px; border: 1px solid rgba(255, 255, 255, .09);
+  background:
+    linear-gradient(165deg, rgba(255, 255, 255, .085), rgba(255, 255, 255, .025) 38%, rgba(0, 0, 0, .18)),
+    rgba(26, 29, 36, .52);
+  -webkit-backdrop-filter: blur(22px) saturate(160%); backdrop-filter: blur(22px) saturate(160%);
+  box-shadow: 0 22px 60px rgba(0, 0, 0, .45), inset 0 1px 0 rgba(255, 255, 255, .09);
+  overflow: hidden;
+  transition: width var(--ss-t-medio, .3s) var(--ss-suave, ease-in-out), transform var(--ss-t-medio, .3s) var(--ss-suave, ease-in-out);
+}
+.sidebar-header { background: transparent; border-bottom: none; padding: 18px 16px 10px 18px; position: static; }
+.brand-name { font-size: 17px; font-weight: 800; letter-spacing: -.2px; color: var(--text-main) !important; display: flex; align-items: center; gap: 8px; }
+.brand-name i { color: var(--sb-acc); }
+.sidebar-toggle { width: 34px; height: 34px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+  background: rgba(255, 255, 255, .06); border: 1px solid rgba(255, 255, 255, .08); color: var(--text-main); font-size: 12px;
+  transition: transform var(--ss-t-medio, .3s) var(--ss-mola, ease), background .15s; }
+.sidebar-toggle:hover { background: rgba(255, 255, 255, .12); }
+.sidebar-toggle:active { transform: scale(1.1, .88); transition-duration: .08s; }
+
+/* Cartão do usuário + busca (inseridos por js/sidebarGlass.js) */
+.sb-extra { padding: 0 12px 6px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.sb-sep { height: 1px; margin: 2px 6px; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .12), transparent); }
+.sb-user { min-width: 0; display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 16px; background: rgba(255, 255, 255, .045); border: 1px solid rgba(255, 255, 255, .06); }
+.sb-avatar { width: 38px; height: 38px; border-radius: 50%; flex: none; display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 14px; color: #111;
+  background: linear-gradient(135deg, var(--sb-acc), color-mix(in srgb, var(--sb-acc) 55%, #fff)); box-shadow: 0 0 0 2px rgba(255, 255, 255, .12), 0 6px 16px color-mix(in srgb, var(--sb-acc) 35%, transparent); }
+.sb-user .nm { font-weight: 800; font-size: 13.5px; color: var(--text-main); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sb-user .rl { font-size: 11px; color: var(--text-muted); display: flex; align-items: center; gap: 5px; }
+.sb-user .rl i { font-size: 7px; color: #3fb950; }
+.sb-busca { display: flex; align-items: center; gap: 8px; padding: 0 12px; height: 38px; border-radius: 999px; background: rgba(0, 0, 0, .22); border: 1px solid rgba(255, 255, 255, .07); color: var(--text-muted); cursor: text; transition: border-color .15s, background .15s; }
+.sb-busca:focus-within { border-color: color-mix(in srgb, var(--sb-acc) 60%, transparent); background: rgba(0, 0, 0, .3); }
+.sb-busca i { font-size: 12px; }
+.sb-busca input { flex: 1; min-width: 0; width: 100%; background: none; border: none; outline: none; color: var(--text-main); font-size: 12.5px; letter-spacing: .3px; }
+.sb-busca input::placeholder { color: var(--text-muted); text-transform: uppercase; font-size: 10.5px; letter-spacing: 1.4px; }
+.sb-busca kbd { font-family: inherit; font-size: 9px; font-weight: 700; line-height: 1; white-space: nowrap; flex: none; color: var(--text-muted); border: 1px solid rgba(255, 255, 255, .12); border-radius: 5px; padding: 3px 5px; }
+.sb-vazio { display: none; padding: 14px 18px; font-size: 12px; color: var(--text-muted); }
+
+/* Menu: rola só a lista (cabeçalho/usuário/busca ficam fixos) */
+.sidebar-nav { padding: 4px 0 14px; overflow-y: auto; overflow-x: hidden; flex: 1; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .12) transparent;
+  -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 12px, #000 calc(100% - 18px), transparent 100%); mask-image: linear-gradient(180deg, transparent 0, #000 12px, #000 calc(100% - 18px), transparent 100%); }
+.sidebar-nav::-webkit-scrollbar { width: 4px; } .sidebar-nav::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, .12); border-radius: 4px; }
+.nav-section { margin: 0 0 4px; }
+.nav-section + .nav-section { padding-top: 6px; position: relative; }
+.nav-section + .nav-section::before { content: ''; position: absolute; top: 0; left: 18px; right: 18px; height: 1px; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .1), transparent); }
+.nav-section-title { font-size: 9.5px; letter-spacing: 1.8px; font-weight: 800; color: rgba(255, 255, 255, .38); padding: 10px 22px 6px; }
+
+.nav-item { margin: 1px 10px; padding: 7px 10px; gap: 11px; border-radius: 13px; border-left: none; font-size: 13.5px; font-weight: 600; color: rgba(255, 255, 255, .72); min-height: 40px; position: relative;
+  transition: background var(--ss-t-rapido, .15s) var(--ss-suave, ease), color var(--ss-t-rapido, .15s) var(--ss-suave, ease), transform var(--ss-t-medio, .3s) var(--ss-mola, ease), box-shadow var(--ss-t-medio, .3s) var(--ss-suave, ease); }
+.nav-item i { width: 28px; height: 28px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 12.5px;
+  background: rgba(255, 255, 255, .06); color: rgba(255, 255, 255, .78); transition: background .15s, color .15s; }
+.nav-item:hover { background: rgba(255, 255, 255, .07); color: #fff; border-left-color: transparent; transform: translateX(3px); }
+.nav-item:hover i { background: rgba(255, 255, 255, .12); color: #fff; }
+.nav-item:active { transform: translateX(3px) scale(1.02, .93); transition-duration: .08s; }
+.nav-item.active { color: #141414; font-weight: 800; border-left-color: transparent;
+  background: linear-gradient(135deg, var(--sb-acc), color-mix(in srgb, var(--sb-acc) 72%, #fff));
+  box-shadow: 0 8px 22px color-mix(in srgb, var(--sb-acc) 32%, transparent), inset 0 1px 0 rgba(255, 255, 255, .35); }
+.nav-item.active i { background: rgba(0, 0, 0, .14); color: #141414; }
+.nav-item.active:hover { transform: translateX(0); }
+.nav-item .q-badge { margin-left: auto !important; min-width: 20px; height: 20px; display: inline-flex; align-items: center; justify-content: center; border-radius: 999px !important; font-weight: 800; box-shadow: 0 0 0 3px rgba(248, 81, 73, .18); }
+
+/* Recolhida: só ícones (title = nome) */
+.sidebar.collapsed { width: 68px; }
+.sidebar.collapsed ~ .main-content { margin-left: calc(68px + var(--sb-gap) * 1.5); }
+.sidebar.collapsed .sidebar-header { justify-content: center; padding: 16px 0 8px; }
+.sidebar.collapsed .sidebar-toggle i { transform: rotate(180deg); }
+.sidebar.collapsed .sb-user { justify-content: center; padding: 6px 0; background: none; border: none; }
+.sidebar.collapsed .sb-user > div:not(.sb-avatar), .sidebar.collapsed .sb-busca, .sidebar.collapsed .sb-sep { display: none; }
+.sidebar.collapsed .nav-item { margin: 2px 10px; padding: 6px; justify-content: center; }
+.sidebar.collapsed .nav-section + .nav-section::before { left: 14px; right: 14px; }
+
+@media (max-width: 768px) {
+  .sidebar { transform: translateX(calc(-100% - 24px)); }
+  .sidebar.open { transform: translateX(0); }
+  .overlay { background: rgba(0, 0, 0, .45); -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); }
+}
+@media (prefers-reduced-motion: reduce) { .nav-item, .nav-item:hover, .nav-item:active { transform: none !important; } }
+/* Navegador sem backdrop-filter: vidro mais opaco pra continuar legível */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .sidebar { background: rgba(30, 33, 41, .96); } }

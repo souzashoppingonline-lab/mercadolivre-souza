@@ -38,7 +38,7 @@
     .ad-resp .k { font-size:11px; text-transform:uppercase; letter-spacing:.4px; color:var(--text-muted); font-weight:800; }
     .ad-resp .v { font-size:22px; font-weight:900; margin-top:4px; color:var(--c); }
     .ad-resp .s { font-size:12px; color:var(--text-muted); margin-top:3px; line-height:1.4; }
-    .ad-kpis { display:grid; grid-template-columns:repeat(auto-fill,minmax(170px,1fr)); gap:10px; }
+    .ad-kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:10px; }
     .ad-kpi { background:var(--bg-card2,var(--bg-card)); border:1px solid var(--border); border-radius:12px; padding:12px 14px; }
     .ad-kpi .k { font-size:10.5px; text-transform:uppercase; letter-spacing:.4px; color:var(--text-muted); font-weight:800; display:flex; gap:5px; align-items:center; }
     .ad-kpi .v { font-size:19px; font-weight:900; margin-top:4px; white-space:nowrap; }
@@ -88,6 +88,45 @@
     .ad-modal label { display:block; font-size:12px; color:var(--text-muted); margin-top:10px; } .ad-modal input { width:100%; background:var(--bg-card2,var(--bg-card)); border:1px solid var(--border); color:var(--text-main); border-radius:10px; padding:9px 10px; font-size:14px; margin-top:4px; }
     .ad-aviso { font-size:12px; color:var(--text-muted); background:rgba(167,139,250,.07); border:1px dashed rgba(167,139,250,.35); border-radius:10px; padding:9px 12px; margin-bottom:14px; line-height:1.5; }
     .aba { display:none; } .aba.on { display:block; }
+    /* ── v197.39 — os 20 princípios do front (.claude/frontend.md). Só visual/interação: dados e backend iguais. ── */
+    /* Slow in/out + timing: toda transição usa os tokens --ss-t-* / --ss-suave (nada linear). Appeal: mesmos raios/cores. */
+    .ad-chip, .ad-btn, .classes .c, .ad-resp .b, .ad-kpi, .ad-tabs button, .ad-t tbody tr td { transition: border-color var(--ss-t-rapido) var(--ss-suave), color var(--ss-t-rapido) var(--ss-suave), background var(--ss-t-medio) var(--ss-suave), transform var(--ss-t-medio) var(--ss-mola); }
+    /* Fitts + área de clique: alvo ≥ 32 px no desktop, ≥ 44 px no toque; ação principal maior. */
+    .ad-chip, .ad-btn { min-height:34px; } .ad-top select { min-height:34px; }
+    @media (pointer:coarse) { .ad-chip, .ad-btn, .ad-top select, .ad-filtros input { min-height:44px; } }
+    .ad-btn.grande { padding:12px 20px; font-size:14px; border-radius:12px; }
+    .ad-btn.leve { background:transparent; }
+    /* Hick: 4 períodos mais usados à vista + "Mais ▾" com os outros. Jakob: menu suspenso padrão (Esc/clique fora fecha). */
+    .ad-mais { position:relative; }
+    .ad-menu { display:none; position:absolute; top:calc(100% + 6px); left:0; z-index:50; background:var(--bg-card); border:1px solid var(--border); border-radius:12px; padding:6px; min-width:180px; box-shadow:0 10px 28px rgba(0,0,0,.35); }
+    .ad-menu.on { display:block; }
+    .ad-menu button { display:block; width:100%; text-align:left; background:none; border:none; color:var(--text-main); padding:10px 12px; border-radius:8px; font-size:13px; font-weight:700; cursor:pointer; min-height:38px; }
+    .ad-menu button:hover, .ad-menu button.on { background:rgba(167,139,250,.14); color:#c4b5fd; }
+    /* Abas: indicador desliza de uma aba à outra (pose to pose: só a pose inicial e a final, o navegador faz o meio, com mola). */
+    .ad-tabs { position:relative; } .ad-tabs button { border-bottom-color:transparent !important; }
+    .ad-ind { position:absolute; bottom:0; height:3px; border-radius:3px 3px 0 0; background:var(--ads); transition:left var(--ss-t-medio) var(--ss-mola), width var(--ss-t-medio) var(--ss-mola); pointer-events:none; }
+    /* Staging: ao trocar de aba o conteúdo entra suave (slow out) — uma coisa por vez, sem tudo pulando. */
+    @keyframes ad-entra { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:none; } }
+    .aba.on { animation: ad-entra var(--ss-t-medio) var(--ss-chega) both; }
+    /* Doherty: carregando > 400 ms → os dados antigos ficam (esmaecidos) em vez de tela vazia; 1ª carga = esqueleto. */
+    .content-area.ad-esperando .aba { opacity:.55; transition:opacity var(--ss-t-medio) var(--ss-suave); pointer-events:none; }
+    @keyframes ad-pulsa { 0%,100% { opacity:.45; } 50% { opacity:.9; } }
+    .esq { background:rgba(148,163,184,.14); border-radius:10px; animation:ad-pulsa 1.2s var(--ss-suave) infinite; }
+    /* Miller: indicadores em 2 grupos de até 7 (dinheiro × funil) em vez de 13 soltos. */
+    .ad-grupo { font-size:11px; text-transform:uppercase; letter-spacing:.5px; color:var(--text-muted); font-weight:800; margin:4px 0 8px; }
+    .ad-grupo + .ad-kpis { margin-bottom:14px; }
+    /* Hover com leve esticada (squash and stretch) nos cartões clicáveis. */
+    .classes .c:hover, .ad-resp .b:hover { transform:scale(1.015, 1.03); }
+    .classes .c:active { transform:scale(1.05, .92); transition-duration:.08s; }   /* squash ao apertar (antecipação do clique) */
+    .ad-tabs .bdg { display:inline-block; }
+    /* Arcos: "fichinha" que voa em curva do cartão de classificação até a aba Campanhas. */
+    .ad-voo { position:fixed; z-index:9999; pointer-events:none; border-radius:999px; padding:4px 10px; font-size:12px; font-weight:900; color:#fff; box-shadow:0 6px 14px rgba(0,0,0,.35); }
+    .ad-modal .box { position:relative; }
+    .ad-x { position:absolute; top:10px; right:10px; background:none; border:none; color:var(--text-muted); font-size:18px; cursor:pointer; border-radius:10px; }
+    .ad-x:hover { color:var(--text-main); background:rgba(255,255,255,.06); }
+    .ad-modal input.erro { border-color:#f85149; }
+    .ad-modal .dica { font-size:11px; color:var(--text-muted); }
+    .ad-modal .acoes { display:flex; gap:8px; justify-content:flex-end; margin-top:16px; }
   </style>
 </head>
 <body>
@@ -99,26 +138,30 @@
 
       <div class="ad-top">
         <div class="ad-chips" id="adPeriodos">
-          <button class="ad-chip" data-p="hoje">Hoje</button><button class="ad-chip" data-p="ontem">Ontem</button>
-          <button class="ad-chip on" data-p="7d">Últimos 7 dias</button><button class="ad-chip" data-p="15d">15 dias</button><button class="ad-chip" data-p="30d">30 dias</button>
-          <button class="ad-chip" data-p="mes">Mês atual</button><button class="ad-chip" data-p="mes_ant">Mês anterior</button><button class="ad-chip" data-p="custom">Personalizado</button>
+          <button class="ad-chip ss-press" data-p="hoje">Hoje</button>
+          <button class="ad-chip ss-press on" data-p="7d">Últimos 7 dias</button><button class="ad-chip ss-press" data-p="30d">30 dias</button>
+          <button class="ad-chip ss-press" data-p="mes">Mês atual</button>
+          <div class="ad-mais"><button class="ad-chip ss-press" id="adMaisBtn" aria-haspopup="true" aria-expanded="false">Mais ▾</button>
+            <div class="ad-menu" id="adMaisMenu" role="menu"><button data-p="ontem" role="menuitem">Ontem</button><button data-p="15d" role="menuitem">15 dias</button>
+              <button data-p="mes_ant" role="menuitem">Mês anterior</button><button data-p="custom" role="menuitem">Personalizado…</button></div></div>
         </div>
-        <div class="ad-custom" id="adCustom"><input type="date" id="adDe"><span style="color:var(--text-muted)">até</span><input type="date" id="adAte"><button class="ad-btn" onclick="carregar()">Aplicar</button></div>
+        <div class="ad-custom" id="adCustom"><input type="date" id="adDe"><span style="color:var(--text-muted)">até</span><input type="date" id="adAte"><button class="ad-btn prim ss-press" onclick="carregar()">Aplicar</button></div>
         <select id="adLoja" title="Conta do Mercado Livre"><option value="">Todas as contas (consolidado)</option></select>
         <div class="ad-sync"><span class="pill" id="adSyncTxt">—</span>
-          <button class="ad-btn" onclick="sincronizar()" title="Pede ao servidor uma sincronização agora"><i class="fas fa-rotate"></i> Sincronizar</button>
-          <button class="ad-btn" onclick="abrirMetas()"><i class="fas fa-sliders"></i> Metas</button></div>
+          <button class="ad-btn ss-press" id="adSyncBtn" onclick="sincronizar()" title="Pede ao servidor uma sincronização agora"><i class="fas fa-rotate"></i> Sincronizar</button>
+          <button class="ad-btn leve ss-press" onclick="abrirMetas()" title="Metas de ACOS/ROAS usadas na classificação e nos alertas"><i class="fas fa-sliders"></i> Metas</button></div>
       </div>
 
       <div class="ad-tabs" id="adTabs">
         <button class="on" data-a="painel">📊 Painel</button><button data-a="campanhas">🎯 Campanhas</button><button data-a="produtos">📦 Produtos</button>
-        <button data-a="evolucao">📈 Evolução</button><button data-a="ia">🧠 Analista IA</button><button data-a="alertas">🚨 Alertas <span class="bdg" id="adAlBdg" style="display:none"></span></button>
+        <button data-a="evolucao">📈 Evolução</button><button data-a="ia">🧠 Analista IA</button><button data-a="alertas">🚨 Alertas <span class="bdg ss-solido" id="adAlBdg" style="display:none"></span></button>
+        <span class="ad-ind" id="adInd"></span>
       </div>
 
       <!-- PAINEL -->
       <div class="aba on" id="aba-painel">
         <div class="ad-resp" id="adResp"></div>
-        <div class="ad-card"><h3>📊 Indicadores do período <small id="adPerLbl"></small></h3><div class="ad-kpis" id="adKpis"></div></div>
+        <div class="ad-card"><h3>📊 Indicadores do período <small id="adPerLbl"></small></h3><div id="adKpis"></div></div>
         <div class="ad-cols">
           <div class="ad-card fin"><h3>💰 Quanto sobra depois de tudo <small>vendas dos anúncios que estão no ADS</small></h3><div id="adFin"></div></div>
           <div class="ad-card"><h3>🏷️ Classificação das campanhas <small>clique para filtrar</small></h3><div class="classes" id="adClasses"></div>
@@ -132,7 +175,7 @@
         <div class="ad-filtros">
           <div class="ad-chips" id="adStatus"><button class="ad-chip on" data-s="">Todas</button><button class="ad-chip" data-s="active">Ativas</button><button class="ad-chip" data-s="paused">Pausadas</button><button class="ad-chip" data-s="outro">Encerradas</button></div>
           <div class="ad-chips" id="adClasseF"></div>
-          <input id="adBuscaC" placeholder="🔎 Buscar campanha ou ID…">
+          <input id="adBuscaC" type="search" placeholder="🔎 Buscar campanha ou ID…">
         </div>
         <div class="tbl-wrap"><table class="ad-t" id="adTabC"></table></div>
         <div style="font-size:11.5px;color:var(--text-muted);margin-top:8px">TACOS = investimento ÷ faturamento TOTAL dos anúncios da campanha (vendas com e sem ADS). Lucro estimado = faturamento atribuído × margem de contribuição de cada produto − investimento.</div>
@@ -140,7 +183,7 @@
 
       <!-- PRODUTOS -->
       <div class="aba" id="aba-produtos">
-        <div class="ad-filtros"><div class="ad-chips" id="adDestF"></div><input id="adBuscaP" placeholder="🔎 Buscar produto, MLB, SKU ou campanha…"></div>
+        <div class="ad-filtros"><div class="ad-chips" id="adDestF"></div><input id="adBuscaP" type="search" placeholder="🔎 Buscar produto, MLB, SKU ou campanha…"></div>
         <div class="tbl-wrap"><table class="ad-t" id="adTabP"></table></div>
         <div style="font-size:11.5px;color:var(--text-muted);margin-top:8px">Margem de contribuição = vendas do anúncio no período (todas) − custo do produto − imposto − tarifa − frete (memória de margem do Financeiro). Lucro após ADS = margem − investimento. <b>ACOS limite</b> = margem %: acima disso cada venda do ADS dá prejuízo.</div>
       </div>
@@ -160,7 +203,7 @@
       <!-- IA -->
       <div class="aba" id="aba-ia">
         <div class="ad-aviso">🧠 O Analista de ADS lê <b>só os números calculados aqui</b> (campanhas, produtos, margem e alertas do período e da conta selecionados) e devolve recomendações com evidência e impacto em R$. Ele não inventa dado: se faltar informação, diz que faltou.</div>
-        <div style="display:flex;gap:10px;align-items:center;margin-bottom:14px;flex-wrap:wrap"><button class="ad-btn prim" id="adIaBtn" onclick="gerarIa()"><i class="fas fa-wand-magic-sparkles"></i> Gerar análise do período</button><span id="adIaInfo" style="font-size:12px;color:var(--text-muted)"></span></div>
+        <div style="display:flex;gap:10px;align-items:center;margin-bottom:14px;flex-wrap:wrap"><button class="ad-btn prim grande ss-press" id="adIaBtn" onclick="gerarIa()"><i class="fas fa-wand-magic-sparkles"></i> Gerar análise do período</button><span id="adIaInfo" style="font-size:12px;color:var(--text-muted)"></span></div>
         <div id="adIa"></div>
       </div>
 
@@ -173,23 +216,26 @@
   </main>
 </div>
 
-<div class="ad-modal" id="adMetas"><div class="box">
-  <h3 style="margin:0 0 4px">⚙️ Metas de ADS</h3><div style="font-size:12px;color:var(--text-muted)">Usadas na classificação e nos alertas.</div>
-  <label>ACOS máximo (%)<input id="mAcos" inputmode="decimal"></label>
-  <label>ROAS meta<input id="mRoas" inputmode="decimal"></label>
-  <label>Gasto mínimo para "sem resultado" (R$)<input id="mGasto" inputmode="decimal"></label>
-  <label>Alerta de CPC: subiu mais que (%)<input id="mCpc" inputmode="decimal"></label>
-  <label>Alerta de conversão: caiu mais que (%)<input id="mConv" inputmode="decimal"></label>
-  <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px"><button class="ad-btn" onclick="fecharMetas()">Cancelar</button><button class="ad-btn prim" onclick="salvarMetas()">Salvar</button></div>
-</div></div>
+<div class="ad-modal" id="adMetas" role="dialog" aria-modal="true" aria-labelledby="adMetasTit"><form class="box" id="adMetasBox" onsubmit="event.preventDefault();salvarMetas()">
+  <button type="button" class="ad-x alvo-fitts" onclick="fecharMetas()" aria-label="Fechar">×</button>
+  <h3 style="margin:0 0 4px" id="adMetasTit">⚙️ Metas de ADS</h3><div style="font-size:12px;color:var(--text-muted)">Usadas na classificação e nos alertas. Pode digitar <b>5</b>, <b>5%</b>, <b>5,5</b> ou <b>R$ 20</b>.</div>
+  <label>ACOS máximo (%)<input id="mAcos" inputmode="decimal" autocomplete="off"></label>
+  <label>ROAS meta<input id="mRoas" inputmode="decimal" autocomplete="off"></label>
+  <label>Gasto mínimo para "sem resultado" (R$)<input id="mGasto" inputmode="decimal" autocomplete="off"></label>
+  <label>Alerta de CPC: subiu mais que (%)<input id="mCpc" inputmode="decimal" autocomplete="off"></label>
+  <label>Alerta de conversão: caiu mais que (%)<input id="mConv" inputmode="decimal" autocomplete="off"></label>
+  <div class="acoes"><button type="button" class="ad-btn leve ss-press" onclick="fecharMetas()">Cancelar</button><button type="submit" class="ad-btn prim grande ss-press" id="adMetasSalvar">Salvar</button></div>
+</form></div>
 
 <script src="../js/db.js"></script>
 <script src="../js/toast.js"></script>
+<script src="../js/motion.js"></script>
+<script src="../js/ux.js"></script>
 <script src="../js/websocket.js"></script>
 <script src="../js/layout.js"></script>
 <script src="../js/sidebar.js"></script>
 <script>
-// ── ADS Campanha ML (v197.38) — lê /api/ml-ads (banco). Nada aqui chama o Mercado Livre direto.
+// ── ADS Campanha ML (v197.38; v197.39 = os 20 princípios do front, só visual) — lê /api/ml-ads (banco). Nada aqui chama o Mercado Livre direto.
 const BRL = n => n == null ? '—' : new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(n) || 0);
 const BRLk = n => { n = Number(n) || 0; const a = Math.abs(n); return (n < 0 ? '-' : '') + 'R$ ' + (a >= 1e6 ? (a / 1e6).toFixed(1).replace('.', ',') + 'mi' : a >= 1000 ? (a / 1000).toFixed(1).replace('.', ',') + 'k' : a.toFixed(0)); };
 const INT = n => n == null ? '—' : Math.round(Number(n) || 0).toLocaleString('pt-BR');
@@ -213,11 +259,20 @@ function params() {
   if (PER === 'custom') { p.de = document.getElementById('adDe').value; p.ate = document.getElementById('adAte').value; }
   return p;
 }
+// Doherty: 1ª carga mostra esqueleto; recargas mantêm os dados antigos e só esmaecem se passar de 400 ms.
+function esqueleto() {
+  document.getElementById('adResp').innerHTML = [0, 1, 2, 3].map(() => '<div class="b esq" style="height:104px;border:none"></div>').join('');
+  document.getElementById('adKpis').innerHTML = '<div class="ad-kpis">' + Array.from({ length: 7 }, () => '<div class="ad-kpi esq" style="height:74px;border:none"></div>').join('') + '</div>';
+}
+let carregandoT = null;
 async function carregar() {
-  document.getElementById('adKpis').innerHTML = '<div class="vazio" style="grid-column:1/-1">Carregando…</div>';
+  const area = document.querySelector('.content-area');
+  if (!D) esqueleto();
+  clearTimeout(carregandoT); carregandoT = setTimeout(() => area.classList.add('ad-esperando'), UX.DOHERTY_MS);
   const r = await DB.mlAdsResumo(params());
-  if (!r || r.error) { document.getElementById('adKpis').innerHTML = `<div class="vazio" style="grid-column:1/-1">⚠️ ${esc((r && r.error) || 'Falha ao carregar')}</div>`; return; }
-  D = r; salvarPref();
+  clearTimeout(carregandoT); area.classList.remove('ad-esperando');
+  if (!r || r.error) { document.getElementById('adKpis').innerHTML = `<div class="vazio">⚠️ ${esc((r && r.error) || 'Falha ao carregar')}</div>`; Toast.erro('ADS Campanha ML', (r && r.error) || DB.lastError || 'falha ao carregar'); return; }
+  D = r; salvarPref(); novoDado = true;
   const lojaSel = document.getElementById('adLoja');
   if (lojaSel.options.length <= 1 && r.porLoja) {
     const todas = (r.sync.lojas || []).length ? r.sync.lojas : r.porLoja;
@@ -231,6 +286,11 @@ function render() {
   if (!D) return;
   document.getElementById('adPerLbl').textContent = `— ${dataBR(D.periodo.de)}${D.periodo.de !== D.periodo.ate ? ' a ' + dataBR(D.periodo.ate) : ''} · comparado a ${dataBR(D.periodo.anterior.de)}${D.periodo.anterior.de !== D.periodo.anterior.ate ? ' a ' + dataBR(D.periodo.anterior.ate) : ''}`;
   ({ painel: renderPainel, campanhas: renderCampanhas, produtos: renderProdutos, evolucao: renderEvolucao, ia: renderIa, alertas: renderAlertas })[ABA]();
+}
+let novoDado = false;
+// Staging + squash/anticipation: as 4 respostas (o que mais importa) caem uma a uma; o emoji delas faz a ação secundária.
+function entrarRespostas() {
+  document.querySelectorAll('#adResp .b').forEach((el, i) => { el.style.opacity = '0'; setTimeout(() => { el.style.opacity = ''; Motion.aplicar(el, 'ss-drop'); }, i * 70); });
 }
 
 // ── Painel ──
@@ -246,16 +306,20 @@ function renderPainel() {
   const escala = c.filter(x => x.classe === 'ESCALA'), cortar = c.filter(x => x.classe === 'SEM_RESULTADO' || x.classe === 'PREJUIZO');
   const topG = ganho.slice().sort((a, b) => b.lucro_apos_ads - a.lucro_apos_ads)[0], topP = perda.slice().sort((a, b) => a.lucro_apos_ads - b.lucro_apos_ads)[0];
   document.getElementById('adResp').innerHTML = `
-    <div class="b" style="--c:#3fb950"><div class="k">💚 Onde ganhamos</div><div class="v">${BRL(somaL(ganho))}</div><div class="s">${ganho.length} produto(s) com lucro após ADS${topG ? `<br>maior: <b>${esc(topG.titulo.slice(0, 38))}</b> (${BRL(topG.lucro_apos_ads)})` : ''}</div></div>
-    <div class="b" style="--c:#f85149"><div class="k">🩸 Onde perdemos</div><div class="v">${BRL(somaL(perda))}</div><div class="s">${perda.length} produto(s) no prejuízo após ADS${topP ? `<br>pior: <b>${esc(topP.titulo.slice(0, 38))}</b> (${BRL(topP.lucro_apos_ads)})` : ''}</div></div>
-    <div class="b" style="--c:#a78bfa"><div class="k">🚀 Onde investir mais</div><div class="v">${escala.length} campanha(s)</div><div class="s">em ESCALA — bom ROAS, vendas e margem positiva${escala[0] ? `<br>ex.: <b>${esc(escala.sort((a, b) => b.lucro_ads - a.lucro_ads)[0].nome.slice(0, 38))}</b>` : ''}</div></div>
-    <div class="b" style="--c:#f59e0b"><div class="k">✂️ Onde cortar</div><div class="v">${BRL(cortar.reduce((s, x) => s + x.investimento, 0))}</div><div class="s">gasto em ${cortar.length} campanha(s) sem resultado ou no prejuízo</div></div>`;
-  const K = [['💸', 'Investimento', BRL(t.investimento), var1(v.investimento, false)], ['💰', 'Faturamento atribuído', BRL(t.faturamento_ads), var1(v.faturamento_ads)],
-    ['🛒', 'Vendas via ADS', INT(t.vendas), var1(v.vendas)], ['📈', 'ROAS', DEC(t.roas, 1), var1(v.roas)], ['🎯', 'ACOS', PCT(t.acos), var1(v.acos, false)],
-    ['🧮', 'TACOS', PCT(t.tacos), var1(v.tacos, false)], ['💲', 'CPC médio', BRL(t.cpc), var1(v.cpc, false)], ['👆', 'CTR médio', PCT(t.ctr, 2), var1(v.ctr)],
-    ['👀', 'Impressões', INT(t.impressoes), var1(v.impressoes)], ['🖱️', 'Cliques', INT(t.cliques), var1(v.cliques)], ['✅', 'Conversões', INT(t.conversoes), var1(v.conversoes)],
-    ['🔁', 'Taxa de conversão', PCT(t.taxa_conversao, 2), var1(v.taxa_conversao)], ['🏷️', 'Investimento por venda', BRL(t.investimento_por_venda), var1(v.investimento_por_venda, false)]];
-  document.getElementById('adKpis').innerHTML = K.map(([i, k, val, d]) => `<div class="ad-kpi"><div class="k">${i} ${k}</div><div class="v">${val}</div><div class="d">${d}</div></div>`).join('');
+    <div class="b" style="--c:#3fb950"><div class="k"><span class="ss-sec">💚</span> Onde ganhamos</div><div class="v">${BRL(somaL(ganho))}</div><div class="s">${ganho.length} produto(s) com lucro após ADS${topG ? `<br>maior: <b>${esc(topG.titulo.slice(0, 38))}</b> (${BRL(topG.lucro_apos_ads)})` : ''}</div></div>
+    <div class="b" style="--c:#f85149"><div class="k"><span class="ss-sec">🩸</span> Onde perdemos</div><div class="v">${BRL(somaL(perda))}</div><div class="s">${perda.length} produto(s) no prejuízo após ADS${topP ? `<br>pior: <b>${esc(topP.titulo.slice(0, 38))}</b> (${BRL(topP.lucro_apos_ads)})` : ''}</div></div>
+    <div class="b" style="--c:#a78bfa"><div class="k"><span class="ss-sec">🚀</span> Onde investir mais</div><div class="v">${escala.length} campanha(s)</div><div class="s">em ESCALA — bom ROAS, vendas e margem positiva${escala[0] ? `<br>ex.: <b>${esc(escala.sort((a, b) => b.lucro_ads - a.lucro_ads)[0].nome.slice(0, 38))}</b>` : ''}</div></div>
+    <div class="b" style="--c:#f59e0b"><div class="k"><span class="ss-sec">✂️</span> Onde cortar</div><div class="v">${BRL(cortar.reduce((s, x) => s + x.investimento, 0))}</div><div class="s">gasto em ${cortar.length} campanha(s) sem resultado ou no prejuízo</div></div>`;
+  // Miller: 13 indicadores viram 2 grupos (dinheiro × funil), cada um com até 7.
+  const DINHEIRO = [['💸', 'Investimento', BRL(t.investimento), var1(v.investimento, false)], ['💰', 'Faturamento atribuído', BRL(t.faturamento_ads), var1(v.faturamento_ads)],
+    ['📈', 'ROAS', DEC(t.roas, 1), var1(v.roas)], ['🎯', 'ACOS', PCT(t.acos), var1(v.acos, false)], ['🧮', 'TACOS', PCT(t.tacos), var1(v.tacos, false)],
+    ['🏷️', 'Investimento por venda', BRL(t.investimento_por_venda), var1(v.investimento_por_venda, false)]];
+  const FUNIL = [['👀', 'Impressões', INT(t.impressoes), var1(v.impressoes)], ['🖱️', 'Cliques', INT(t.cliques), var1(v.cliques)], ['👆', 'CTR médio', PCT(t.ctr, 2), var1(v.ctr)],
+    ['💲', 'CPC médio', BRL(t.cpc), var1(v.cpc, false)], ['✅', 'Conversões', INT(t.conversoes), var1(v.conversoes)], ['🔁', 'Taxa de conversão', PCT(t.taxa_conversao, 2), var1(v.taxa_conversao)],
+    ['🛒', 'Vendas via ADS', INT(t.vendas), var1(v.vendas)]];
+  const grade = K => '<div class="ad-kpis">' + K.map(([i, k, val, d]) => `<div class="ad-kpi"><div class="k">${i} ${k}</div><div class="v">${val}</div><div class="d">${d}</div></div>`).join('') + '</div>';
+  document.getElementById('adKpis').innerHTML = `<div class="ad-grupo">💰 Dinheiro</div>${grade(DINHEIRO)}<div class="ad-grupo">🔎 Funil — da impressão à venda</div>${grade(FUNIL)}`;
+  if (novoDado) { novoDado = false; entrarRespostas(); }
   const f = D.financeiro, l = (r, v2, neg, cls = '') => `<div class="row ${cls}"><span>${r}</span><span class="${neg ? 'neg' : ''}">${neg && v2 ? '−' : ''}${BRL(Math.abs(v2 || 0))}</span></div>`;
   document.getElementById('adFin').innerHTML = f.vendas_com_margem ? `${l('🧾 Faturamento (todas as vendas desses anúncios)', f.faturamento)}${l('📦 Custo do produto', f.custo_produto, true)}${l('🏛️ Impostos', f.impostos, true)}${l('🏷️ Tarifas do marketplace', f.tarifas, true)}${l('🚚 Frete subsidiado', f.frete, true)}
       ${l('= Margem de contribuição', f.margem_contribuicao, false, 'tot')}${l('📣 Investimento em ADS', f.investimento_ads, true)}
@@ -263,7 +327,7 @@ function renderPainel() {
       <div class="nota">${f.vendas_com_margem} venda(s) com margem calculada${f.vendas_sem_custo ? ` · ⚠️ ${f.vendas_sem_custo} sem custo cadastrado (margem inflada)` : ''}. Estimativa antes das despesas fixas. <b>Faturamento atribuído ao ADS não é faturamento incremental nem dinheiro recebido</b>: o ML atribui ao ADS vendas que poderiam acontecer sem ele.</div>`
     : '<div class="vazio">Sem vendas com margem calculada no período (a memória de margem do Financeiro é atualizada às 05:35).</div>';
   document.getElementById('adClasses').innerHTML = CLASSES.map(([k, rot, cor]) => { const a = c.filter(x => x.classe === k);
-    return `<div class="c" style="border-color:${cor}40" onclick="fClasse='${k}';setAba('campanhas')"><small>${rot}</small><b style="color:${cor}">${a.length}</b><small>${BRL(a.reduce((s, x) => s + x.investimento, 0))} investido</small></div>`; }).join('');
+    return `<div class="c ss-press" style="border-color:${cor}40" role="button" tabindex="0" onclick="irParaClasse(this,'${k}','${cor}')" onkeydown="if(event.key==='Enter')irParaClasse(this,'${k}','${cor}')"><small>${rot}</small><b style="color:${cor}">${a.length}</b><small>${BRL(a.reduce((s, x) => s + x.investimento, 0))} investido</small></div>`; }).join('');
   document.getElementById('adLojas').innerHTML = `<thead><tr><th class="txt">Conta</th><th>Investimento</th><th>Fat. atribuído</th><th>Vendas</th><th>ROAS</th><th>ACOS</th><th>TACOS</th><th>Lucro após ADS</th><th class="txt">Sincronização</th></tr></thead><tbody>${D.porLoja.map(x => `<tr>
     <td><b>${esc(x.loja)}</b></td><td>${BRL(x.investimento)}</td><td>${BRL(x.faturamento_ads)}</td><td>${INT(x.vendas)}</td><td>${DEC(x.roas, 1)}</td><td>${PCT(x.acos)}</td><td>${PCT(x.tacos)}</td>
     <td style="color:${x.lucro_apos_ads >= 0 ? '#3fb950' : '#f85149'};font-weight:800">${BRL(x.lucro_apos_ads)}</td>
@@ -275,15 +339,19 @@ function th(cols, ord, fn) { return '<thead><tr>' + cols.map(([k, rot, txt]) => 
 function ordenar(lista, ord) { return lista.slice().sort((a, b) => { const x = a[ord.k], y = b[ord.k]; if (typeof x === 'string' || typeof y === 'string') return (ord.asc ? 1 : -1) * String(x || '').localeCompare(String(y || '')); return (ord.asc ? 1 : -1) * ((x ?? -Infinity) - (y ?? -Infinity)); }); }
 function ordC_(k) { ordC = { k, asc: ordC.k === k ? !ordC.asc : false }; renderCampanhas(); }
 function ordP_(k) { ordP = { k, asc: ordP.k === k ? !ordP.asc : false }; renderProdutos(); }
+// Postel: busca aceita sem acento/maiúscula e MLB com ou sem prefixo/traço ("mlb-123", "123").
+const norm = x => String(x == null ? '' : x).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const soDig = x => String(x == null ? '' : x).replace(/\D/g, '');
+const casa = (q, campos) => { if (!q) return true; const qd = soDig(q); return campos.some(x => norm(x).includes(q) || (qd.length >= 4 && soDig(x).includes(qd))); };
 const stCls = s => s === 'active' ? 'active' : s === 'paused' ? 'paused' : 'outro';
 const stTxt = s => s === 'active' ? '● ativa' : s === 'paused' ? '⏸ pausada' : s ? '■ encerrada' + (/^(finished|closed|deleted|inactive)$/i.test(s) ? '' : ` (${esc(s)})`) : '—';
 
 function renderCampanhas() {
-  document.getElementById('adClasseF').innerHTML = [['', 'Todas classes']].concat(CLASSES.map(c => [c[0], c[1]])).map(([k, r]) => `<button class="ad-chip ${fClasse === k ? 'on' : ''}" onclick="fClasse='${k}';renderCampanhas()">${r}</button>`).join('');
+  document.getElementById('adClasseF').innerHTML = [['', 'Todas classes']].concat(CLASSES.map(c => [c[0], c[1]])).map(([k, r]) => `<button class="ad-chip ss-press ${fClasse === k ? 'on' : ''}" onclick="fClasse='${k}';renderCampanhas()">${r}</button>`).join('');
   document.querySelectorAll('#adStatus .ad-chip').forEach(b => b.classList.toggle('on', b.dataset.s === fStatus));
-  const q = document.getElementById('adBuscaC').value.trim().toLowerCase();
+  const q = norm(document.getElementById('adBuscaC').value.trim());
   const lista = ordenar(D.campanhas.filter(c => (!fStatus || stCls(c.status) === fStatus) && (!fClasse || c.classe === fClasse)
-    && (!q || String(c.nome).toLowerCase().includes(q) || String(c.campaign_id).includes(q))), ordC);
+    && casa(q, [c.nome, c.campaign_id])), ordC);
   const cols = [['nome', 'Campanha', 1], ['status', 'Status', 1], ['classe', 'Classe', 1], ['daily_budget', 'Orçamento/dia'], ['investimento', 'Investimento'], ['faturamento_ads', 'Fat. atribuído'],
     ['vendas', 'Vendas'], ['impressoes', 'Impressões'], ['cliques', 'Cliques'], ['cpc', 'CPC'], ['ctr', 'CTR'], ['acos', 'ACOS'], ['roas', 'ROAS'], ['tacos', 'TACOS'], ['mc_pct', 'Margem %'], ['lucro_ads', 'Lucro estimado']];
   document.getElementById('adTabC').innerHTML = th(cols, ordC, 'ordC_') + '<tbody>' + (lista.length ? lista.map(c => `<tr>
@@ -298,14 +366,14 @@ function renderCampanhas() {
 
 function renderProdutos() {
   document.getElementById('adDestF').innerHTML = [['', 'Todos']].concat(Object.entries(DESTAQUES)).map(([k, r]) => { const n = k ? D.produtos.filter(p => p.destaques.includes(k)).length : D.produtos.length;
-    return `<button class="ad-chip ${fDest === k ? 'on' : ''}" onclick="fDest='${k}';renderProdutos()">${r} <b>${n}</b></button>`; }).join('');
-  const q = document.getElementById('adBuscaP').value.trim().toLowerCase();
-  const lista = ordenar(D.produtos.filter(p => (!fDest || p.destaques.includes(fDest)) && (!q || [p.titulo, p.item_id, p.sku, p.campanha].some(x => String(x || '').toLowerCase().includes(q)))), ordP);
+    return `<button class="ad-chip ss-press ${fDest === k ? 'on' : ''}" onclick="fDest='${k}';renderProdutos()">${r} <b>${n}</b></button>`; }).join('');
+  const q = norm(document.getElementById('adBuscaP').value.trim());
+  const lista = ordenar(D.produtos.filter(p => (!fDest || p.destaques.includes(fDest)) && casa(q, [p.titulo, p.item_id, p.sku, p.campanha])), ordP);
   const cols = [['titulo', 'Produto', 1], ['sku', 'SKU', 1], ['campanha', 'Campanha', 1], ['investimento', 'Investimento'], ['faturamento_ads', 'Fat. atribuído'], ['vendas', 'Vendas ADS'],
     ['roas', 'ROAS'], ['acos', 'ACOS'], ['ctr', 'CTR'], ['taxa_conversao', 'Conversão'], ['mc_pct', 'Margem %'], ['margem_contribuicao', 'Margem R$'], ['lucro_apos_ads', 'Lucro após ADS'], ['destaques', 'Destaques', 1]];
   document.getElementById('adTabP').innerHTML = th(cols, ordP, 'ordP_') + '<tbody>' + (lista.length ? lista.slice(0, 600).map(p => `<tr>
     <td class="txt"><div class="ad-prod">${p.thumb ? `<img src="${esc(p.thumb)}" loading="lazy" onerror="this.outerHTML='<span class=&quot;sf&quot;>📦</span>'">` : '<span class="sf">📦</span>'}<div><div class="nome" style="max-width:260px" title="${esc(p.titulo)}">${esc(p.titulo)}</div>
-      <span class="sub"><a href="anuncio-raio-x.html?item=${encodeURIComponent(p.item_id)}" target="_blank" rel="noopener" style="color:var(--ads)">${esc(p.item_id)}</a> · ${esc(p.loja)}${p.estoque != null ? ` · estoque ${p.estoque}` : ''}</span></div></div></td>
+      <span class="sub"><a href="anuncio-raio-x.html?item=${encodeURIComponent(p.item_id)}" target="_blank" rel="noopener" class="alvo-amplo" style="color:var(--ads)">${esc(p.item_id)}</a> · ${esc(p.loja)}${p.estoque != null ? ` · estoque ${p.estoque}` : ''}</span></div></div></td>
     <td class="txt">${esc(p.sku || '—')}</td><td class="txt"><div class="nome" style="max-width:180px;font-weight:500" title="${esc(p.campanha || '')}">${esc(p.campanha || '—')}</div>${p.n_campanhas > 1 ? `<span class="sub">+${p.n_campanhas - 1} campanha(s)</span>` : ''}</td>
     <td><b>${BRL(p.investimento)}</b></td><td>${BRL(p.faturamento_ads)}</td><td>${INT(p.vendas)}</td><td>${DEC(p.roas, 1)}</td>
     <td style="color:${p.mc_pct != null && p.acos > p.mc_pct ? '#f85149' : ''}" title="ACOS limite (margem): ${p.mc_pct != null ? DEC(p.mc_pct, 1) + '%' : '—'}">${PCT(p.acos)}</td>
@@ -359,15 +427,18 @@ function mostrarIa(a, em) {
   box.innerHTML = `<div class="ia-box"><b>Resumo</b><br>${esc(a.resumo || '')}</div>
     <div class="ia-qs">${Q.map(([k, q]) => `<div><b>${q}</b>${esc((a.respostas || {})[k] || '—')}</div>`).join('')}</div>
     <h3 style="margin:18px 0 10px;font-size:15px">🎯 Recomendações</h3>
-    ${(a.recomendacoes || []).map((r, i) => `<div class="rec"><div class="n">${r.prioridade || i + 1}</div><div><b>${esc(r.acao || '')}</b><div class="ev">🎯 ${esc(r.alvo || '')}${r.loja ? ' · ' + esc(r.loja) : ''} · ${esc(r.tipo || '')}<br>📊 ${esc(r.evidencia || '')}</div></div>
+    ${(a.recomendacoes || []).map((r, i) => `<div class="rec"><div class="n ss-sec">${r.prioridade || i + 1}</div><div><b>${esc(r.acao || '')}</b><div class="ev">🎯 ${esc(r.alvo || '')}${r.loja ? ' · ' + esc(r.loja) : ''} · ${esc(r.tipo || '')}<br>📊 ${esc(r.evidencia || '')}</div></div>
       <div class="imp">${r.impacto_rs != null ? BRL(r.impacto_rs) : '—'}<small>${esc(r.impacto_explicacao || '')}</small></div></div>`).join('') || '<div class="vazio">Sem recomendações.</div>'}`;
 }
 async function gerarIa() {
-  const b = document.getElementById('adIaBtn'); b.disabled = true; b.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Analisando…';
-  const r = await DB.mlAdsGerarAnaliseIa(params());
-  b.disabled = false; b.innerHTML = '<i class="fas fa-wand-magic-sparkles"></i> Gerar análise do período';
+  // Doherty: o botão responde na hora (afunda + desabilita); o "girando" só aparece se passar de 400 ms.
+  const b = document.getElementById('adIaBtn'); b.innerHTML = 'Analisando… pode levar alguns segundos';
+  const r = await UX.aguardar(b, DB.mlAdsGerarAnaliseIa(params()));
+  b.innerHTML = '<i class="fas fa-wand-magic-sparkles"></i> Gerar análise do período';
   if (!r) { Toast.erro('Analista de ADS', DB.lastError || 'falhou'); return; }
   mostrarIa(r.analise, r.gerado_em);
+  // Staging: o resultado da ação entra em sequência (resumo → recomendações), cada uma cai no lugar.
+  document.querySelectorAll('#adIa .ia-box, #adIa .rec').forEach((el, i) => { el.style.opacity = '0'; setTimeout(() => { el.style.opacity = ''; Motion.aplicar(el, 'ss-drop'); }, i * 80); });
   Toast.show('', '🧠 Análise pronta', `<small>${(r.analise.recomendacoes || []).length} recomendação(ões) para o período</small>`);
 }
 
@@ -376,40 +447,83 @@ let AL = null;
 async function carregarAlertas() {
   const r = await DB.mlAdsAlertas(document.getElementById('adLoja').value);
   AL = r && !r.error ? r : { alertas: [], erro: r && r.error };
-  const n = AL.alertas.length, b = document.getElementById('adAlBdg'); b.style.display = n ? '' : 'none'; b.textContent = n;
+  const n = AL.alertas.length, b = document.getElementById('adAlBdg'), antes = b.textContent; b.style.display = n ? '' : 'none'; b.textContent = n;
+  if (n && String(n) !== antes) Motion.aplicar(b, 'ss-bounce');   // chama atenção 1× quando o número muda (squash + sombra que acompanha)
   if (ABA === 'alertas') renderAlertas();
 }
 function renderAlertas() {
   const box = document.getElementById('adAlertas');
   if (!AL) { box.innerHTML = '<div class="vazio">Carregando…</div>'; return; }
   if (AL.erro) { box.innerHTML = `<div class="vazio">⚠️ ${esc(AL.erro)}</div>`; return; }
-  box.innerHTML = AL.alertas.length ? AL.alertas.map(a => `<div class="al ${a.nivel}"><div style="font-size:20px">${(ROT_ALERTA[a.tipo] || '⚠️').split(' ')[0]}</div><div>
+  box.innerHTML = AL.alertas.length ? AL.alertas.map(a => `<div class="al ${a.nivel}"><div style="font-size:20px" class="ss-sec">${(ROT_ALERTA[a.tipo] || '⚠️').split(' ')[0]}</div><div>
     <span class="t" style="color:${a.nivel === 'alto' ? '#f85149' : '#f59e0b'}">${esc((ROT_ALERTA[a.tipo] || a.tipo).replace(/^\S+\s/, ''))}</span><b>${esc(a.nome || '')}</b><small>${esc(a.loja || '')} · ${esc(a.texto)}</small></div></div>`).join('')
     : '<div class="vazio">✅ Nenhum alerta nos últimos 7 dias.</div>';
 }
 
 // ── Metas / sync ──
-async function abrirMetas() { const r = await DB.mlAdsMetas(); const m = (r && r.metas) || {};
-  document.getElementById('mAcos').value = m.acos_max ?? ''; document.getElementById('mRoas').value = m.roas_meta ?? ''; document.getElementById('mGasto').value = m.gasto_min_sem_venda ?? '';
-  document.getElementById('mCpc').value = m.cpc_alta_pct ?? ''; document.getElementById('mConv').value = m.conv_queda_pct ?? ''; document.getElementById('adMetas').classList.add('on'); }
-function fecharMetas() { document.getElementById('adMetas').classList.remove('on'); }
+const CAMPOS_META = [['mAcos', 'acos_max', 'ACOS máximo'], ['mRoas', 'roas_meta', 'ROAS meta'], ['mGasto', 'gasto_min_sem_venda', 'Gasto mínimo'], ['mCpc', 'cpc_alta_pct', 'Alerta de CPC'], ['mConv', 'conv_queda_pct', 'Alerta de conversão']];
+async function abrirMetas() {
+  const modal = document.getElementById('adMetas'), box = document.getElementById('adMetasBox');
+  modal.classList.add('on'); Motion.aplicar(box, 'ss-pop');   // abre na hora (Doherty) e os valores chegam em seguida
+  const r = await DB.mlAdsMetas(); const m = (r && r.metas) || {};
+  CAMPOS_META.forEach(([id, k]) => { const el = document.getElementById(id); el.value = m[k] != null ? String(m[k]).replace('.', ',') : ''; el.classList.remove('erro'); });
+  document.getElementById('mAcos').focus();
+}
+function fecharMetas() {
+  const modal = document.getElementById('adMetas'); if (!modal.classList.contains('on')) return;
+  Motion.aplicar(document.getElementById('adMetasBox'), 'ss-sai').then(() => modal.classList.remove('on'));   // antecipação: recua e sai
+}
 async function salvarMetas() {
-  const r = await DB.mlAdsSalvarMetas({ acos_max: document.getElementById('mAcos').value, roas_meta: document.getElementById('mRoas').value, gasto_min_sem_venda: document.getElementById('mGasto').value,
-    cpc_alta_pct: document.getElementById('mCpc').value, conv_queda_pct: document.getElementById('mConv').value });
+  // Postel: aceita "5", "5%", "5,5", "R$ 20" — e manda o número já limpo (o servidor recebe o mesmo formato de antes).
+  const corpo = {}, ruins = [];
+  CAMPOS_META.forEach(([id, k, rot]) => { const el = document.getElementById(id), txt = el.value.trim();
+    if (!txt) { el.classList.remove('erro'); return; }
+    const n = UX.numero(txt); el.classList.toggle('erro', !(n > 0)); if (n > 0) corpo[k] = n; else ruins.push(rot); });
+  if (ruins.length) { Toast.erro('Confira ' + ruins.join(', '), 'use um número maior que zero — ex.: 5, 5% ou 5,5'); return; }
+  const r = await UX.aguardar(document.getElementById('adMetasSalvar'), DB.mlAdsSalvarMetas(corpo));
   if (!r) { Toast.erro('Metas não salvas', DB.lastError); return; }
   fecharMetas(); Toast.show('', '⚙️ Metas salvas', `<small>ACOS máx. ${r.metas.acos_max}% · ROAS meta ${r.metas.roas_meta}</small>`); carregar();
 }
 async function sincronizar() {
-  const r = await DB.mlAdsSincronizar();
+  // Anticipation: o ícone gira um pouco para trás antes da volta completa; Doherty: botão responde na hora.
+  const btn = document.getElementById('adSyncBtn');
+  Motion.poses(btn.querySelector('i'), [{ pose: 'repouso', em: 0 }, { pose: 'antecipação', em: .25, r: -35 }, { pose: 'volta', em: 1, r: 360 }], { ms: 450, origem: 'center' });
+  const r = await UX.aguardar(btn, DB.mlAdsSincronizar());
   if (!r) { Toast.erro('Não consegui pedir a sincronização', DB.lastError); return; }
   Toast.show('', '🔄 Sincronização pedida', '<small>O servidor busca os dados do Mercado Livre agora — atualize em ~1 minuto.</small>');
 }
 
 // ── Navegação ──
-function setAba(a) { ABA = a; salvarPref(); document.querySelectorAll('#adTabs button').forEach(b => b.classList.toggle('on', b.dataset.a === a)); document.querySelectorAll('.aba').forEach(x => x.classList.toggle('on', x.id === 'aba-' + a)); render(); }
+// Indicador da aba ativa: pose final calculada, o navegador faz o caminho com mola (pose to pose + slow in/out).
+function moverInd() { const b = document.querySelector('#adTabs button.on'), ind = document.getElementById('adInd');
+  if (!b) return; ind.style.left = b.offsetLeft + 'px'; ind.style.width = b.offsetWidth + 'px'; }
+function setAba(a) { ABA = a; salvarPref(); document.querySelectorAll('#adTabs button').forEach(b => b.classList.toggle('on', b.dataset.a === a)); document.querySelectorAll('.aba').forEach(x => x.classList.toggle('on', x.id === 'aba-' + a)); moverInd(); render(); }
 document.querySelectorAll('#adTabs button').forEach(b => b.onclick = () => setAba(b.dataset.a));
-document.querySelectorAll('#adPeriodos .ad-chip').forEach(b => b.onclick = () => { PER = b.dataset.p; document.querySelectorAll('#adPeriodos .ad-chip').forEach(x => x.classList.toggle('on', x === b));
-  document.getElementById('adCustom').classList.toggle('on', PER === 'custom'); if (PER !== 'custom') carregar(); });
+window.addEventListener('resize', moverInd);
+// Arcos + secondary action: a classe "voa" em curva do cartão até a aba Campanhas; a aba dá um saltinho ao receber.
+function irParaClasse(el, k, cor) {
+  fClasse = k;
+  const tab = document.querySelector('#adTabs button[data-a="campanhas"]'), a = el.getBoundingClientRect(), b = tab.getBoundingClientRect();
+  const voo = document.createElement('div'); voo.className = 'ad-voo'; voo.style.background = cor; voo.textContent = (CLASSES.find(x => x[0] === k) || [0, k])[1];
+  voo.style.left = (a.left + a.width / 2 - 40) + 'px'; voo.style.top = (a.top + 8) + 'px'; document.body.appendChild(voo);
+  Motion.arco(voo, b.left + b.width / 2 - (a.left + a.width / 2), b.top - a.top, { altura: 90 }).then(() => { voo.remove(); Motion.aplicar(tab, 'ss-salto'); setAba('campanhas'); });
+}
+// Períodos — Hick: 4 à vista + "Mais ▾". Jakob: menu fecha com Esc, clique fora ou ao escolher.
+const ROT_PER = { hoje: 'Hoje', '7d': 'Últimos 7 dias', '30d': '30 dias', mes: 'Mês atual', ontem: 'Ontem', '15d': '15 dias', mes_ant: 'Mês anterior', custom: 'Personalizado' };
+function marcarPeriodo() {
+  const noMenu = !!document.querySelector(`#adMaisMenu [data-p="${PER}"]`), mais = document.getElementById('adMaisBtn');
+  document.querySelectorAll('#adPeriodos [data-p]').forEach(x => x.classList.toggle('on', x.dataset.p === PER));
+  mais.classList.toggle('on', noMenu); mais.textContent = (noMenu ? ROT_PER[PER] : 'Mais') + ' ▾';
+  document.getElementById('adCustom').classList.toggle('on', PER === 'custom');
+}
+function menuMais(abrir) { const m = document.getElementById('adMaisMenu'), btn = document.getElementById('adMaisBtn');
+  const on = abrir == null ? !m.classList.contains('on') : abrir; m.classList.toggle('on', on); btn.setAttribute('aria-expanded', on); if (on) Motion.aplicar(m, 'ss-pop'); }
+document.getElementById('adMaisBtn').onclick = (e) => { e.stopPropagation(); menuMais(); };
+document.querySelectorAll('#adPeriodos [data-p]').forEach(b => b.onclick = () => { PER = b.dataset.p; menuMais(false); marcarPeriodo(); if (PER !== 'custom') carregar(); else document.getElementById('adDe').focus(); });
+document.addEventListener('click', (e) => { if (!e.target.closest('.ad-mais')) menuMais(false); });
+document.getElementById('adMetas').addEventListener('mousedown', (e) => { if (e.target.id === 'adMetas') fecharMetas(); });   // clique fora fecha
+document.addEventListener('keydown', (e) => { if (e.key !== 'Escape') return; menuMais(false); fecharMetas(); });
+['adDe', 'adAte'].forEach(id => document.getElementById(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') carregar(); }));
 document.querySelectorAll('#adStatus .ad-chip').forEach(b => b.onclick = () => { fStatus = b.dataset.s; renderCampanhas(); });
 document.getElementById('adLoja').onchange = () => carregar();
 document.getElementById('adBuscaC').oninput = () => renderCampanhas();
@@ -417,9 +531,9 @@ document.getElementById('adBuscaP').oninput = () => renderProdutos();
 (function init() {
   const hoje = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
   document.getElementById('adAte').value = hoje; document.getElementById('adDe').value = hoje.slice(0, 8) + '01';
-  document.querySelectorAll('#adPeriodos .ad-chip').forEach(x => x.classList.toggle('on', x.dataset.p === PER));
-  document.getElementById('adCustom').classList.toggle('on', PER === 'custom');
+  marcarPeriodo();
   document.querySelectorAll('#adTabs button').forEach(b => b.classList.toggle('on', b.dataset.a === ABA)); document.querySelectorAll('.aba').forEach(x => x.classList.toggle('on', x.id === 'aba-' + ABA));
+  requestAnimationFrame(moverInd);
   carregar();
 })();
 </script>

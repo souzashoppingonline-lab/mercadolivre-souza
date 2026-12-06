@@ -538,9 +538,9 @@ function injectPanel() {
 
 // #6 Histórico de preço: busca no servidor (snapshots v58) e desenha o mini-gráfico.
 function loadPriceHistory(mlb) {
-  chrome.storage.local.get(['apiUrl'], ({ apiUrl }) => {
+  chrome.storage.local.get(['apiUrl', 'extKey'], ({ apiUrl, extKey }) => {
     const api = (apiUrl && apiUrl.trim()) || 'https://multimixvendas.duckdns.org';
-    fetch(`${api}/extension/monitor/${encodeURIComponent(mlb)}`)
+    fetch(`${api}/extension/monitor/${encodeURIComponent(mlb)}`, { headers: { 'X-Extension-Key': extKey || '' } })
       .then((r) => r.json())
       .then((d) => {
         const box = document.getElementById('fe-pricehist');

@@ -8,6 +8,8 @@ const pool = require('../db/pool');
 const env = require('../config/env');
 const { getAuthorizationUrl, exchangeCodeForToken, baseUrl } = require('../marketplaces/shopee/shopeeClient');
 
+// Tudo que vem da URL/erro e vai pro HTML passa por escHtml (XSS refletido — segurança, 06/12/2026).
+const escHtml = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const router = express.Router();
 
 const DIAG_STYLE = `body{font-family:sans-serif;background:#1a1d23;color:#f0f0f0;max-width:680px;margin:40px auto;padding:24px}
@@ -114,8 +116,8 @@ router.get('/callback', async (req, res) => {
     res.send(`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Shopee autorizada</title>
       <style>${DIAG_STYLE}</style></head><body>
       <h2>✅ Loja Shopee autorizada</h2>
-      <p>shop_id <code>${shopId}</code> conectado (store interno <code>${storeId}</code>).</p>
-      ${queryPartnerId ? `<p>⚠️ Partner ID específico <code>${queryPartnerId}</code> associado a essa loja.</p>` : ''}
+      <p>shop_id <code>${escHtml(shopId)}</code> conectado (store interno <code>${escHtml(storeId)}</code>).</p>
+      ${queryPartnerId ? `<p>⚠️ Partner ID específico <code>${escHtml(queryPartnerId)}</code> associado a essa loja.</p>` : ''}
       <p>Reinicie o worker (<code>ml-worker-novo</code>) para essa conta começar a sincronizar — ainda sem hot-reload (mesma limitação da Amazon, ver .claude/todo.md).</p>
       </body></html>`);
   } catch (e) {
@@ -123,7 +125,7 @@ router.get('/callback', async (req, res) => {
     res.status(500).send(`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Erro OAuth Shopee</title>
       <style>${DIAG_STYLE}</style></head><body>
       <h2>❌ Falha ao trocar code por token</h2>
-      <p><code>${e.message}</code></p>
+      <p><code>${escHtml(e.message)}</code></p>
       <p><a href="/auth/shopee/login">→ Tentar novamente</a></p>
       </body></html>`);
   }

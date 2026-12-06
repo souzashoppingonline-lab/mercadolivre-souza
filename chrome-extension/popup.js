@@ -8,29 +8,31 @@ document.addEventListener('DOMContentLoaded', () => {
 
   console.log('[popup] Popup carregado');
 
-  // Restaurar URL salva
-  chrome.storage.local.get(['apiUrl'], (result) => {
+  const extKeyInput = document.getElementById('extKey');
+  // Restaurar URL e chave salvas
+  chrome.storage.local.get(['apiUrl', 'extKey'], (result) => {
     if (result.apiUrl) {
       apiUrlInput.value = result.apiUrl;
       console.log('[popup] URL restaurada:', result.apiUrl);
     }
+    if (result.extKey && extKeyInput) extKeyInput.value = result.extKey;
   });
 
   // Mostrar o produto ativo (a extensão NUNCA pergunta — lê do servidor).
   const DEFAULT_API = 'https://multimixvendas.duckdns.org';
   function loadAtivo() {
-    chrome.storage.local.get(['apiUrl'], (result) => {
+    chrome.storage.local.get(['apiUrl', 'extKey'], (result) => {
       const api = (result.apiUrl && result.apiUrl.trim()) || DEFAULT_API;
       const box = document.getElementById('ativoBox');
       if (!box) return;
-      fetch(`${api}/extension/produto-ativo`)
-        .then((r) => r.json())
+      fetch(`${api}/extension/produto-ativo`, { headers: { 'X-Extension-Key': result.extKey || '' } })
+        .then((r) => r.json().then((j) => { if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status); return j; }))
         .then(({ produto }) => {
           box.innerHTML = produto
             ? `<b style="color:#1e7e34">${String(produto.produto || '').replace(/</g, '&lt;')}</b><br><span style="color:#888">Os anúncios coletados vão para este produto.</span>`
             : `<span style="color:#c62828">Nenhum produto em análise.</span><br><span style="color:#888">Ative a coleta de um produto no dashboard.</span>`;
         })
-        .catch(() => { box.innerHTML = '<span style="color:#c62828">Não foi possível consultar o servidor.</span>'; });
+        .catch((e) => { box.innerHTML = `<span style="color:#c62828">Não foi possível consultar o servidor.</span><br><span style="color:#888">${String(e.message || '').replace(/</g, '&lt;')}</span>`; });
     });
   }
   loadAtivo();
@@ -78,12 +80,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Salvar URL
   saveBtn.addEventListener('click', () => {
-    const apiUrl = apiUrlInput.value.trim();
-
-    if (!apiUrl) {
-      showStatus('Digite a URL da API', 'error');
-      return;
-    }
+    const apiUrl = apiUrlInput.value.trim() || DEFAULT_API;   // vazio = servidor padrão (basta colar a chave)
+    apiUrlInput.value = apiUrl;
 
     // Validar URL básica
     try {
@@ -93,16 +91,18 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
 
-    chrome.storage.local.set({ apiUrl }, () => {
-      console.log('[popup] URL salva:', apiUrl);
-      showStatus('✓ URL salva com sucesso!', 'success');
+    const extKey = extKeyInput ? extKeyInput.value.trim() : '';
+    chrome.storage.local.set({ apiUrl, extKey }, () => {
+      console.log('[popup] URL e chave salvas');
+      showStatus('✓ Configuração salva!', 'success');
     });
   });
 
   // Limpar dados
   clearBtn.addEventListener('click', () => {
-    chrome.storage.local.remove(['apiUrl'], () => {
+    chrome.storage.local.remove(['apiUrl', 'extKey'], () => {
       apiUrlInput.value = '';
+      if (extKeyInput) extKeyInput.value = '';
       console.log('[popup] Dados limpos');
       showStatus('Dados removidos', 'success');
     });

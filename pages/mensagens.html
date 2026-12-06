@@ -35,6 +35,8 @@
 <script src="../js/sidebar.js"></script>
 <script>
 const relTime = d => { if(!d) return '—'; const diff=Date.now()-new Date(d); const h=Math.floor(diff/3600000); return h<1?Math.floor(diff/60000)+'min atrás':h+'h atrás'; };
+// Texto do comprador/anúncio sempre escapado antes do innerHTML (XSS armazenado — segurança, 06/12/2026).
+const escTxt = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 async function load() {
   const data = await DB.getMensagens() || { conversations:[], summary:{} };
   const s = data.summary || {};
@@ -48,14 +50,14 @@ async function load() {
       <div class="icon-box blue"><i class="fas fa-user"></i></div>
       <div style="flex:1;min-width:0">
         <div class="flex-between">
-          <span style="font-weight:600;font-size:13px">${c.buyer_nickname||c.comprador||'Comprador'}</span>
+          <span style="font-weight:600;font-size:13px">${escTxt(c.buyer_nickname||c.comprador||'Comprador')}</span>
           <span style="font-size:11px;color:var(--text-muted)">${relTime(c.last_message_date)}</span>
         </div>
-        <div style="font-size:11px;color:var(--text-muted);margin-bottom:2px"><i class="fas fa-store" style="margin-right:3px"></i>${c.loja||'—'}</div>
-        <div style="font-size:12px;color:var(--text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${c.last_message||'—'}</div>
+        <div style="font-size:11px;color:var(--text-muted);margin-bottom:2px"><i class="fas fa-store" style="margin-right:3px"></i>${escTxt(c.loja||'—')}</div>
+        <div style="font-size:12px;color:var(--text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escTxt(c.last_message||'—')}</div>
       </div>
-      ${c.unread ? `<span class="number-badge">${c.unread}</span>` : ''}
-      ${c.pack_id ? `<a href="https://www.mercadolivre.com.br/mensagens/${c.pack_id}" target="_blank" title="Responder no ML" style="margin-left:8px;padding:5px 10px;background:var(--primary);color:#fff;border-radius:6px;font-size:11px;font-weight:600;text-decoration:none;white-space:nowrap;flex-shrink:0"><i class="fas fa-reply" style="margin-right:4px"></i>Responder</a>` : ''}
+      ${c.unread ? `<span class="number-badge">${escTxt(c.unread)}</span>` : ''}
+      ${c.pack_id ? `<a href="https://www.mercadolivre.com.br/mensagens/${encodeURIComponent(c.pack_id)}" target="_blank" title="Responder no ML" style="margin-left:8px;padding:5px 10px;background:var(--primary);color:#fff;border-radius:6px;font-size:11px;font-weight:600;text-decoration:none;white-space:nowrap;flex-shrink:0"><i class="fas fa-reply" style="margin-right:4px"></i>Responder</a>` : ''}
     </div>
   `).join('') : '<div class="empty-state">Nenhuma conversa</div>';
 }

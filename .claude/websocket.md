@@ -51,3 +51,13 @@ Sempre que um novo handler publicar um tópico novo (ou um tópico existente gan
 ## Tópico `print:{station_id}` (Print Agent)
 
 Publicado por `POST /api/print/jobs` (`routes/print.js`) via `wsHub.publish` quando uma etiqueta é enfileirada, pra o agente da estação acordar na hora. Payload `{jobId, shipping_id}`. O agente também faz polling de `GET /print-agent/jobs/next` como caminho garantido (o WS é só o sinal de baixa latência). Ver `.claude/print-agent.md`.
+
+## Quem pode conectar (segurança, 06/12/2026)
+
+Antes o `/ws` aceitava qualquer conexão e mandava todo evento pra todo mundo, mesmo com o login ligado. Agora o `ws/hub.js` confere na abertura (`verifyClient`) e filtra por tópico na hora de enviar (regras puras em `server/src/ws/acesso.js`, testadas em `server/test/segurancaAcesso.test.js`):
+- **Gate desligado** (`STAFF_AUTH_ENABLED=false`): aberto, igual ao resto do sistema.
+- **Cookie `staff_session` válido, papel `admin`**: todos os tópicos.
+- **Papel `embalagem`**: só `packing_video_saved` e `nova_venda` (o que Embalagem/Expedição usam).
+- **Tela Telegram da TV** (`/ws?token=<telegram_tela_token>` — a página já manda o token): só `telegram_mensagem`, `question_received`, `message_received`. Token lido de `app_config` com cache de 60 s; trocar o link da TV derruba o antigo em até 1 min.
+- **Sem sessão, `shopee-demo`, `tiktok-demo`**: conexão recusada (HTTP 401 no upgrade) — as páginas continuam funcionando, só sem atualização ao vivo.
+Mensagem publicada sem `topic` só vai para admin.

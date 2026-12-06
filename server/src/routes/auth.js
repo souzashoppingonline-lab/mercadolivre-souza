@@ -5,6 +5,8 @@ const fetch = require('node-fetch');
 const pool = require('../db/pool');
 const env = require('../config/env');
 
+// Tudo que vem da URL/erro e vai pro HTML passa por escHtml (XSS refletido — segurança, 06/12/2026).
+const escHtml = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const router = express.Router();
 
 const ML_AUTH_URL = 'https://auth.mercadolivre.com.br/authorization';
@@ -63,7 +65,7 @@ router.get(['/callback', '/ml/callback'], async (req, res) => {
     return res.status(400).send(`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Erro OAuth</title>
       <style>${DIAG_STYLE}</style></head><body>
       <h2>❌ Autorização negada pelo Mercado Livre</h2>
-      <p>Erro retornado: <code>${error || 'sem código de autorização'}</code></p>
+      <p>Erro retornado: <code>${escHtml(error || 'sem código de autorização')}</code></p>
       <h3 style="color:#FFE600;margin-top:24px">O que verificar:</h3>
       <table>
         <tr><td>redirect_uri configurado</td><td><code>${env.ml.redirectUri || 'NÃO CONFIGURADO'}</code></td></tr>
@@ -139,14 +141,14 @@ router.get(['/callback', '/ml/callback'], async (req, res) => {
       <style>body{font-family:sans-serif;background:#1a1d23;color:#f0f0f0;display:flex;align-items:center;justify-content:center;min-height:100vh;flex-direction:column;gap:16px}</style>
       </head><body>
       <h2 style="color:#FFE600">✅ Loja autorizada com sucesso!</h2>
-      <p><strong>${user.nickname}</strong> (ID: ${tokens.user_id})</p>
+      <p><strong>${escHtml(user.nickname)}</strong> (ID: ${escHtml(tokens.user_id)})</p>
       <p>Você pode fechar esta aba e voltar ao dashboard.</p>
       <a href="/" style="color:#FFE600">← Ir para o Dashboard</a>
       </body></html>
     `);
   } catch (err) {
     console.error('[auth] callback error', err);
-    res.status(500).send(`Erro ao autorizar: ${err.message}`);
+    res.status(500).send(`Erro ao autorizar: ${escHtml(err.message)}`);
   }
 });
 

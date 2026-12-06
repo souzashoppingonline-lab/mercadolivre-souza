@@ -933,7 +933,8 @@ setInterval(relogio, 5000); relogio();
 let ws = null, wsEspera = 2000;
 function conectar() {
   try {
-    ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
+    // Link da TV (sem login): o servidor só aceita o WebSocket com o token da Tela (segurança, 06/12/2026).
+    ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws' + (TOKEN ? '?token=' + encodeURIComponent(TOKEN) : ''));
     ws.onopen = () => { wsEspera = 2000; document.getElementById('live').classList.remove('off'); document.getElementById('sub').classList.add('on'); };
     ws.onmessage = ({ data }) => { try { const m = JSON.parse(data); if (m.topic === 'telegram_mensagem') buscar(true); else if (m.topic === 'question_received' || m.topic === 'message_received') painelDepoisDeMensagem(); } catch (_) {} };
     ws.onclose = () => { document.getElementById('live').classList.add('off'); document.getElementById('sub').classList.remove('on'); setTimeout(conectar, wsEspera); wsEspera = Math.min(wsEspera * 2, 30000); };

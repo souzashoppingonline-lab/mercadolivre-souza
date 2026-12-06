@@ -518,6 +518,13 @@ function switchTab(t) {
   entrarCards(document.getElementById('panel-' + t));
 }
 
+// ── Confirmação de toda alteração: toast no canto SUPERIOR DIREITO (pedido do usuário, 06/12/2026) ──
+Toast.lado('direita');
+const ADS_POR_ID = {};   // id → anúncio do último carregamento (para dizer no toast QUAL anúncio mudou e de onde veio)
+const nomeAd = (id) => { const a = ADS_POR_ID[id]; return a ? (a.title || a.ml_id) : `card #${id}`; };
+const rotFase = (f) => (FASES[f] || {}).label || f || '—';
+function ok(titulo, linha, extra) { Toast.show('', titulo, `<div>📦 <b>${esc(String(linha || '').slice(0, 70))}</b></div>${extra ? `<small>${extra}</small>` : ''}`); }
+
 // ── Animação (regras do front): staging, arcos, modais, contadores ──
 // Staging: ao abrir uma aba, os cards dela caem em sequência (só os 9 primeiros — o resto já está parado embaixo).
 function entrarCards(painel) {
@@ -596,6 +603,7 @@ async function renderPanel(ads, wrapId, emptyId) {
   // (abaixo) re-chama renderPanel várias vezes pro MESMO conjunto de anúncios,
   // sem isso repetiria a mesma chamada de rede a cada clique no filtro.
   await Promise.all(ads.filter(a => !EVENTS[a.id]).map(async a => { EVENTS[a.id] = (await DB.getRankingEventos(a.id, 100)).eventos || []; }));
+  ads.forEach(a => { ADS_POR_ID[a.id] = a; });
   document.getElementById(wrapId).innerHTML = ads.map(cardHtml).join('');
 }
 
@@ -917,8 +925,10 @@ async function mudarFase(id, fase) {
     catalogo: 'Mudar para CATÁLOGO (BUY BOX)? O card passa a mostrar status de concorrência (ganhando/perdendo/compartilhando 1º lugar), preço pra vencer e o vencedor — a info é buscada agora mesmo, e atualizada pelo job diário depois.',
   }[fase];
   if (msg && !confirm(msg)) { loadCards(); return; } // reload reseta o select se cancelar
+  const antes = (ADS_POR_ID[id] || {}).fase;
   const r = await DB.patchRankingAd(id, { fase });
   if (!r) Toast.erro('Não consegui mudar o estágio', DB.lastError || 'servidor reiniciado após o deploy?');
+  else ok('🔀 Estágio alterado', nomeAd(id), `${esc(rotFase(antes))} → <b>${esc(rotFase(fase))}</b> · as vendas continuam contando`);
   loadCards();
 }
 
@@ -928,6 +938,7 @@ async function marcarRecuperou(id) {
   if (!confirm('Marcar como RECUPERADO?\n\nO anúncio volta para "Em rankeamento" e passa a ser acompanhado venda-a-venda de novo.')) return;
   const r = await DB.patchRankingAd(id, { fase: 'rankeando' });
   if (!r) { Toast.erro('Não consegui mudar o estágio', DB.lastError || 'servidor reiniciado após o deploy?'); return; }
+  ok('✅ Marcado como recuperado', nomeAd(id), `Recuperação → <b>${esc(rotFase('rankeando'))}</b>`);
   loadCards();
 }
 async function encerrarRecuperacao(id) {
@@ -936,6 +947,7 @@ async function encerrarRecuperacao(id) {
   await DB.addRankingNota(id, `⏹ Recuperação encerrada em ${hoje} — sem resultado após as intervenções registradas.`, 'outro');
   const r = await DB.patchRankingAd(id, { active: false });
   if (!r) { Toast.erro('Não consegui pausar o card', DB.lastError || 'servidor reiniciado após o deploy?'); return; }
+  ok('⏹ Recuperação encerrada', nomeAd(id), 'card pausado — o registro do que foi tentado fica guardado');
   loadCards();
 }
 
@@ -958,9 +970,12 @@ function salvarAdsNum(el, id, campo) {
   el.classList.remove('erro'); el.value = String(n).replace('.', ',');
   return salvarAds(id, campo, String(n));
 }
+const ROT_CAMPO = { campanha_nome: 'Nome da campanha', roas: 'ROAS', orcamento_diario: 'Orçamento/dia', preco_anterior: 'Preço em promoção', preco_atual: 'Preço atual' };
 async function salvarAds(id, campo, valor) {
   const r = await DB.patchRankingAd(id, { [campo]: valor });
-  if (!r) console.warn('[rankeamento] falha ao salvar', campo, '— servidor reiniciado?');
+  if (!r) { console.warn('[rankeamento] falha ao salvar', campo, '— servidor reiniciado?'); Toast.erro(`${ROT_CAMPO[campo] || campo} não salvo`, DB.lastError || 'servidor reiniciado após o deploy?'); return; }
+  const v = valor === '' ? 'apagado' : (/^preco|orcamento/.test(campo) ? BRL(valor) : campo === 'roas' ? String(valor).replace('.', ',') : `"${esc(valor)}"`);
+  ok(`💾 ${ROT_CAMPO[campo] || campo} salvo`, nomeAd(id), `novo valor: <b>${v}</b>`);
 }
 
 // Lê os campos "Preço em promoção"/"Preço atual" DIRETO do DOM (não de `a.*`,
@@ -978,7 +993,7 @@ async function lancarPrecoHistorico(id) {
     Toast.erro('Não consegui lançar no histórico', 'provável causa: servidor não reiniciado após o deploy — sudo systemctl restart ml-dashboard-novo ml-worker-novo');
     return;
   }
-  Toast.show('', '📈 Lançado no histórico de preço', `<small>${de != null ? BRL(de) + ' → ' : ''}<b>${BRL(para)}</b> — hoje. Confira no 📈 do card.</small>`);
+  ok('📈 Lançado no histórico de preço', nomeAd(id), `${de != null ? BRL(de) + ' → ' : ''}<b>${BRL(para)}</b> — hoje. Confira no 📈 do card.`);
 }
 
 // Encerra o ciclo atual e começa o próximo (arquiva os números do ciclo).
@@ -991,6 +1006,7 @@ async function novoCiclo(id, ciclo) {
     Toast.erro('Não consegui iniciar o novo ciclo', 'provável causa: servidor não reiniciado após o deploy — sudo systemctl restart ml-dashboard-novo ml-worker-novo');
     return;
   }
+  ok(`🔄 Ciclo ${ciclo + 1} iniciado`, nomeAd(id), `Ciclo ${ciclo} encerrado e guardado no histórico · as vendas continuam contando`);
   await popularCiclos();
   await loadCards();
 }
@@ -1148,12 +1164,14 @@ async function vincular(mlId, btn) {
     if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fas fa-link"></i> Vincular'; }
     return;
   }
+  ok('🔗 Anúncio vinculado', nomeAd(VINC_AD), `<b>${esc(mlId)}</b> — as vendas dele passam a contar neste card`);
   fecharVincModal(); loadCards();
 }
 async function desvincular(id, linkId) {
   if (!confirm('Desvincular este anúncio do card? As vendas dele deixam de contar aqui (o que já foi contado permanece).')) return;
   const r = await DB.desvincularRankingLink(id, linkId);
-  if (r && r.error) { Toast.erro('Não consegui desvincular', r.error); return; }
+  if (!r || r.error) { Toast.erro('Não consegui desvincular', (r && r.error) || DB.lastError || ''); return; }
+  ok('🔗 Anúncio desvinculado', nomeAd(id), 'o que já foi contado permanece');
   loadCards();
 }
 // ── Alterações / anotações (log livre, usado no Monitoramento) ──────────────
@@ -1191,12 +1209,15 @@ async function salvarNota() {
   const r = await UX.aguardar(document.getElementById('notaSalvarBtn'), DB.addRankingNota(NOTAS_AD, t, tipo));   // Doherty
   if (!r || !r.nota) { Toast.erro('Falha ao salvar a anotação', DB.lastError || 'servidor reiniciado após o deploy?'); return; }
   document.getElementById('notaTexto').value = '';
+  ok(tipo ? '🔧 Intervenção registrada' : '📝 Alteração registrada', nomeAd(NOTAS_AD), tipo ? `${esc((TIPOS_INTERV[tipo] || {}).label || tipo)} — o efeito é medido em 7 dias` : esc(t.slice(0, 90)));
   carregarNotas();
   loadCards(); // atualiza o contador no card
 }
 async function excluirNota(notaId) {
   if (!confirm('Excluir esta anotação?')) return;
-  await DB.delRankingNota(NOTAS_AD, notaId);
+  const r = await DB.delRankingNota(NOTAS_AD, notaId);
+  if (!r) { Toast.erro('Não consegui excluir a anotação', DB.lastError || ''); return; }
+  Toast.show('excluido', '🗑️ Anotação excluída', `<div>📦 <b>${esc(nomeAd(NOTAS_AD).slice(0, 70))}</b></div>`);
   carregarNotas();
   loadCards();
 }
@@ -1243,7 +1264,7 @@ async function salvarAvisoAds() {
 
   const r = await UX.aguardar(document.getElementById('avisoSalvarBtn'), DB.agendarRankingAlert(AVISO_ADS_ID, iso, msg || null));   // Doherty
   if (!r || !r.alert) { Toast.erro('Falha ao agendar o aviso', DB.lastError || ''); return; }
-  Toast.show('', '⏰ Aviso agendado', `<small>${fmtDT(iso)} — chega no Telegram.</small>`);
+  ok('⏰ Aviso agendado', nomeAd(AVISO_ADS_ID), `${fmtDT(iso)} — chega no Telegram`);
   document.getElementById('avisoAdsDataHora').value = '';
   document.getElementById('avisoAdsMensagem').value = '';
   carregarAvisos();
@@ -1252,10 +1273,18 @@ async function salvarAvisoAds() {
 document.getElementById('notaTexto').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) salvarNota(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { fecharPrecoModal(); fecharVincModal(); fecharNotasModal(); fecharAvisoAdsModal(); fecharConcorrentesModal(); fecharVendasModal(); } });
 
-async function togglePause(id, activate) { await DB.patchRankingAd(id, { active: activate }); loadCards(); }
+async function togglePause(id, activate) {
+  const r = await DB.patchRankingAd(id, { active: activate });
+  if (!r) { Toast.erro(activate ? 'Não consegui retomar' : 'Não consegui pausar', DB.lastError || ''); return; }
+  ok(activate ? '▶️ Acompanhamento retomado' : '⏸️ Acompanhamento pausado', nomeAd(id), activate ? 'volta a notificar' : 'para de notificar até retomar');
+  loadCards();
+}
 async function removeAd(id) {
   if (!confirm('Remover este anúncio do rankeamento? O histórico de eventos será apagado.')) return;
-  await DB.removeRankingAd(id); loadCards(); loadTable();
+  const nome = nomeAd(id), r = await DB.removeRankingAd(id);
+  if (!r) { Toast.erro('Não consegui remover', DB.lastError || ''); return; }
+  Toast.show('excluido', '🗑️ Removido do rankeamento', `<div>📦 <b>${esc(nome.slice(0, 70))}</b></div>`);
+  loadCards(); loadTable();
 }
 
 let searchTimer;
@@ -1310,7 +1339,7 @@ async function addAd(mlId, fase, sel) {
   }
   await Promise.all([voarParaAba(sel && sel.closest('tr'), fase), loadCards()]);   // arco enquanto recarrega
   await loadTable(document.getElementById('rkSearch').value);
-  Toast.show('', '➕ Anúncio adicionado', `<small>${esc(mlId)} → ${esc((FASES[fase] || FASES.rankeando).label)}</small>`);
+  ok('➕ Anúncio adicionado', mlId, `entrou em <b>${esc(rotFase(fase))}</b>`);
   if (fase === 'rankeando') document.getElementById('rkCards').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 

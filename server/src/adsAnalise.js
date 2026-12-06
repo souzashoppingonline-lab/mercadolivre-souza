@@ -165,4 +165,40 @@ function percentil(valores, p) {
   return v[Math.min(v.length - 1, Math.floor((p / 100) * v.length))];
 }
 
-module.exports = { METAS_PADRAO, lerMetas, periodo, kpis, variacao, classificar, destaques, alertas, textoTelegram, ROTULO_ALERTA, percentil, r2, div };
+// ── Gasto diário (aba "💸 Gasto diário", v197.45) ── junta, por dia e por empresa, o investimento em ADS
+// (ads_item_dia) e o faturamento TOTAL de vendas (orders, todas — base do TACOS). Dias sem dado viram zero (a
+// linha do gráfico não "pula" dias). Só empresas com investimento no período entram (as 3 que anunciam).
+//   ads: [{dia, store_id, cost, fat_ads, vendas}]  fat: [{dia, store_id, fat}]  lojas: [{id, nickname}]
+function montarDiario({ de, ate, ads = [], fat = [], lojas = [] }) {
+  const nome = new Map(lojas.map((l) => [String(l.id), l.nickname || String(l.id)]));
+  const chave = (d, s) => `${d}|${s}`;
+  const A = new Map(), F = new Map(), invLoja = new Map();
+  for (const r of ads) { const k = chave(r.dia, r.store_id); const o = A.get(k) || { inv: 0, fatAds: 0, vendas: 0 };
+    o.inv += Number(r.cost) || 0; o.fatAds += Number(r.fat_ads) || 0; o.vendas += Number(r.vendas) || 0; A.set(k, o);
+    invLoja.set(String(r.store_id), (invLoja.get(String(r.store_id)) || 0) + (Number(r.cost) || 0)); }
+  for (const r of fat) F.set(chave(r.dia, r.store_id), (F.get(chave(r.dia, r.store_id)) || 0) + (Number(r.fat) || 0));
+  const ids = [...invLoja.entries()].filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).map(([id]) => id);
+  const dias = [];
+  for (let d = de, n = 0; d <= ate && n < 400; d = somaDias(d, 1), n++) {
+    const por = {}, tot = { investimento: 0, fat_total: 0, fat_ads: 0, vendas: 0 };
+    for (const id of ids) {
+      const a = A.get(chave(d, id)) || { inv: 0, fatAds: 0, vendas: 0 }, f = F.get(chave(d, id)) || 0;
+      por[id] = { investimento: r2(a.inv), fat_total: r2(f), fat_ads: r2(a.fatAds), vendas: a.vendas, tacos: div(a.inv * 100, f) };
+      tot.investimento += a.inv; tot.fat_total += f; tot.fat_ads += a.fatAds; tot.vendas += a.vendas;
+    }
+    dias.push({ dia: d, por_loja: por, total: { investimento: r2(tot.investimento), fat_total: r2(tot.fat_total), fat_ads: r2(tot.fat_ads), vendas: tot.vendas,
+      tacos: div(tot.investimento * 100, tot.fat_total), acos: div(tot.investimento * 100, tot.fat_ads) } });
+  }
+  const lojasOut = ids.map((id) => {
+    const inv = dias.reduce((s, x) => s + x.por_loja[id].investimento, 0), f = dias.reduce((s, x) => s + x.por_loja[id].fat_total, 0);
+    return { id, nome: nome.get(id) || id, investimento: r2(inv), fat_total: r2(f), tacos: div(inv * 100, f) };
+  });
+  const inv = dias.reduce((s, x) => s + x.total.investimento, 0), ft = dias.reduce((s, x) => s + x.total.fat_total, 0);
+  const comGasto = dias.filter((x) => x.total.investimento > 0);
+  const maior = dias.reduce((m, x) => (!m || x.total.investimento > m.total.investimento ? x : m), null);
+  return { de, ate, lojas: lojasOut, dias,
+    totais: { investimento: r2(inv), fat_total: r2(ft), tacos: div(inv * 100, ft), dias: dias.length, dias_com_gasto: comGasto.length,
+      media_dia: comGasto.length ? r2(inv / comGasto.length) : 0, maior_dia: maior && maior.total.investimento > 0 ? { dia: maior.dia, investimento: maior.total.investimento } : null } };
+}
+
+module.exports = { montarDiario, METAS_PADRAO, lerMetas, periodo, kpis, variacao, classificar, destaques, alertas, textoTelegram, ROTULO_ALERTA, percentil, r2, div };

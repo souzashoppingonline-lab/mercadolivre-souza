@@ -127,6 +127,45 @@
     .ad-modal input.erro { border-color:#f85149; }
     .ad-modal .dica { font-size:11px; color:var(--text-muted); }
     .ad-modal .acoes { display:flex; gap:8px; justify-content:flex-end; margin-top:16px; }
+    /* ── v197.45 — aba 💸 Gasto diário (gráfico de área suave, estilo painel premium) ── */
+    .gd-top { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-bottom:14px; }
+    .gd-top .ad-chips { flex:1; min-width:0; }
+    .gd-chip .bol { width:9px; height:9px; border-radius:50%; display:inline-block; margin-right:6px; vertical-align:0; box-shadow:0 0 0 3px rgba(255,255,255,.06); }
+    .gd-exp { display:flex; gap:8px; }
+    .gd-kpis { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:12px; margin-bottom:16px; } @media(max-width:1000px){ .gd-kpis { grid-template-columns:1fr 1fr; } }
+    .gd-kpi { border-radius:14px; padding:14px 16px; border:1px solid rgba(255,255,255,.07); background:linear-gradient(160deg, rgba(255,255,255,.05), rgba(255,255,255,.01)); }
+    .gd-kpi .k { font-size:11px; color:var(--text-muted); font-weight:700; letter-spacing:.3px; }
+    .gd-kpi .v { font-size:22px; font-weight:900; margin-top:4px; letter-spacing:-.3px; font-variant-numeric:tabular-nums; }
+    .gd-kpi .s { font-size:11.5px; color:var(--text-muted); margin-top:3px; line-height:1.45; }
+    .gd-chart { background:radial-gradient(900px 260px at 20% -10%, rgba(99,91,255,.14), transparent 60%), var(--bg-card); padding:20px 22px 14px; }
+    .gd-head { display:flex; justify-content:space-between; gap:14px; flex-wrap:wrap; align-items:flex-end; margin-bottom:10px; }
+    .gd-head .t { font-size:12.5px; color:var(--text-muted); font-weight:700; }
+    .gd-head .big { font-size:30px; font-weight:900; letter-spacing:-.6px; font-variant-numeric:tabular-nums; }
+    .gd-head .big small { font-size:13px; font-weight:600; color:var(--text-muted); letter-spacing:0; margin-left:8px; }
+    .gd-leg { display:flex; flex-wrap:wrap; gap:14px; font-size:12px; color:var(--text-muted); }
+    .gd-leg i { display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:6px; vertical-align:-1px; }
+    .gd-leg i.tc { height:0; border-top:2px dashed rgba(255,255,255,.75); border-radius:0; width:14px; vertical-align:3px; }
+    .ad-t tr.gd-max td { background:rgba(99,91,255,.08); }
+    .ad-t tfoot td { position:sticky; bottom:0; background:var(--bg-card); font-weight:900; border-top:1px solid var(--border); }
+    .gd-sub { display:block; font-size:10.5px; color:var(--text-muted); font-weight:500; }
+    /* Mapa de calor (estilo Linear/GitHub): colunas = semanas, linhas = seg…dom; cor = intensidade do gasto/TACOS. */
+    .gd-heat { display:flex; gap:14px; align-items:flex-start; overflow-x:auto; padding-bottom:4px; }
+    .gd-heat .rot { display:grid; grid-template-rows:18px repeat(7, 26px); gap:4px; font-size:10.5px; color:var(--text-muted); padding-top:0; }
+    .gd-heat .rot span { display:flex; align-items:center; }
+    .gd-heat .sems { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(26px, 76px); gap:4px; flex:1; min-width:0; }
+    .gd-heat .col { display:grid; grid-template-rows:18px repeat(7, 26px); gap:4px; }
+    .gd-heat .col .mes { font-size:10px; color:var(--text-muted); white-space:nowrap; }
+    .gd-cel { border-radius:6px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.04); position:relative; cursor:default;
+      transition:transform var(--ss-t-medio) var(--ss-mola), box-shadow var(--ss-t-rapido) var(--ss-suave); }
+    .gd-cel.v:hover { transform:scale(1.18, 1.18); box-shadow:0 0 0 2px rgba(255,255,255,.55); z-index:2; }
+    .gd-cel.fora { background:transparent; border-color:transparent; }
+    .gd-heat-leg { display:flex; align-items:center; gap:6px; font-size:11px; color:var(--text-muted); margin-top:10px; }
+    .gd-heat-leg i { width:14px; height:14px; border-radius:4px; display:inline-block; }
+    .gd-heat-tip { position:fixed; z-index:9600; pointer-events:none; background:rgba(11,15,25,.96); border:1px solid rgba(255,255,255,.1); border-radius:10px; padding:9px 11px; font-size:12px; color:#cbd5e1; box-shadow:0 12px 30px rgba(0,0,0,.45); }
+    .gd-heat-tip b { color:#fff; }
+    .gd-semana { display:grid; grid-template-columns:repeat(7, minmax(0,1fr)); gap:8px; margin-top:14px; }
+    .gd-semana div { border-radius:10px; padding:8px 10px; background:rgba(255,255,255,.03); border:1px solid rgba(255,255,255,.05); font-size:11px; color:var(--text-muted); }
+    .gd-semana b { display:block; color:var(--text-main); font-size:13.5px; margin-top:2px; font-variant-numeric:tabular-nums; }
   </style>
 </head>
 <body>
@@ -154,7 +193,7 @@
 
       <div class="ad-tabs" id="adTabs">
         <button class="on" data-a="painel">📊 Painel</button><button data-a="campanhas">🎯 Campanhas</button><button data-a="produtos">📦 Produtos</button>
-        <button data-a="evolucao">📈 Evolução</button><button data-a="ia">🧠 Analista IA</button><button data-a="alertas">🚨 Alertas <span class="bdg ss-solido" id="adAlBdg" style="display:none"></span></button>
+        <button data-a="evolucao">📈 Evolução</button><button data-a="gasto">💸 Gasto diário</button><button data-a="ia">🧠 Analista IA</button><button data-a="alertas">🚨 Alertas <span class="bdg ss-solido" id="adAlBdg" style="display:none"></span></button>
         <span class="ad-ind" id="adInd"></span>
       </div>
 
@@ -200,6 +239,28 @@
         </div>
       </div>
 
+      <!-- GASTO DIÁRIO (v197.45) -->
+      <div class="aba" id="aba-gasto">
+        <div class="gd-top">
+          <div class="ad-chips" id="gdLojas"></div>
+          <button id="gdRange" title="Período — muda o filtro da página inteira"></button>
+          <div class="gd-exp"><button class="ad-btn ss-press" id="gdXls" title="Baixar a tabela em Excel (.xlsx)"><i class="fas fa-file-excel" style="color:#3fb950"></i> Excel</button>
+            <button class="ad-btn ss-press" id="gdPdf" title="Abrir o relatório em PDF (com gráfico) para salvar ou imprimir"><i class="fas fa-file-pdf" style="color:#f85149"></i> PDF</button></div>
+        </div>
+        <div class="gd-kpis" id="gdKpis"></div>
+        <div class="ad-card gd-chart">
+          <div class="gd-head"><div><div class="t">Gasto em ADS por dia <span id="gdPer"></span></div><div class="big" id="gdBig">—</div></div><div class="gd-leg" id="gdLeg"></div></div>
+          <div class="cv" style="height:340px"><canvas id="chGasto"></canvas></div>
+        </div>
+        <div class="ad-card gd-heat-card">
+          <div class="gd-head" style="align-items:center"><div><div class="t">Mapa de calor</div><div style="font-size:15px;font-weight:800">Gasto por dia da semana <span id="gdHeatSub" style="font-size:12px;color:var(--text-muted);font-weight:500"></span></div></div>
+            <div class="ad-chips" id="gdHeatModo"><button class="ad-chip ss-press on" data-m="inv">Gasto</button><button class="ad-chip ss-press" data-m="tacos">TACOS</button></div></div>
+          <div id="gdHeat"></div>
+        </div>
+        <div class="ad-card"><h3>📅 Dia a dia <small>mais recente primeiro · TACOS = gasto em ADS ÷ faturamento total de vendas da empresa no dia</small></h3>
+          <div class="tbl-wrap"><table class="ad-t ss-linhas" id="gdTab"></table></div></div>
+      </div>
+
       <!-- IA -->
       <div class="aba" id="aba-ia">
         <div class="ad-aviso">🧠 O Analista de ADS lê <b>só os números calculados aqui</b> (campanhas, produtos, margem e alertas do período e da conta selecionados) e devolve recomendações com evidência e impacto em R$. Ele não inventa dado: se faltar informação, diz que faltou.</div>
@@ -231,6 +292,7 @@
 <script src="../js/toast.js"></script>
 <script src="../js/motion.js"></script>
 <script src="../js/ux.js"></script>
+<script src="../js/rangeDatas.js"></script>
 <script src="../js/websocket.js"></script>
 <script src="../js/layout.js"></script>
 <script src="../js/sidebar.js"></script>
@@ -285,7 +347,7 @@ async function carregar() {
 function render() {
   if (!D) return;
   document.getElementById('adPerLbl').textContent = `— ${dataBR(D.periodo.de)}${D.periodo.de !== D.periodo.ate ? ' a ' + dataBR(D.periodo.ate) : ''} · comparado a ${dataBR(D.periodo.anterior.de)}${D.periodo.anterior.de !== D.periodo.anterior.ate ? ' a ' + dataBR(D.periodo.anterior.ate) : ''}`;
-  ({ painel: renderPainel, campanhas: renderCampanhas, produtos: renderProdutos, evolucao: renderEvolucao, ia: renderIa, alertas: renderAlertas })[ABA]();
+  ({ painel: renderPainel, campanhas: renderCampanhas, produtos: renderProdutos, evolucao: renderEvolucao, gasto: renderGasto, ia: renderIa, alertas: renderAlertas })[ABA]();
 }
 let novoDado = false;
 // Staging + squash/anticipation: as 4 respostas (o que mais importa) caem uma a uma; o emoji delas faz a ação secundária.
@@ -411,6 +473,209 @@ function renderEvolucao() {
   grafico('chInvC', { type: 'doughnut', data: { labels: fatias.map(c => c.nome.slice(0, 26)), datasets: [{ data: fatias.map(c => c.investimento), backgroundColor: corI, borderColor: '#0d1117', borderWidth: 2 }] },
     options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'right', labels: { color: '#94a3b8', boxWidth: 10, font: { size: 11 } } }, tooltip: { callbacks: { label: c => ` ${c.label}: ${BRL(c.raw)}` } } } } });
 }
+
+// ── 💸 Gasto diário (v197.45) ── por dia × empresa: gasto em ADS e TACOS; filtro por empresa; Excel e PDF.
+const GD_CORES = ['#635bff', '#00d4ff', '#ff5996', '#f5a524', '#34d399', '#a78bfa'];
+let GD = null, GD_KEY = '', GD_SEL = null;
+const diaSem = iso => { const d = new Date(iso + 'T12:00:00Z'); return ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'][d.getUTCDay()] + ' ' + iso.slice(8, 10) + '/' + iso.slice(5, 7); };
+const corLoja = id => GD_CORES[Math.max(0, GD.lojas.findIndex(l => l.id === id)) % GD_CORES.length];
+const tacosTxt = (inv, fat) => fat > 0 ? PCT(inv / fat * 100, 2) : (inv > 0 ? 'sem venda' : '—');
+// Soma do filtro (empresas marcadas) — por dia e no período.
+function gdResumo() {
+  const sel = GD.lojas.filter(l => GD_SEL.has(l.id));
+  const dias = GD.dias.map(d => { let inv = 0, fat = 0; sel.forEach(l => { inv += d.por_loja[l.id].investimento; fat += d.por_loja[l.id].fat_total; }); return { dia: d.dia, inv, fat, por: d.por_loja }; });
+  const inv = dias.reduce((s, d) => s + d.inv, 0), fat = dias.reduce((s, d) => s + d.fat, 0), com = dias.filter(d => d.inv > 0);
+  const maior = dias.reduce((m, d) => !m || d.inv > m.inv ? d : m, null);
+  return { sel, dias, inv, fat, media: com.length ? inv / com.length : 0, maior: maior && maior.inv > 0 ? maior : null, comGasto: com.length };
+}
+async function renderGasto() {
+  const p = params(), key = JSON.stringify([p.periodo, p.de, p.ate, p.store_id]);   // trocar a conta no topo refaz o filtro de empresas
+  if (!GD || GD_KEY !== key) {
+    document.getElementById('gdKpis').innerHTML = [0, 1, 2, 3].map(() => '<div class="gd-kpi esq" style="height:92px"></div>').join('');
+    const r = await DB.mlAdsDiario({ periodo: p.periodo, de: p.de, ate: p.ate });
+    if (!r || r.error) { document.getElementById('gdKpis').innerHTML = `<div class="vazio" style="grid-column:1/-1">⚠️ ${esc((r && r.error) || 'falha ao carregar')}</div>`; return; }
+    GD = r; GD_KEY = key;
+    const conta = document.getElementById('adLoja').value;
+    GD_SEL = new Set(conta && GD.lojas.some(l => l.id === conta) ? [conta] : GD.lojas.map(l => l.id));
+    desenharGasto(true);
+  } else desenharGasto(false);
+}
+function desenharGasto(entrada) {
+  if (!GD.lojas.length) { ['gdKpis', 'gdLeg'].forEach(id => document.getElementById(id).innerHTML = ''); document.getElementById('gdTab').innerHTML = '<tbody><tr><td class="vazio">Nenhum gasto em ADS no período.</td></tr></tbody>'; document.getElementById('gdBig').textContent = BRL(0); grafico('chGasto', { type: 'line', data: { labels: [], datasets: [] } }); return; }
+  const todas = GD_SEL.size === GD.lojas.length;
+  document.getElementById('gdLojas').innerHTML = `<button class="ad-chip ss-press gd-chip ${todas ? 'on' : ''}" data-l="*">Todas as empresas</button>` +
+    GD.lojas.map(l => `<button class="ad-chip ss-press gd-chip ${!todas && GD_SEL.has(l.id) ? 'on' : ''}" data-l="${esc(l.id)}"><span class="bol" style="background:${corLoja(l.id)}"></span>${esc(l.nome)} <b>${BRLk(l.investimento)}</b></button>`).join('');
+  document.querySelectorAll('#gdLojas .gd-chip').forEach(b => b.onclick = () => {
+    const id = b.dataset.l;
+    if (id === '*') GD_SEL = new Set(GD.lojas.map(l => l.id));
+    else if (todas) GD_SEL = new Set([id]);                       // de "todas" → só a clicada
+    else { GD_SEL.has(id) ? GD_SEL.delete(id) : GD_SEL.add(id); if (!GD_SEL.size) GD_SEL = new Set(GD.lojas.map(l => l.id)); }
+    desenharGasto(false);
+  });
+  if (GD_RANGE) GD_RANGE.definir(GD.de, GD.ate, PER !== 'custom' ? ROT_PER[PER] : '');
+  const R = gdResumo();
+  document.getElementById('gdPer').textContent = `· ${dataBR(GD.de)} a ${dataBR(GD.ate)}`;
+  document.getElementById('gdBig').innerHTML = `${BRL(R.inv)}<small>TACOS ${tacosTxt(R.inv, R.fat)}</small>`;
+  const porEmp = R.sel.map(l => `${esc(l.nome)} ${BRL(R.dias.reduce((s, d) => s + d.por[l.id].investimento, 0))}`).join(' · ');
+  document.getElementById('gdKpis').innerHTML = [
+    ['💸 Gasto no período', BRL(R.inv), R.sel.length > 1 ? porEmp : `${R.comGasto} dia(s) com gasto`],
+    ['📆 Média por dia', BRL(R.media), `nos ${R.comGasto} dia(s) com gasto`],
+    ['🧮 TACOS do período', tacosTxt(R.inv, R.fat), `gasto ÷ faturamento total (${BRL(R.fat)})`],
+    ['🔺 Maior gasto', R.maior ? BRL(R.maior.inv) : '—', R.maior ? `${diaSem(R.maior.dia)} · TACOS ${tacosTxt(R.maior.inv, R.maior.fat)}` : 'sem gasto no período'],
+  ].map(([k, v, sub]) => `<div class="gd-kpi"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${sub}</div></div>`).join('');
+  if (entrada) document.querySelectorAll('#gdKpis .gd-kpi').forEach((el, i) => { el.style.opacity = '0'; setTimeout(() => { el.style.opacity = ''; Motion.aplicar(el, 'ss-drop'); }, i * 60); });   // staging
+  document.getElementById('gdLeg').innerHTML = R.sel.map(l => `<span><i style="background:${corLoja(l.id)}"></i>${esc(l.nome)}</span>`).join('') + '<span><i class="tc"></i>TACOS</span>';
+  graficoGasto(R);
+  mapaCalor(R);
+  tabelaGasto(R);
+}
+// Mapa de calor: cada quadradinho = 1 dia (coluna = semana, linha = dia da semana). Cor = gasto (roxo) ou TACOS
+// (verde → vermelho conforme a meta de ACOS). Embaixo: média por dia da semana — mostra em que dia o ADS gasta mais.
+let GD_HEAT = 'inv';
+function mapaCalor(R) {
+  const box = document.getElementById('gdHeat'), metaT = (D && D.metas && D.metas.acos_max) || 5;
+  const val = d => GD_HEAT === 'inv' ? d.inv : (d.fat > 0 ? d.inv / d.fat * 100 : null);
+  const vals = R.dias.map(val).filter(v => v != null && v > 0), max = Math.max(1e-9, ...vals), min = vals.length ? Math.min(...vals) : 0;
+  const cor = v => { if (v == null || v <= 0) return null;
+    if (GD_HEAT === 'inv') { const t = max > min ? (v - min) / (max - min) : 1; return `rgba(99,91,255,${(.14 + t * .86).toFixed(2)})`; }   // contraste do menor ao maior dia do período
+    const t = Math.min(1, v / (metaT * 2)); const h = 140 - t * 140; return `hsla(${h}, 72%, 52%, ${(.35 + t * .55).toFixed(2)})`; };
+  const ini = new Date(R.dias[0].dia + 'T12:00:00Z'), off = (ini.getUTCDay() + 6) % 7;   // segunda = 0
+  const cels = Array(off).fill(null).concat(R.dias);
+  while (cels.length % 7) cels.push(null);
+  let cols = '', mesAnt = '';
+  for (let c = 0; c < cels.length / 7; c++) {
+    const sem = cels.slice(c * 7, c * 7 + 7), primeiro = sem.find(Boolean), mes = primeiro ? primeiro.dia.slice(5, 7) : '';
+    const rotMes = mes && mes !== mesAnt ? ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'][Number(mes) - 1] : ''; if (mes) mesAnt = mes;
+    cols += `<div class="col"><span class="mes">${rotMes}</span>${sem.map(d => { if (!d) return '<div class="gd-cel fora"></div>'; const v = val(d), c2 = cor(v);
+      return `<div class="gd-cel v" data-d="${d.dia}" style="${c2 ? `background:${c2};border-color:transparent` : ''}"></div>`; }).join('')}</div>`;
+  }
+  const nomes = ['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'], porSem = nomes.map(() => ({ inv: 0, fat: 0, n: 0 }));
+  R.dias.forEach(d => { const w = (new Date(d.dia + 'T12:00:00Z').getUTCDay() + 6) % 7; porSem[w].inv += d.inv; porSem[w].fat += d.fat; porSem[w].n++; });
+  const topo = porSem.reduce((m, x, i) => (x.n && x.inv / x.n > (porSem[m].inv / (porSem[m].n || 1)) ? i : m), 0);
+  const leg = GD_HEAT === 'inv' ? `<span>menos</span>${[.2, .4, .6, .8, 1].map(t => `<i style="background:rgba(99,91,255,${(.14 + t * .86).toFixed(2)})"></i>`).join('')}<span>mais gasto · de ${BRL(min)} a ${BRL(max)} por dia</span>`
+    : `<span>TACOS baixo</span>${[.1, .3, .5, .7, .9].map(t => `<i style="background:hsla(${140 - t * 140},72%,52%,${(.35 + t * .55).toFixed(2)})"></i>`).join('')}<span>alto (vermelho = acima de ${DEC(metaT * 2, 0)}%)</span>`;
+  document.getElementById('gdHeatSub').textContent = `· ${R.dias.length} dias · cada quadrado = 1 dia`;
+  box.innerHTML = `<div class="gd-heat"><div class="rot"><span></span>${nomes.map(n => `<span>${n}</span>`).join('')}</div><div class="sems">${cols}</div></div>
+    <div class="gd-heat-leg">${leg}</div>
+    <div class="gd-semana">${porSem.map((x, i) => `<div style="${i === topo && x.n ? 'border-color:rgba(99,91,255,.55);background:rgba(99,91,255,.1)' : ''}">${nomes[i]}${i === topo && x.n ? ' · maior' : ''}<b>${x.n ? BRL(x.inv / x.n) : '—'}</b>TACOS ${tacosTxt(x.inv, x.fat)}</div>`).join('')}</div>`;
+  // Dica ao passar o mouse (Doherty: aparece na hora, sem clique).
+  let tip = document.querySelector('.gd-heat-tip'); if (!tip) { tip = document.createElement('div'); tip.className = 'gd-heat-tip'; tip.style.display = 'none'; document.body.appendChild(tip); }
+  const mapa = new Map(R.dias.map(d => [d.dia, d]));
+  box.onmousemove = e => { const c = e.target.closest('.gd-cel.v'); if (!c) { tip.style.display = 'none'; return; } const d = mapa.get(c.dataset.d);
+    tip.innerHTML = `<b>${diaSem(d.dia)}</b><br>Gasto <b>${BRL(d.inv)}</b> · TACOS <b>${tacosTxt(d.inv, d.fat)}</b><br>Faturamento ${BRL(d.fat)}` + R.sel.map(l => `<br><span style="color:${corLoja(l.id)}">●</span> ${esc(l.nome)} ${BRL(d.por[l.id].investimento)}`).join('');
+    tip.style.display = 'block'; tip.style.left = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8) + 'px'; tip.style.top = (e.clientY + 14) + 'px'; };
+  box.onmouseleave = () => { tip.style.display = 'none'; };
+}
+document.querySelectorAll('#gdHeatModo .ad-chip').forEach(b => b.onclick = () => { GD_HEAT = b.dataset.m; document.querySelectorAll('#gdHeatModo .ad-chip').forEach(x => x.classList.toggle('on', x === b)); if (GD) mapaCalor(gdResumo()); });
+// Gráfico de área suave empilhada por empresa + TACOS tracejado (eixo da direita). Gradiente vertical, sem pontos
+// até passar o mouse, linha-guia vertical e tooltip escuro com total do dia.
+const guiaVertical = { id: 'guia', afterDatasetsDraw(c) { const a = c.tooltip && c.tooltip.getActiveElements && c.tooltip.getActiveElements(); if (!a || !a.length) return;
+  const x = a[0].element.x, { top, bottom } = c.chartArea, g = c.ctx; g.save(); g.beginPath(); g.moveTo(x, top); g.lineTo(x, bottom); g.lineWidth = 1; g.strokeStyle = 'rgba(255,255,255,.22)'; g.setLineDash([3, 3]); g.stroke(); g.restore(); } };
+function graficoGasto(R) {
+  const lab = R.dias.map(d => d.dia.slice(8, 10) + '/' + d.dia.slice(5, 7));
+  const grad = (cor) => (ctx) => { const ca = ctx.chart.chartArea; if (!ca) return cor + '33'; const g = ctx.chart.ctx.createLinearGradient(0, ca.top, 0, ca.bottom); g.addColorStop(0, cor + '66'); g.addColorStop(1, cor + '05'); return g; };
+  const ds = R.sel.map((l, i) => ({ label: l.nome, data: R.dias.map(d => d.por[l.id].investimento), borderColor: corLoja(l.id), backgroundColor: grad(corLoja(l.id)),
+    fill: i === 0 ? 'origin' : '-1', tension: .42, borderWidth: 2, pointRadius: 0, pointHoverRadius: 5, pointHoverBackgroundColor: '#fff', pointHoverBorderColor: corLoja(l.id), pointHoverBorderWidth: 3, stack: 'g', yAxisID: 'y', order: 2 }));
+  ds.push({ label: 'TACOS', data: R.dias.map(d => d.fat > 0 ? d.inv / d.fat * 100 : null), borderColor: 'rgba(255,255,255,.75)', borderDash: [5, 4], borderWidth: 1.6, tension: .42,
+    pointRadius: 0, pointHoverRadius: 4, pointHoverBackgroundColor: '#fff', fill: false, yAxisID: 'y1', spanGaps: true, order: 1 });
+  grafico('chGasto', { type: 'line', data: { labels: lab, datasets: ds }, plugins: [guiaVertical],
+    options: { responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
+      animation: Motion.reduzido() ? false : { duration: 700, easing: 'easeOutQuart' },
+      plugins: { legend: { display: false },
+        tooltip: { backgroundColor: 'rgba(11,15,25,.96)', borderColor: 'rgba(255,255,255,.1)', borderWidth: 1, padding: 12, cornerRadius: 10, titleColor: '#fff', bodyColor: '#cbd5e1', footerColor: '#fff', boxPadding: 4, usePointStyle: true,
+          callbacks: { title: (it) => diaSem(R.dias[it[0].dataIndex].dia), label: (c) => c.dataset.yAxisID === 'y1' ? ` TACOS: ${c.raw == null ? '—' : PCT(c.raw, 2)}` : ` ${c.dataset.label}: ${BRL(c.raw)}`,
+            footer: (it) => { const d = R.dias[it[0].dataIndex]; return `Total: ${BRL(d.inv)} · faturamento ${BRL(d.fat)}`; } } } },
+      scales: { x: { grid: { display: false }, border: { display: false }, ticks: { color: '#64748b', maxTicksLimit: 10, maxRotation: 0 } },
+        y: { stacked: true, beginAtZero: true, border: { display: false }, grid: { color: 'rgba(148,163,184,.10)', tickBorderDash: [3, 3] }, ticks: { color: '#64748b', callback: v => BRLk(v), maxTicksLimit: 6 } },
+        y1: { position: 'right', beginAtZero: true, border: { display: false }, grid: { display: false }, ticks: { color: 'rgba(255,255,255,.55)', callback: v => DEC(v, 1) + '%', maxTicksLimit: 6 } } } } });
+}
+function tabelaGasto(R) {
+  const maxInv = R.maior ? R.maior.inv : -1;
+  const cab = `<thead><tr><th class="txt">Dia</th>${R.sel.map(l => `<th><span class="bol" style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${corLoja(l.id)};margin-right:5px"></span>${esc(l.nome)}<span class="gd-sub">gasto · TACOS</span></th>`).join('')}<th>Total gasto</th><th>Faturamento total</th><th>TACOS total</th></tr></thead>`;
+  const linhas = R.dias.slice().reverse().map(d => `<tr class="${d.inv === maxInv && maxInv > 0 ? 'gd-max' : ''}"><td class="txt"><b>${diaSem(d.dia)}</b></td>${R.sel.map(l => { const x = d.por[l.id];
+      return `<td>${BRL(x.investimento)}<span class="gd-sub">${tacosTxt(x.investimento, x.fat_total)}</span></td>`; }).join('')}
+    <td><b>${BRL(d.inv)}</b></td><td>${BRL(d.fat)}</td><td><b>${tacosTxt(d.inv, d.fat)}</b></td></tr>`).join('');
+  const pe = `<tfoot><tr><td class="txt">Total (${R.dias.length} dias)</td>${R.sel.map(l => { const inv = R.dias.reduce((s, d) => s + d.por[l.id].investimento, 0), fat = R.dias.reduce((s, d) => s + d.por[l.id].fat_total, 0);
+      return `<td>${BRL(inv)}<span class="gd-sub">${tacosTxt(inv, fat)}</span></td>`; }).join('')}<td>${BRL(R.inv)}</td><td>${BRL(R.fat)}</td><td>${tacosTxt(R.inv, R.fat)}</td></tr></tfoot>`;
+  document.getElementById('gdTab').innerHTML = cab + '<tbody>' + linhas + '</tbody>' + pe;
+}
+// ── Exportar ── Excel (.xlsx, números de verdade — dá pra somar) e PDF (A4 deitado, com o gráfico, abre e imprime/salva).
+function carregarScript(src) { return new Promise((ok, erro) => { if ([...document.scripts].some(x => x.src === src)) return ok(); const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => erro(new Error('não carregou ' + src)); document.head.appendChild(s); }); }
+async function exportarGastoExcel() {
+  if (!GD || !GD.lojas.length) return Toast.erro('Nada para exportar', 'sem gasto em ADS no período');
+  await carregarScript('https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js');
+  const R = gdResumo(), cab = ['Dia'];
+  R.sel.forEach(l => cab.push(`${l.nome} — gasto (R$)`, `${l.nome} — faturamento (R$)`, `${l.nome} — TACOS`));
+  cab.push('Total gasto (R$)', 'Faturamento total (R$)', 'TACOS total');
+  const fr = (a, b) => b > 0 ? a / b : null;
+  const linhas = R.dias.map(d => { const l = [d.dia.split('-').reverse().join('/')]; R.sel.forEach(x => { const v = d.por[x.id]; l.push(v.investimento, v.fat_total, fr(v.investimento, v.fat_total)); }); l.push(d.inv, d.fat, fr(d.inv, d.fat)); return l; });
+  const tot = ['TOTAL']; R.sel.forEach(x => { const inv = R.dias.reduce((s, d) => s + d.por[x.id].investimento, 0), fat = R.dias.reduce((s, d) => s + d.por[x.id].fat_total, 0); tot.push(inv, fat, fr(inv, fat)); }); tot.push(R.inv, R.fat, fr(R.inv, R.fat));
+  const aoa = [[`Gasto diário em ADS — ${dataBR(GD.de)} a ${dataBR(GD.ate)}`], [`Empresas: ${R.sel.map(l => l.nome).join(', ')}`], [], cab, ...linhas, tot];
+  const ws = XLSX.utils.aoa_to_sheet(aoa);
+  const nCols = cab.length;
+  for (let r = 4; r < aoa.length; r++) for (let c = 1; c < nCols; c++) { const cel = ws[XLSX.utils.encode_cell({ r, c })]; if (!cel || cel.v == null) continue; const pct = /TACOS/.test(cab[c]); cel.z = pct ? '0.00%' : '#,##0.00'; }
+  ws['!cols'] = [{ wch: 12 }, ...cab.slice(1).map(h => ({ wch: Math.max(14, h.length + 2) }))];
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Gasto diário');
+  XLSX.writeFile(wb, `gasto-ads-diario_${GD.de}_${GD.ate}.xlsx`);
+  Toast.show('', '📗 Excel baixado', `<small>${R.dias.length} dias · ${R.sel.length} empresa(s) · total ${BRL(R.inv)}</small>`);
+}
+// SVG da área suave empilhada (mesmo desenho do gráfico da tela) — vai dentro do PDF.
+function svgAreaGasto(R, W = 1000, H = 300) {
+  const pad = { l: 64, r: 52, t: 14, b: 28 }, iw = W - pad.l - pad.r, ih = H - pad.t - pad.b, n = R.dias.length;
+  const max = Math.max(1, ...R.dias.map(d => d.inv)) * 1.1, tMax = Math.max(1, ...R.dias.map(d => d.fat > 0 ? d.inv / d.fat * 100 : 0)) * 1.15;
+  const X = i => pad.l + (n === 1 ? iw / 2 : i * iw / (n - 1)), Y = v => pad.t + ih - v / max * ih, YT = v => pad.t + ih - v / tMax * ih;
+  const suave = pts => pts.reduce((s, p, i) => { if (!i) return `M${p[0]},${p[1]}`; const a = pts[i - 2] || pts[i - 1], b = pts[i - 1], c = p, d = pts[i + 1] || p, k = .18;
+    return s + ` C${b[0] + (c[0] - a[0]) * k},${b[1] + (c[1] - a[1]) * k} ${c[0] - (d[0] - b[0]) * k},${c[1] - (d[1] - b[1]) * k} ${c[0]},${c[1]}`; }, '');
+  let base = R.dias.map(() => 0), defs = '', areas = '';
+  R.sel.forEach((l, li) => { const topo = R.dias.map((d, i) => base[i] + d.por[l.id].investimento), cor = corLoja(l.id);
+    const up = topo.map((v, i) => [X(i), Y(v)]), dn = base.map((v, i) => [X(i), Y(v)]).reverse();
+    defs += `<linearGradient id="g${li}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${cor}" stop-opacity=".55"/><stop offset="1" stop-color="${cor}" stop-opacity=".06"/></linearGradient>`;
+    areas += `<path d="${suave(up)} L${dn[0][0]},${dn[0][1]} ${suave(dn).slice(1).replace(/^[^C]*/, '')} Z" fill="url(#g${li})"/><path d="${suave(up)}" fill="none" stroke="${cor}" stroke-width="2"/>`;
+    base = topo; });
+  const tc = R.dias.map((d, i) => d.fat > 0 ? [X(i), YT(d.inv / d.fat * 100)] : null).filter(Boolean);
+  const grade = [0, .25, .5, .75, 1].map(f => `<line x1="${pad.l}" x2="${W - pad.r}" y1="${Y(max * f)}" y2="${Y(max * f)}" stroke="#e5e7eb" stroke-dasharray="3 3"/><text x="${pad.l - 8}" y="${Y(max * f) + 4}" text-anchor="end" font-size="11" fill="#6b7280">${BRLk(max * f)}</text><text x="${W - pad.r + 8}" y="${YT(tMax * f) + 4}" font-size="11" fill="#6b7280">${DEC(tMax * f, 1)}%</text>`).join('');
+  const passo = Math.ceil(n / 12), rot = R.dias.map((d, i) => i % passo ? '' : `<text x="${X(i)}" y="${H - 8}" text-anchor="middle" font-size="11" fill="#6b7280">${d.dia.slice(8, 10)}/${d.dia.slice(5, 7)}</text>`).join('');
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" xmlns="http://www.w3.org/2000/svg"><defs>${defs}</defs>${grade}${areas}${tc.length > 1 ? `<path d="${suave(tc)}" fill="none" stroke="#111827" stroke-width="1.6" stroke-dasharray="5 4"/>` : ''}${rot}</svg>`;
+}
+function exportarGastoPdf() {
+  if (!GD || !GD.lojas.length) return Toast.erro('Nada para exportar', 'sem gasto em ADS no período');
+  const R = gdResumo(), w = window.open('', '_blank');
+  if (!w) return Toast.erro('O navegador bloqueou a janela do PDF', 'permita pop-ups para este site e clique de novo');
+  const kp = [['Gasto no período', BRL(R.inv)], ['Média por dia', BRL(R.media)], ['TACOS do período', tacosTxt(R.inv, R.fat)], ['Maior gasto', R.maior ? `${BRL(R.maior.inv)} · ${diaSem(R.maior.dia)}` : '—']];
+  const leg = R.sel.map(l => `<span><i style="background:${corLoja(l.id)}"></i>${esc(l.nome)}</span>`).join('') + '<span><i style="background:none;border-top:2px dashed #111827;height:0;width:14px;border-radius:0"></i>TACOS</span>';
+  const cab = `<tr><th>Dia</th>${R.sel.map(l => `<th>${esc(l.nome)}<br><small>gasto · TACOS</small></th>`).join('')}<th>Total gasto</th><th>Faturamento</th><th>TACOS</th></tr>`;
+  const lin = R.dias.slice().reverse().map(d => `<tr><td>${diaSem(d.dia)}</td>${R.sel.map(l => { const x = d.por[l.id]; return `<td>${BRL(x.investimento)}<br><small>${tacosTxt(x.investimento, x.fat_total)}</small></td>`; }).join('')}<td><b>${BRL(d.inv)}</b></td><td>${BRL(d.fat)}</td><td><b>${tacosTxt(d.inv, d.fat)}</b></td></tr>`).join('');
+  w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Gasto diário em ADS ${dataBR(GD.de)} a ${dataBR(GD.ate)}</title><style>
+    @page { size: A4 landscape; margin: 12mm; } * { box-sizing: border-box; } body { font-family: -apple-system, 'Segoe UI', Roboto, Arial, sans-serif; color: #111827; margin: 0; }
+    h1 { font-size: 20px; margin: 0; } .sub { color: #6b7280; font-size: 12px; margin: 4px 0 14px; }
+    .kp { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 12px; } .kp div { border: 1px solid #e5e7eb; border-radius: 10px; padding: 10px 12px; }
+    .kp small { color: #6b7280; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .3px; } .kp b { display: block; font-size: 17px; margin-top: 3px; }
+    .graf { border: 1px solid #e5e7eb; border-radius: 12px; padding: 12px 12px 4px; margin-bottom: 12px; } .leg { display: flex; gap: 14px; font-size: 11px; color: #374151; margin-bottom: 6px; }
+    .leg i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+    table { width: 100%; border-collapse: collapse; font-size: 10.5px; } th, td { padding: 5px 7px; border-bottom: 1px solid #eef0f3; text-align: right; } th:first-child, td:first-child { text-align: left; }
+    th { background: #f8fafc; font-size: 9.5px; text-transform: uppercase; letter-spacing: .3px; color: #4b5563; } small { color: #6b7280; } tr { page-break-inside: avoid; }
+    .rod { margin-top: 8px; font-size: 9.5px; color: #9ca3af; }</style></head><body>
+    <h1>Gasto diário em ADS — Mercado Livre</h1><div class="sub">${dataBR(GD.de)} a ${dataBR(GD.ate)} · empresas: ${R.sel.map(l => esc(l.nome)).join(', ')} · TACOS = gasto em ADS ÷ faturamento total de vendas</div>
+    <div class="kp">${kp.map(([k, v]) => `<div><small>${k}</small><b>${v}</b></div>`).join('')}</div>
+    <div class="graf"><div class="leg">${leg}</div>${svgAreaGasto(R)}</div>
+    <table><thead>${cab}</thead><tbody>${lin}</tbody></table>
+    <div class="rod">Gerado em ${new Date().toLocaleString('pt-BR')} · ML Dashboard — ADS Campanha ML</div>
+    <script>window.onload = function () { setTimeout(function () { window.print(); }, 250); };<\/script></body></html>`);
+  w.document.close();
+}
+// Filtro de datas da aba = seletor de INTERVALO (js/rangeDatas.js): atalhos (Hoje, Ontem, 7/15/30 dias, mês atual,
+// mês anterior) viram o período da página; dias escolhidos no calendário viram "Personalizado". Um filtro só pra
+// página inteira — os outros painéis acompanham.
+const GD_RANGE = window.RangeDatas ? RangeDatas.criar(document.getElementById('gdRange'), {
+  atalhos: [['hoje', 'Hoje'], ['ontem', 'Ontem'], ['7d', 'Últimos 7 dias'], ['15d', 'Últimos 15 dias'], ['30d', 'Últimos 30 dias'], ['mes', 'Mês atual'], ['mes_ant', 'Mês anterior']].map(([chave, rotulo]) => ({ chave, rotulo })),
+  aoAplicar({ de, ate, chave }) {
+    if (chave) PER = chave;
+    else { PER = 'custom'; document.getElementById('adDe').value = de; document.getElementById('adAte').value = ate; }
+    marcarPeriodo(); carregar();
+  },
+}) : null;
+document.getElementById('gdXls').onclick = () => exportarGastoExcel().catch(e => Toast.erro('Não consegui gerar o Excel', e.message));
+document.getElementById('gdPdf').onclick = () => exportarGastoPdf();
 
 // ── IA ──
 async function renderIa() {

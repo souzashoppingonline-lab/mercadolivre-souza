@@ -2,6 +2,7 @@
 // a API do ML é chamada só pelo worker (adsSync.js). Ver .claude/api.md e .claude/mercadolivre.md.
 //   GET   /resumo?periodo=hoje|ontem|7d|15d|30d|mes|mes_ant|custom&de&ate&store_id → tudo da página + período anterior
 //   GET   /alertas?store_id                       → alertas (7 dias fechados × 7 anteriores)
+//   GET   /diario?periodo…                        → gasto diário por empresa (investimento, faturamento total, TACOS)
 //   POST  /analise-ia { periodo, de, ate, store_id } → Analista de ADS (IA só interpreta os números calculados)
 //   GET   /analise-ia?periodo…                    → última análise salva do mesmo escopo
 //   GET   /metas · PATCH /metas {acos_max, roas_meta, gasto_min_sem_venda, cpc_alta_pct, conv_queda_pct}
@@ -26,6 +27,12 @@ router.get('/resumo', async (req, res) => {
     ]);
     res.json({ periodo: p, ...atual, anterior: { totais: anterior.totais, serie: anterior.serie }, variacao: A.variacao(atual.totais, anterior.totais) });
   } catch (e) { console.error('[ml-ads] resumo', e.message); res.status(500).json({ error: e.message }); }
+});
+
+// Aba "💸 Gasto diário": por dia × empresa (investimento, faturamento total, TACOS). Mesmo período da página.
+router.get('/diario', async (req, res) => {
+  try { const p = periodoDaQuery(req.query); res.json(await D.diario({ de: p.de, ate: p.ate })); }
+  catch (e) { console.error('[ml-ads] diario', e.message); res.status(500).json({ error: e.message }); }
 });
 
 router.get('/alertas', async (req, res) => {

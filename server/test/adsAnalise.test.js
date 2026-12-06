@@ -84,3 +84,20 @@ test('alertas: ROAS baixo e ACOS alto viram UM alerta; valores em R$ com vírgul
   const m = A.lerMetas({ roas_meta: 2, acos_max: 5 });
   assert.deepStrictEqual(A.alertas({ camps: [{ campaign_id: 3, nome: 'Z', atual: { investimento: 100, vendas: 5, roas: 10, acos: 10 } }] }, m).map((x) => x.tipo), ['acos_alto']);
 });
+
+test('montarDiario: dias sem dado viram zero, TACOS por empresa e total, só empresas que investiram', () => {
+  const r = A.montarDiario({ de: '2026-12-01', ate: '2026-12-03',
+    ads: [{ dia: '2026-12-01', store_id: '1', cost: 50, fat_ads: 500, vendas: 3 }, { dia: '2026-12-03', store_id: '1', cost: 30, fat_ads: 100, vendas: 1 },
+      { dia: '2026-12-01', store_id: '2', cost: 20, fat_ads: 80, vendas: 1 }],
+    fat: [{ dia: '2026-12-01', store_id: '1', fat: 1000 }, { dia: '2026-12-01', store_id: '2', fat: 400 }, { dia: '2026-12-02', store_id: '1', fat: 600 },
+      { dia: '2026-12-02', store_id: '9', fat: 999 }],
+    lojas: [{ id: '1', nickname: 'UNIFULL' }, { id: '2', nickname: 'TOP MIX' }, { id: '9', nickname: 'SEM ADS' }] });
+  assert.deepStrictEqual(r.dias.map((d) => d.dia), ['2026-12-01', '2026-12-02', '2026-12-03']);
+  assert.deepStrictEqual(r.lojas.map((l) => l.nome), ['UNIFULL', 'TOP MIX']);          // SEM ADS fica de fora
+  assert.strictEqual(r.dias[0].total.investimento, 70);
+  assert.ok(Math.abs(r.dias[0].total.tacos - 5) < 1e-9);                                 // 70 / 1400
+  assert.strictEqual(r.dias[1].total.investimento, 0); assert.strictEqual(r.dias[1].total.tacos, 0);
+  assert.strictEqual(r.dias[2].por_loja['1'].tacos, null);                               // gastou sem vender
+  assert.strictEqual(r.totais.investimento, 100); assert.strictEqual(r.totais.dias_com_gasto, 2); assert.strictEqual(r.totais.media_dia, 50);
+  assert.deepStrictEqual(r.totais.maior_dia, { dia: '2026-12-01', investimento: 70 });
+});

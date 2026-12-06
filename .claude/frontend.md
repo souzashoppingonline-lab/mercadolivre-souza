@@ -265,11 +265,49 @@ Central de publicidade do Mercado Livre (Product Ads). Lê só `/api/ml-ads` (`D
 - **🚨 Alertas**: 7 dias fechados × 7 anteriores (badge com a quantidade na aba).
 
 
-## Animação — squash and stretch + anticipation + pose to pose (regra do projeto, pedido do usuário em 06/12/2026)
+## Animação — squash and stretch + anticipation + pose to pose + slow in/slow out + secondary action + solid drawing (regra do projeto, pedido do usuário em 06/12/2026)
 
 **Daqui pra frente, toda alteração ou inclusão no front usa _squash and stretch_ quando fizer sentido**: algo que aparece (card, modal, toast, linha nova), é clicado (botão, chip), chama atenção (badge de alerta, número que mudou) ou cai no lugar (item entrando numa lista/fila). Usar as classes prontas de `css/style.css` — **não** criar keyframes de squash/stretch soltos em cada página:
 - `.ss-pop` (entrada elástica) · `.ss-press` (botão achata ao apertar e volta com mola) · `.ss-bounce` (atenção, 1×; reaplicar a classe pra repetir) · `.ss-drop` (cai e amassa no chão) · `.ss-hover` (leve esticada em card clicável). Mola padrão `--ss-mola`.
 - **Anticipation** (também regra, pedido do usuário no mesmo dia): pequeno movimento contrário antes da ação principal — `.ss-salto` (agacha → salta → cai amassado: confirmação/sucesso/atenção), `.ss-sai` (recua e sai para cima esticando: item removido/enviado/concluído — remover do DOM no `animationend`), `.ss-avanca` (recua e avança: seta/ícone de próximo/enviar). O `.ss-press` já tem a antecipação do clique.
 - **Pose to pose** (também regra): toda animação é planejada pelas **poses-chave** — repouso → antecipação → ação → exagero/squash → assentamento — e o navegador faz os quadros intermediários (`@keyframes` ou Web Animations). **Não** animar "straight ahead" quadro a quadro em `requestAnimationFrame`/`setInterval` mexendo em `style.transform` (exceção: o que já existe, como as cenas da Tela Telegram). Para animação sob medida, `js/motion.js`: `Motion.poses(el, [{pose:'antecipação', em:.2, y:6, sx:1.14, sy:.84}, …], {ms})` (poses nomeadas, x/y em %), `Motion.aplicar(el, 'ss-salto')` (repete uma classe `.ss-*`), `Motion.sair(el)` (antecipação + saída + remove do DOM) e `Motion.POSES` (as poses das classes prontas — mudar lá e no CSS juntos). Tudo respeita `prefers-reduced-motion`.
+- **Slow in / slow out** (também regra): **nada linear** — entre cada par de poses o movimento sai devagar, acelera e chega devagar. Tokens em `css/style.css`: `--ss-suave` (ease-in-out, por segmento do `@keyframes` — padrão das animações), `--ss-chega` (entrada: slow out), `--ss-parte` (saída: slow in), `--ss-mola` (com exagero/overshoot). No `Motion.poses` cada pose já leva ease-in-out no segmento (curva total linear). Transições simples (`transition`) usam `var(--ss-suave)` ou `var(--ss-mola)`, nunca `linear`.
+- **Secondary action** (também regra): gesto de **apoio** que reforça a ação principal sem competir com ela — marque um filho com `.ss-sec` (ícone, número, seta) e, quando o pai faz `.ss-pop`/`.ss-salto`/`.ss-bounce`/`.ss-drop`, o filho balança logo depois (atraso `--ss-sec-atraso`, menor e mais curto). Ex.: card de venda entra com `.ss-pop` e o 💰 dentro dele balança. `Motion.aplicar` espera o filho terminar antes de tirar a classe do pai.
+- **Solid drawing** (também regra): o objeto tem peso e volume — ao esmagar/esticar a **massa se conserva** (`sx×sy` entre 0,9 e 1,1; escala uniforme de entrada não conta), a base fica no chão (`transform-origin` embaixo) e a sombra acompanha a altura (`.ss-solido` junto com `.ss-salto`/`.ss-bounce`: sombra encolhe no alto e alarga ao amassar). `Motion.volume(poses)` lista as poses que quebram a regra; `server/test/motionUx.test.js` checa `Motion.POSES` e todos os `@keyframes ss-*` do `style.css` — pose nova fora da regra quebra o teste.
 - Regras: curto (≤ 450 ms), sem loop infinito em dado de leitura, `transform-origin` embaixo (a "base" assenta), e respeitar `prefers-reduced-motion` (já tratado nas classes). Páginas que não carregam `style.css` (Tela Telegram, Raio-X, login) copiam só o trecho necessário — continuam com as animações próprias delas.
 - Não é retroativo: telas existentes só ganham quando forem alteradas por outro motivo.
+
+## Os 20 princípios do front — checklist de toda alteração/inclusão (regra do projeto, pedido do usuário em 06/12/2026)
+
+O usuário mandou a lista (imagem de referência "tela dura × tela viva") e pediu: **sempre que mexer no front, aplicar essas regras**. Antes de entregar qualquer tela/alteração de front, passar por esta lista (o que não se aplica, ignora — "quando fizer sentido"). Animação (1–12) detalhada na seção "Animação" acima; leis de UX (13–20) na seção abaixo.
+
+| # | Princípio | Como aplicar aqui |
+|---|---|---|
+| 1 | Squash and stretch | `.ss-pop` `.ss-press` `.ss-bounce` `.ss-drop` `.ss-hover` |
+| 2 | Anticipation | `.ss-salto` `.ss-sai` `.ss-avanca`; `.ss-press` |
+| 3 | Staging | **uma coisa animando por vez** e no ponto de atenção: o resultado da ação do usuário se destaca, o resto fica parado. Sem animar a página inteira ao carregar; destaque visual (cor/tamanho) só no que importa agora |
+| 4 | Pose to pose | `@keyframes` / `Motion.poses` com poses nomeadas; nada quadro a quadro em rAF |
+| 5 | Follow through / overlapping | depois de parar, a parte "solta" ainda assenta (o overshoot das classes `.ss-*`) e partes diferentes chegam em tempos diferentes (`.ss-sec` com atraso) |
+| 6 | Slow in / slow out | `--ss-suave` `--ss-chega` `--ss-parte` `--ss-mola`; nunca `linear` (exceção: girando contínuo) |
+| 7 | Arcos | deslocamento de A→B em curva, não em linha reta: `Motion.arco(el, dx, dy, {altura})` (ex.: item "voando" para o carrinho/lista) |
+| 8 | Secondary action | filho `.ss-sec` faz o gesto de apoio depois da ação principal |
+| 9 | Timing | tokens `--ss-t-rapido` (.15s: toque/hover), `--ss-t-medio` (.3s: entrada/saída), `--ss-t-lento` (.45s: destaque). Nada acima de .45s em interação |
+| 10 | Exagero | deformação perceptível mas contida: 6–18% (`scale(1.14, .84)` no máximo), deslocamento ≤ 30% do tamanho. Exagero maior só em comemoração (meta batida, venda) |
+| 11 | Solid drawing | volume conservado `sx×sy` 0,9–1,1 (testado), base no chão, sombra `.ss-solido` |
+| 12 | Appeal | visual consistente e agradável: usar os tokens de cor/raio/sombra do `style.css`, alinhamento em grade, hierarquia clara (título > número > rótulo), ícones do mesmo estilo; sem logos/personagens de terceiros |
+| 13 | Lei de Fitts | ação principal grande e perto; `.alvo-fitts` |
+| 14 | Área de clique | área clicável ≥ 44 px toque / 32 px desktop mesmo quando o desenho é menor: `.alvo-amplo` (+8 px em volta); linha de tabela inteira clicável quando abre detalhe |
+| 15 | Lei de Hick | menos opções = decisão mais rápida: ≤ 5–7 ações visíveis por bloco, destacar a recomendada, o resto em "mais ▾"; filtros avançados recolhidos (divulgação progressiva) |
+| 16 | Lei de Miller | 7±2 itens por grupo: KPIs em grupos de até 7, listas longas agrupadas/paginadas, números longos quebrados (R$ 1.234.567,89 · telefone · chave PIX em blocos) |
+| 17 | Limiar de Doherty | retorno < 400 ms; `UX.aguardar(btn, promessa)` |
+| 18 | Lei de Postel | aceita como digitam, grava canônico; `UX.numero` / `UX.data` |
+| 19 | Lei de Jakob | o usuário espera que funcione como os outros sites/apps que ele já usa: Esc e clique fora fecham modal, Enter confirma, × no canto superior direito, menu à esquerda, busca no topo, link sublinhado/azul, voltar do navegador funciona. Não inventar padrão novo para coisa comum |
+| 20 | Frequência | o que é usado toda hora fica mais à mão (topo, maior, atalho, 1 clique); o que é raro vai para menu/aba secundária. Ao decidir layout, perguntar "quantas vezes por dia isso é clicado?" |
+
+## Leis de UX — Fitts, Postel e Doherty (detalhe) (regra do projeto, pedido do usuário em 06/12/2026)
+
+Valem para toda alteração/inclusão no front (não retroativo, igual às regras de animação):
+- **Lei de Fitts** — quanto maior e mais perto o alvo, mais rápido de acertar. Ação principal grande e perto de onde o olho/dedo já está (ex.: "Confirmar" ao lado do campo, não no topo da página); ações destrutivas longe da principal. Alvo clicável **≥ 44×44 px no toque / ≥ 32 px no desktop**: `.alvo-fitts` (tamanho mínimo) e `.alvo-amplo` (aumenta só a área de clique em 8 px, sem mudar o desenho — ícones pequenos como lixeira/lápis/×). Bordas e cantos da tela são alvos "infinitos": menu/ações fixas ali.
+- **Lei de Postel** — liberal no que aceita, rigoroso no que entrega. Campo de valor/data aceita o jeito que a pessoa digita e grava sempre o formato canônico: `UX.numero('R$ 1.234,56')` → `1234.56` (aceita `1234.56`, `1,234.56`, `10,5%`, `(120,00)` negativo) e `UX.data('5/12/26')` → `'2026-12-05'` (aceita dd/mm/aaaa, d/m/aa, ISO; data impossível → `null`). Use `js/ux.js` em vez de mais um `replace(',', '.')` solto na página (hoje há 7 páginas com parse próprio — migram quando forem alteradas). Mensagem de erro diz o formato esperado, nunca só "inválido".
+- **Limiar de Doherty** — resposta < 400 ms mantém o usuário no fluxo. Toda ação dá retorno visual **na hora** (botão afunda com `.ss-press` e desabilita) e, se o servidor passar de 400 ms, aparece o "girando": `await UX.aguardar(botao, DB.algo(...))` (só põe `.ux-esperando` depois de 400 ms — sem pisca-pisca em ação rápida). Leitura demorada usa esqueleto/placeholder em vez de tela vazia; atualização otimista quando o erro for raro e reversível. Back: rota de leitura acima de 400 ms é candidata a cache Redis/índice (prioridade performance do `workflow.md`).
+- `js/ux.js` é carregado pela página que usar (`<script src="../js/ux.js">`); testes em `server/test/motionUx.test.js`.

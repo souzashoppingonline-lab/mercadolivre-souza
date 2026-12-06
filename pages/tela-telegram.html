@@ -345,6 +345,44 @@
       .rock { width:150px; } .rock .placa-r { font-size:14px; padding:5px 9px; } .rock .luz { width:300px; height:300px; }
       .som-aviso { bottom:calc(70px + env(safe-area-inset-bottom)); font-size:13px; }
     }
+
+    /* ══ v197.47 — Visual VIDRO (pedido do usuário: "design vidro com sidebar arredondado, fundo da tela de vidro") ══
+       Fundo com luz ambiente (azul Telegram + roxo + verde-água) fixa atrás de tudo; barra de cima, conversa e painel
+       lateral viram painéis de vidro flutuantes e arredondados (backdrop-filter SÓ nesses 3 — bolhas e cards ficam
+       translúcidos sem desfoque, pra TV não pesar). Mesmas cores/tópicos de antes; nada muda no funcionamento. */
+    :root { --vd-bg: rgba(16, 24, 34, .32); --vd-borda: rgba(255, 255, 255, .09); --vd-gap: 12px; }
+    html { background:#070b12; } body { background:transparent !important; }   /* body transparente: senão o fundo dele cobre a luz ambiente (::before z-index -1) */
+    body::before { content:''; position:fixed; inset:0; z-index:-1; pointer-events:none;
+      background:
+        radial-gradient(900px 620px at 8% 10%, rgba(94, 181, 247, .3), transparent 62%),
+        radial-gradient(760px 620px at 92% 88%, rgba(139, 92, 246, .28), transparent 62%),
+        radial-gradient(620px 460px at 60% 30%, rgba(45, 212, 191, .09), transparent 64%),
+        radial-gradient(520px 520px at 30% 95%, rgba(43, 82, 120, .35), transparent 66%); }
+    .vidro, .tg-top, #chat, #painel {
+      background:linear-gradient(165deg, rgba(255, 255, 255, .07), rgba(255, 255, 255, .02) 40%, rgba(0, 0, 0, .12)), var(--vd-bg) !important;
+      -webkit-backdrop-filter:blur(18px) saturate(160%); backdrop-filter:blur(18px) saturate(160%);
+      border:1px solid var(--vd-borda) !important; box-shadow:0 18px 50px rgba(0, 0, 0, .4), inset 0 1px 0 rgba(255, 255, 255, .08); }
+    .tg-top { margin:var(--vd-gap) var(--vd-gap) 0; border-radius:20px; }
+    .corpo { gap:var(--vd-gap); padding:var(--vd-gap); }
+    #chat { border-radius:24px; background-image:none !important; }
+    #painel { border-radius:24px; }   /* "sidebar arredondada" */
+    .blk { background:rgba(255, 255, 255, .045) !important; border:1px solid rgba(255, 255, 255, .07) !important; border-radius:18px; }
+    .est div, .lj .bar { background:rgba(255, 255, 255, .06); }
+    .bolha { background:rgba(24, 37, 51, .78); border:1px solid rgba(255, 255, 255, .05); box-shadow:0 4px 14px rgba(0, 0, 0, .22); }
+    .msg.ent .bolha { background:rgba(43, 82, 120, .8); }
+    .dia span { background:rgba(10, 16, 24, .55); border:1px solid rgba(255, 255, 255, .07); }
+    .av { box-shadow:0 0 0 2px rgba(255, 255, 255, .12), 0 6px 16px rgba(94, 181, 247, .35); }
+    .ctrls button, .ctrls select { background:rgba(255, 255, 255, .06) !important; border:1px solid rgba(255, 255, 255, .1) !important; border-radius:999px !important; }
+    .ctrls button:hover, .ctrls select:hover { background:rgba(255, 255, 255, .12) !important; }
+    #chat { scrollbar-color:rgba(255, 255, 255, .16) transparent; }
+    #carCorpo { scrollbar-color:rgba(255, 255, 255, .18) transparent; }
+    body.tv .tg-top { margin:10px 10px 0; } body.tv .corpo { padding:10px; gap:10px; }
+    @media (max-width:760px) {
+      .tg-top { margin:8px 8px 0; border-radius:16px; } .corpo { padding:8px; gap:8px; }
+      #chat, #painel { border-radius:18px; }
+      .m-nav { background:rgba(16, 24, 34, .6) !important; -webkit-backdrop-filter:blur(16px); backdrop-filter:blur(16px); border-top:1px solid var(--vd-borda) !important; }
+    }
+    @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .tg-top, #chat, #painel { background:rgba(16, 24, 34, .94) !important; } }
   </style>
 </head>
 <body>

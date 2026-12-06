@@ -14,6 +14,10 @@ Quando o usuário escrever **"voltamos fds"**, é o sinal combinado (05/11/2026)
 
 **O branch principal (padrão/default) deste repositório no GitHub é `claude/archive-files-git-8vn8pv`** — não existe `main` nem `master` neste repositório. Qualquer alteração que precise "estar no branch principal" deve ser mesclada/enviada para `claude/archive-files-git-8vn8pv`, não para um branch chamado `main`. Detalhes de fluxo de branches em `.claude/deployment.md`.
 
+## Animação no front — squash and stretch (regra desde 06/12/2026)
+
+Toda alteração ou inclusão no frontend usa **squash and stretch** quando fizer sentido (entrada, clique, atenção, item caindo na lista), com as classes prontas `.ss-pop` / `.ss-press` / `.ss-bounce` / `.ss-drop` / `.ss-hover` de `css/style.css`. Detalhes e regras em `.claude/frontend.md` → "Animação".
+
 ## Memória Permanente — pasta `.claude/`
 
 Este projeto mantém documentação modular e viva em `.claude/` — um arquivo por assunto (arquitetura, backend, frontend, banco de dados, API, WebSocket, Redis, workers, integração Mercado Livre, Shopee, Amazon, regras de negócio, financeiro, deployment, roadmap, bugs conhecidos, decisões arquiteturais e todo). Índice completo com a lista de arquivos e o que cada um cobre: `.claude/CLAUDE.md`.

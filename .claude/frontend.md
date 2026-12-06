@@ -252,3 +252,14 @@ Pedido do usuário: "padronize todos os lançamentos — toast no canto da tela 
 - `Toast.lancamento({ oque, acao, empresa, data, valor, descricao, extra })` → título "✅ Recebível lançado" / "✏️ … atualizado" / "🗑️ … excluído" (cinza) / "💰 … marcado como recebido" / "↩️ … voltou para pendente" / "✅ … marcado como pago" + linhas 🏢 empresa · 📅 data e 💰 valor · descrição + `extra` (HTML já escapado). Fica 8 s, empilha, ✕ fecha.
 - `Toast.erro(titulo, msg)` (vermelho, 12 s) quando a gravação falha; `Toast.show(tipo, titulo, corpoHtml, ms)` livre.
 - Ligado em: Recebíveis (lançar/editar/recebido↔pendente/excluir), Despesas & DRE (lançar, editar, excluir, limpar mês, recorrentes), Despesa pelo celular, Vendas & Custos (lançar/editar/excluir/importar), Boletos (dívida, compra no cartão, pagar/desfazer, editar, excluir, recebível), Relatório de Cartão (parcela paga/pendente/editada, pagar fatura), Fluxo de Caixa (entrada/saída lançada/editada/excluída, gerar recorrentes), Compras & CMV (registrar, editar, entregue↔pendente, excluir). Página nova com lançamento: incluir `<script src="../js/toast.js">` depois do `db.js` e chamar `Toast.lancamento` no sucesso e `Toast.erro` na falha — não criar outro toast.
+
+
+## ADS Campanha ML — `pages/ads-campanha-ml.html` (v197.38, menu Operação)
+
+Central de publicidade do Mercado Livre (Product Ads). Lê só `/api/ml-ads` (`DB.mlAds*`). Topo: períodos (Hoje, Ontem, 7/15/30 dias, Mês atual, Mês anterior, Personalizado), conta (consolidado ou UNIFULL/TOP MIX/R SOUZA), "última sincronização", 🔄 Sincronizar e ⚙️ Metas (modal). Filtros lembrados em `localStorage.ads_ml_filtros`. Abas:
+- **📊 Painel**: 4 respostas (onde ganhamos / onde perdemos / onde investir mais / onde cortar), 13 KPIs com ▲▼ vs período anterior (cor pelo sentido bom de cada métrica), **💰 Quanto sobra depois de tudo** (faturamento − custo − impostos − tarifas − frete = margem − ADS = lucro líquido estimado, com o aviso de que faturamento atribuído ≠ incremental/recebido), contagem por classe (clique filtra campanhas) e tabela **por conta** com a sincronização de cada uma.
+- **🎯 Campanhas**: todas as campanhas da API (mesmo sem gasto), filtros status (ativas/pausadas/encerradas) + classe + busca, ordenação por qualquer coluna (clique no cabeçalho), ACOS em vermelho quando passa da margem.
+- **📦 Produtos**: anúncio com foto, MLB (abre o Raio-X), SKU, campanha, métricas, margem %/R$, lucro após ADS e destaques (6 filtros com contagem).
+- **📈 Evolução**: Chart.js (altura fixa `.cv`) — investimento × faturamento, ROAS (com meta), ACOS/TACOS (com limite), comparação entre períodos, vendas por campanha, investimento por campanha.
+- **🧠 Analista IA**: resumo, 7 perguntas respondidas e recomendações com impacto em R$ (última análise salva por período/conta).
+- **🚨 Alertas**: 7 dias fechados × 7 anteriores (badge com a quantidade na aba).

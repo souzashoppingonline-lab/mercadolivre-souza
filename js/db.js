@@ -426,6 +426,14 @@ const DB = {
   async deleteFinanceiroRow(nome, id)      { return this._delete(`/financeiro/dados/${encodeURIComponent(nome)}/${encodeURIComponent(id)}`); },
   async upsertFinanceiroRows(nome, rows, onConflict) { return this._post(`/financeiro/dados-upsert/${encodeURIComponent(nome)}`, { rows, onConflict }); },
   // Fechamento Mensal — checklist, status (open/in_progress/closed), e-mail.
+  // ADS Campanha ML (v197.38, Operacional) — .claude/api.md → /api/ml-ads
+  async mlAdsResumo(params = {})            { return this._get('/ml-ads/resumo', params); },
+  async mlAdsAlertas(store_id = '')         { return this._get('/ml-ads/alertas', { store_id }); },
+  async mlAdsMetas()                        { return this._get('/ml-ads/metas'); },
+  async mlAdsSalvarMetas(body)              { return this._patch('/ml-ads/metas', body); },
+  async mlAdsSincronizar()                  { return this._post('/ml-ads/sync', {}); },
+  async mlAdsAnaliseIa(params = {})         { return this._get('/ml-ads/analise-ia', params); },
+  async mlAdsGerarAnaliseIa(body)           { return this._post('/ml-ads/analise-ia', body); },
   // Extrato Bancário (OFX) — .claude/extrato-ofx.md
   async ofxContas()                          { return this._get('/financeiro/extrato-ofx/contas'); },
   async ofxImportar(formData)                { return this._postForm('/financeiro/extrato-ofx/importar', formData, 120000); },

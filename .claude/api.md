@@ -514,3 +514,13 @@ Extensão (público, `routes/extensionAnalise.js`, montado em `/extension` antes
 - `GET /alertas/devolucoes/situacoes` → `{custom:[{key,label,icon,color}]}` (estágios customizados, guardados em `app_config.devolucao_situacoes`).
 - `POST /alertas/devolucoes/situacoes` `{label,icon?,color?}` → adiciona um estágio customizado. A listagem `GET /alertas/devolucoes` passou a devolver `r.situacao`.
 - Destaque de linha (só frontend, `pages/devolucoes.html`): linha **sem estágio OU sem observação** fica com destaque amarelo (`dev-pendente`); linha com **status `closed`** (selo "Encerrada", do ML) **ou** estágio manual **`resolvido`** fica **verde claro** (`dev-resolvido`); estágios de **"Acompanhar"** (`mediacao`/`devolucao`) deixam a linha **vermelha** (`dev-acompanhar`). Prioridade: verde > vermelho > amarelo.
+
+
+## ADS Campanha ML (v197.38) — `/api/ml-ads` (`routes/mlAds.js`; só lê o banco)
+| Rota | Descrição |
+|---|---|
+| `GET /api/ml-ads/resumo?periodo=hoje\|ontem\|7d\|15d\|30d\|mes\|mes_ant\|custom&de&ate&store_id` | tudo da página: `{periodo{de,ate,dias,anterior}, totais (13 KPIs), variacao (% vs período anterior), campanhas[] (todas as da API + métricas + classe/motivo + mc_pct/lucro_ads/TACOS), produtos[] (anúncio: métricas, SKU, campanha, mc_pct, margem_contribuicao, lucro_apos_ads, destaques[]), porLoja[], serie[] (diária), financeiro (faturamento/custo/impostos/tarifas/frete/margem/ADS/lucro), sync{ultima, lojas[]}, metas, anterior{totais,serie}}`. Padrão `7d` = 7 dias fechados |
+| `GET /api/ml-ads/alertas?store_id` | `{periodo, metas, alertas[{tipo, nivel, nome, loja, texto}]}` — 7 dias fechados × 7 anteriores |
+| `GET /api/ml-ads/analise-ia?periodo…` · `POST /api/ml-ads/analise-ia {periodo, de, ate, store_id}` | última análise salva do escopo · gera (IA só interpreta os números; `ads_ia_analises`). Sem `ANTHROPIC_API_KEY` → 400 |
+| `GET /api/ml-ads/metas` · `PATCH /api/ml-ads/metas {acos_max, roas_meta, gasto_min_sem_venda, cpc_alta_pct, conv_queda_pct}` | metas (`app_config.ads_metas`; padrão ROAS 20 / ACOS 5%) |
+| `POST /api/ml-ads/sync` | publica `worker:cmd` `ads-sync` (sincroniza agora) |

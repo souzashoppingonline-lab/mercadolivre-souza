@@ -922,3 +922,12 @@ Mesmo padrão de cache-por-categoria de `category_attributes_cache` (v25), mas S
 `migrate-v142.sql`. Preenchidas 1×/dia pelo worker (`syncAdsItens`, ver `workers.md`).
 - `ads_item_metrics` (item_id PK, store_id, advertiser_id, campaign_id, campaign_name, campaign_status, ad_status, daily_budget, acos_target, strategy, cost_7d, clicks_7d, prints_7d, units_7d [diretas+indiretas], amount_7d [receita atribuída], acos_7d [% como o ML devolve], periodo_de, periodo_ate, atualizado_em) — 7 dias FECHADOS. A loja é regravada inteira a cada sync (anúncio que saiu do ADS some). Índice `(store_id)`.
 - `ads_sync_lojas` (store_id PK, advertiser_id, itens, campanhas, erro, atualizado_em) — diferencia "📣 fora de campanha" (loja sincronizada, item ausente) de "ainda não sincronizado" (sem linha → mensagem não mostra ADS).
+
+
+### `ads_campanhas` / `ads_item_dia` / `ads_sync_dias` / `ads_ia_analises` — v143: página ADS Campanha ML (v197.38)
+
+`migrate-v143.sql` (+ chaves `app_config` `ads_metas` = `{"acos_max":5,"roas_meta":20,"gasto_min_sem_venda":20,"cpc_alta_pct":30,"conv_queda_pct":40}` e `tg_ads='true'`).
+- `ads_campanhas` (campaign_id PK, store_id, advertiser_id, nome, status, strategy, acos_target, roas_target, budget, daily_budget, criada_em, alterada_em, atualizado_em) — metadados da API, upsert a cada sync.
+- `ads_item_dia` (PK `(dia, item_id)`; store_id, campaign_id, prints, clicks, cost, direct_amount, indirect_amount, total_amount, direct_units, indirect_units, units, atualizado_em) — métricas DIÁRIAS por anúncio. Reprocessar um dia apaga e regrava a loja/dia numa transação (nunca duplica); linhas com tudo zerado não são gravadas. Índices `(store_id, dia)`, `(campaign_id, dia)`. Campanha = soma dos anúncios dela.
+- `ads_sync_dias` (PK `(store_id, dia)`; anuncios, erro, atualizado_em) — última sincronização de cada loja/dia (data/hora mostrada na tela; base do backfill: só busca o que falta).
+- `ads_ia_analises` (escopo PK `de|ate|loja`, analise JSONB, base JSONB, modelo, gerado_em) — última análise do Analista de ADS.

@@ -65,3 +65,21 @@ Cada loja pode ter `ml_client_id`/`ml_client_secret` próprios (`stores.ml_clien
 Pedido do usuário: nas mensagens, mostrar se o anúncio está em campanha de publicidade, gasto dos últimos 7 dias e média/dia. A API de Publicidade **nunca foi validada** com as contas reais (ver `decisions.md` → Inteligência de Vendas v115.8; `GET /api/publicidade` é só sondagem). `mlClient.get(path, storeId, retries, headers)` passou a aceitar cabeçalhos extras (a API exige `Api-Version`). Script só leitura `server/scripts/diagPublicidade.js <MLB> [store_id]` testa: anunciante (`/advertising/advertisers?product_id=PADS`, v1), anúncio do item com métricas (`/advertising/MLB/product_ads/ads/:item`, v2), busca no anunciante, campanhas e endpoints legados. **Próximo passo**: com a saída real, implementar sync diário (worker, 1 chamada por loja — nunca na hora da mensagem) e a linha `📣 Publicidade` nas mensagens.
 
 **Validado em 05/12/2026 (v197.37)** com `diagPublicidade.js` no servidor: funcionam `GET /advertising/advertisers?product_id=PADS` (v1), `GET /advertising/MLB/product_ads/ads/:item` (v2, com `metrics`), `GET /advertising/MLB/advertisers/:adv/product_ads/ads/search` (v2, `filters[item_id]`, `metrics_summary`), `…/product_ads/campaigns/search` (v2; traz name, status, strategy, acos_target, daily_budget) e `GET /advertising/MLB/product_ads/campaigns/:id?aggregation_type=DAILY` (v2). **Legados** `/advertising/product_ads/items/:id` e `/advertising/product_ads/campaigns` = 404. `acos` vem em % (3.65 = 3,65%). Cuidado: o 404 do ML ecoa a URL com `?access_token=` — `mlClient.semToken()` agora mascara o token em toda mensagem de erro (get/post/delete).
+
+
+## Product Ads — auditoria completa (v197.38, página ADS Campanha ML)
+
+**Autenticação**: a mesma de tudo (`mlClient.get`, token OAuth por loja em `stores`, refresh automático, throttle e cooldown de 429 por loja). Nada novo de auth. Contas: as lojas ML de `vw_ml_stores` com token — UNIFULL_MULTIMERCADO, TOP_MIX_, RICOPI_MULTIMERCADO (= R Souza). Cada loja tem 1 anunciante Product Ads (`advertiser_id`), descoberto a cada sync.
+
+| Endpoint (GET) | Api-Version | Campos usados |
+|---|---|---|
+| `/advertising/advertisers?product_id=PADS` | 1 | `advertiser_id`, `site_id`, `advertiser_name` |
+| `/advertising/MLB/advertisers/:adv/product_ads/campaigns/search` (paginado 50) | 2 | `id`, `name`, `status`, `strategy`, `acos_target`, `roas_target`, `budget`, `daily_budget`, `date_created`, `last_updated` |
+| `/advertising/MLB/advertisers/:adv/product_ads/ads/search?date_from=D&date_to=D&metrics=…` (paginado 50) | 2 | por anúncio: `item_id`, `campaign_id`, `status` + `metrics`: `prints`, `clicks`, `cost`, `cpc`, `acos`, `direct_amount`, `indirect_amount`, `total_amount`, `direct_units_quantity`, `indirect_units_quantity`, `units_quantity` (`metrics_summary` também existe) |
+| `/advertising/MLB/product_ads/campaigns/:id?aggregation_type=DAILY` | 2 | diário da campanha (+ `impression_share`, `lost_impression_share_by_budget/ad_rank`) — **validado, não usado** (as métricas da campanha saem da soma dos anúncios) |
+| `/advertising/MLB/product_ads/ads/:item` | 2 | o anúncio sozinho com métricas (usado só no diagnóstico) |
+
+**Métricas — direto da API**: investimento (`cost`), impressões (`prints`), cliques, faturamento atribuído (`total_amount` = direto + indireto), vendas/conversões (`units_quantity`), CPC, ACOS (em %).
+**Calculadas** (`adsAnalise.kpis`): ROAS = faturamento ÷ investimento · CTR = cliques ÷ impressões · taxa de conversão = unidades ÷ cliques · investimento por venda = investimento ÷ unidades.
+**De outra fonte (nosso banco)**: TACOS = investimento ÷ faturamento TOTAL (`orders`, vendas com e sem ADS) · margem de contribuição / lucro após ADS = `margem_vendas_memoria` (custo, imposto, tarifa, frete por venda — Financeiro). **Não existe na API**: faturamento incremental (o ML atribui, não mede incremento) e lucro recebido.
+**Limites**: "conversões" do ML são unidades vendidas atribuídas (não pedidos); a atribuição ainda muda por alguns dias → o sync reprocessa os 3 últimos dias fechados.

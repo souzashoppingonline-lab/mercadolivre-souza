@@ -25,10 +25,15 @@ async function paginar(ml, storeId, base) {
   return out;
 }
 
+// Anunciante Product Ads da loja (1 GET). null = loja sem Product Ads.
+async function anunciante(ml, storeId) {
+  const adv = await ml.get('/advertising/advertisers?product_id=PADS', storeId, 1, V1);
+  return ((adv && adv.advertisers) || []).find((x) => !x.site_id || x.site_id === 'MLB') || null;
+}
+
 async function sincronizarLoja({ pool, ml, storeId }) {
   const de = diaSP(-7), ate = diaSP(-1);
-  const adv = await ml.get('/advertising/advertisers?product_id=PADS', storeId, 1, V1);
-  const a0 = ((adv && adv.advertisers) || []).find((x) => !x.site_id || x.site_id === 'MLB');
+  const a0 = await anunciante(ml, storeId);
   if (!a0) {
     await pool.query(`INSERT INTO ads_sync_lojas (store_id, advertiser_id, itens, campanhas, erro, atualizado_em) VALUES ($1,NULL,0,0,'sem anunciante Product Ads',now())
       ON CONFLICT (store_id) DO UPDATE SET advertiser_id=NULL, itens=0, campanhas=0, erro=EXCLUDED.erro, atualizado_em=now()`, [storeId]);
@@ -88,4 +93,4 @@ async function linhaDoItem(pool, itemId) {
   } catch (e) { console.warn('[ads] linha do item:', e.message); return ''; }
 }
 
-module.exports = { sincronizarLoja, linha, linhaDoItem };
+module.exports = { sincronizarLoja, linha, linhaDoItem, anunciante, paginar, diaSP, METRICAS, V1, V2 };

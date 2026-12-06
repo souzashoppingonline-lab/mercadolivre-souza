@@ -16,6 +16,7 @@ const NAV_ITEMS = [
     { href: 'embalagem.html', icon: 'fa-barcode', label: 'Embalagem' },
     { href: 'vendas-por-loja.html', icon: 'fa-store', label: 'Vendas por Loja' },
     { href: 'promocoes.html', icon: 'fa-tags', label: 'Promoções' },
+    { href: 'ads-campanha-ml.html', icon: 'fa-bullhorn', label: 'ADS Campanha ML' },
     { href: 'perguntas.html', icon: 'fa-question-circle', label: 'Perguntas' },
     { href: 'mensagens.html', icon: 'fa-envelope', label: 'Mensagens' },
     { href: 'clientes.html', icon: 'fa-users', label: 'Clientes' },

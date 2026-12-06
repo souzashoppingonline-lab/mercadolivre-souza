@@ -1166,3 +1166,12 @@ O usuário pediu toast em todo lançamento do Financeiro. Já existiam 2 cópias
 ### Competência × Caixa: classificação das saídas por regex da categoria (v197.25)
 
 `cash_flow_entries.category` é texto livre (ex.: "FORNECEDOR", "Cartão de Crédito", "FATURA MERCADO LIVRE/FULL/ADS", "PESSOAL") e não tem ligação com as linhas da DRE. Para explicar por que o caixa difere do lucro, `js/competenciaCaixa.js` agrupa as saídas por regex (a **categoria** decide; o `reason` só desempata quando a categoria é genérica — senão "Cartão de Crédito — Fornecedor Principal" viraria estoque). Não cria tabela de mapeamento nem mexe no Supabase: categoria nova que não casar cai em "Despesas da operação". Se o usuário quiser precisão total, o próximo passo seria uma coluna `grupo` nas categorias do Fluxo de Caixa (exige migration no Supabase — só com pedido explícito).
+
+
+### ADS Campanha ML: histórico diário por anúncio; campanha = soma dos anúncios; margem da memória (v197.38)
+
+- **Grão `ads_item_dia` (dia × anúncio)**: a página filtra qualquer período (hoje, mês anterior, personalizado) e por conta sem chamar a API na hora (regra de arquitetura: leitura nunca chama o ML). Buscar por dia custa ~3–6 GETs por loja; a alternativa (consultar o período escolhido na hora) quebraria a regra e o rate limit.
+- **Métricas da campanha = soma dos anúncios dela no dia** (o `ads/search` já traz `campaign_id`): evita 118 chamadas diárias ao endpoint de campanha. Trade-off: anúncio que saiu do ADS antes do 1º sync não tem histórico retroativo.
+- **Margem vem de `margem_vendas_memoria`** (fórmula única de `vendaMargem.js`, com Conciliação/pagamento) — nunca uma 2ª fórmula de margem. Lucro é estimativa (antes de despesas fixas); a tela deixa claro que faturamento atribuído ≠ incremental ≠ recebido.
+- **IA só interpreta**: recebe o JSON já calculado (`baseIa`) e precisa citar evidência + impacto em R$; não recebe token nem dado pessoal.
+- **Página no Operacional, não módulo novo** (pedido do usuário).

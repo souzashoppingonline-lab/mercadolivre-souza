@@ -429,6 +429,7 @@ const DB = {
   // ADS Campanha ML (v197.38, Operacional) — .claude/api.md → /api/ml-ads
   async mlAdsResumo(params = {})            { return this._get('/ml-ads/resumo', params); },
   async mlAdsAlertas(store_id = '')         { return this._get('/ml-ads/alertas', { store_id }); },
+  async mlAdsDiario(p = {})              { return this._get('/ml-ads/diario', p); },   // aba Gasto diário (v197.45)
   async mlAdsMetas()                        { return this._get('/ml-ads/metas'); },
   async mlAdsSalvarMetas(body)              { return this._patch('/ml-ads/metas', body); },
   async mlAdsSincronizar()                  { return this._post('/ml-ads/sync', {}); },

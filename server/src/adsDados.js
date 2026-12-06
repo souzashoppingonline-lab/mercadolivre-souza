@@ -188,4 +188,17 @@ async function carregarAlertas({ storeId = '', hoje }) {
   return { periodo: p, metas, alertas: A.alertas({ camps, prods }, metas) };
 }
 
-module.exports = { carregar, carregarAlertas, lerMetas };
+// Aba "💸 Gasto diário" (v197.45): investimento e faturamento total por dia × empresa — 2 GROUP BYs, montagem em adsAnalise.montarDiario.
+async function diario({ de, ate }) {
+  const [{ rows: ads }, { rows: fat }, { rows: lojas }] = await Promise.all([
+    pool.query(`SELECT to_char(d.dia, 'YYYY-MM-DD') AS dia, d.store_id::text AS store_id, SUM(d.cost) AS cost, SUM(d.total_amount) AS fat_ads, SUM(d.units)::int AS vendas
+                  FROM ads_item_dia d WHERE d.dia BETWEEN $1::date AND $2::date GROUP BY 1, 2`, [de, ate]),
+    pool.query(`SELECT to_char((o.date_created AT TIME ZONE 'America/Sao_Paulo')::date, 'YYYY-MM-DD') AS dia, o.store_id::text AS store_id, SUM(o.total_amount) AS fat
+                  FROM orders o WHERE ${JANELA('$1', '$2')} AND o.status <> 'cancelled' AND o.store_id IN (SELECT id FROM vw_ml_stores)
+                 GROUP BY 1, 2`, [de, ate]),
+    pool.query(`SELECT id::text AS id, nickname FROM vw_ml_stores ORDER BY nickname`),
+  ]);
+  return A.montarDiario({ de, ate, ads, fat, lojas });
+}
+
+module.exports = { carregar, carregarAlertas, lerMetas, diario };

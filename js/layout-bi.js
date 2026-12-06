@@ -50,7 +50,7 @@ function buildBiSidebar(activeHref) {
     </div>
   `).join('');
   return `
-    <aside class="sidebar" id="sidebar">
+    <aside class="sidebar" id="sidebar" style="--sb-acc:#8b5cf6">
       <div class="sidebar-header">
         <h2 class="brand-name" style="color:#8b5cf6"><i class="fas fa-brain"></i> Inteligência</h2>
         <button class="sidebar-toggle" id="sidebarToggle"><i class="fas fa-bars"></i></button>
@@ -79,3 +79,6 @@ document.addEventListener('DOMContentLoaded', () => {
   if (sidebarEl) sidebarEl.outerHTML = buildBiSidebar(window.ACTIVE_NAV || '');
   if (topbarEl)  topbarEl.outerHTML  = buildBiTopbar(window.PAGE_TITLE || 'Inteligência de Negócio');
 });
+
+// Sidebar "vidro" (v197.42): carrega os extras (usuário, busca, lembrar recolhida) — ver js/sidebarGlass.js.
+(function () { if (document.querySelector('script[data-sb-glass]')) return; const s = document.createElement('script'); s.src = '/js/sidebarGlass.js'; s.defer = true; s.dataset.sbGlass = '1'; document.head.appendChild(s); })();

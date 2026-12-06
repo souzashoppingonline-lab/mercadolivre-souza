@@ -304,7 +304,7 @@ O usuário mandou a lista (imagem de referência "tela dura × tela viva") — m
 | 18 | Lei de Postel | aceita como digitam, grava canônico; `UX.numero` / `UX.data` |
 | 19 | Lei de Jakob | o usuário espera que funcione como os outros sites/apps que ele já usa: Esc e clique fora fecham modal, Enter confirma, × no canto superior direito, menu à esquerda, busca no topo, link sublinhado/azul, voltar do navegador funciona. Não inventar padrão novo para coisa comum |
 | 20 | Frequência | o que é usado toda hora fica mais à mão (topo, maior, atalho, 1 clique); o que é raro vai para menu/aba secundária. Ao decidir layout, perguntar "quantas vezes por dia isso é clicado?" |
-| + | Hover de linha (pedido do usuário) | **toda linha de tabela/lista clicável ou de leitura**: ao passar o mouse desliza leve para a direita (4 px, com mola) e ganha barrinha de cor à esquerda — `.ss-linhas` na `<table>` (ou no contêiner da lista), cor em `--ss-linha-cor`. Referência: tabelas da ADS Campanha ML |
+| + | Hover de linha (pedido do usuário) | **toda linha de tabela/lista clicável ou de leitura**: ao passar o mouse desliza leve para a direita (4 px, com mola) e ganha barrinha de cor à esquerda — `.ss-linhas` na `<table>` (ou no contêiner da lista), cor em `--ss-linha-cor`. Referência: tabelas da ADS Campanha ML; também no Rankeamento (tabela Todos os anúncios, linha do tempo dos cards, ciclos e tabelas dos modais) |
 
 ## Leis de UX — Fitts, Postel e Doherty (detalhe) (regra do projeto, pedido do usuário em 06/12/2026)
 

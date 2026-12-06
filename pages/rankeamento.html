@@ -136,7 +136,8 @@
     .rk-stat .k { font-size: 8px; color: var(--text-muted); text-transform: uppercase; letter-spacing: .3px; margin-top: 2px; }
 
     /* Timeline venda-a-venda */
-    .rk-timeline { border-top: 1px solid var(--border); margin-top: 2px; padding-top: 6px; max-height: 170px; overflow-y: auto; }
+    .rk-timeline { border-top: 1px solid var(--border); margin-top: 2px; padding-top: 6px; max-height: 170px; overflow-y: auto; overflow-x: hidden; padding-right: 4px; }   /* x hidden + 4 px de folga: o hover .ss-linhas desliza 4 px sem cortar a data */
+    .rk-timeline.ss-linhas > .rk-ev { padding-left: 8px; padding-right: 8px; border-radius: 6px; }   /* recuo igual em toda linha: a barrinha do hover não encosta no ícone */
     .rk-ev { display: flex; gap: 7px; align-items: flex-start; padding: 5px 0; border-bottom: 1px dashed var(--border); font-size: 11px; }
     .rk-ev:last-child { border-bottom: none; }
     .rk-ev .ico { font-size: 14px; width: 18px; text-align: center; flex-shrink: 0; }
@@ -258,7 +259,7 @@
       <input id="rkSearch" placeholder="Buscar por título ou ID..." autocomplete="off">
     </div>
     <div style="overflow-x:auto">
-      <table class="rk-table">
+      <table class="rk-table ss-linhas">
         <thead><tr><th>Anúncio</th><th>Canal</th><th>Loja</th><th>Preço</th><th>Estoque</th><th>Vendas</th><th></th></tr></thead>
         <tbody id="rkTableBody"><tr><td colspan="7" class="rk-empty" style="border:none">Carregando...</td></tr></tbody>
       </table>
@@ -823,7 +824,7 @@ function cardHtml(a) {
     ${monBanner}
     ${meio}
     ${(rankeando || recup || catalogo) ? adsBlock : ''}
-    <div class="rk-timeline" id="rktl-${a.id}">${evs}</div>
+    <div class="rk-timeline ss-linhas" id="rktl-${a.id}">${evs}</div>
     ${(rankeando || catalogo) ? ciclosBlock : ''}
     ${vereditoBlock}
   </div>`;
@@ -916,7 +917,7 @@ async function carregarCiclos(id) {
     const cs = d.ciclos || [];
     box.dataset.loaded = '1';
     if (!cs.length) { box.innerHTML = '<div class="rk-empty" style="border:none;font-size:10px">Sem ciclos anteriores.</div>'; return; }
-    box.innerHTML = `<table>
+    box.innerHTML = `<table class="ss-linhas">
       <thead><tr><th>Ciclo</th><th>Campanha</th><th>Vendas</th><th>Fatur.</th><th>ROAS</th><th>Orç./dia</th><th>Preço</th></tr></thead>
       <tbody>${cs.map(c => `<tr>
         <td>#${c.ciclo}</td>
@@ -941,7 +942,7 @@ async function abrirPrecoModal(id, titulo) {
     const d = await DB.getRankingPrecos(id);
     const ps = (d && d.precos) || [];
     if (!ps.length) { body.innerHTML = '<div class="rk-empty">Nenhuma mudança de preço registrada desde que o anúncio entrou em rankeamento.</div>'; return; }
-    body.innerHTML = `<table class="rk-preco">
+    body.innerHTML = `<table class="rk-preco ss-linhas">
       <thead><tr><th>Data</th><th>De</th><th>Para</th><th>Variação</th></tr></thead>
       <tbody>${ps.map(p => {
         const de = p.detail && p.detail.de != null ? Number(p.detail.de) : null;
@@ -976,7 +977,7 @@ async function abrirConcorrentesModal(itemId, titulo) {
     const d = await DB.getQualidadeAnuncioConcorrentes(itemId);
     const cs = (d && d.competitors) || [];
     if (!cs.length) { body.innerHTML = `<div class="rk-empty">${esc((d && d.message) || 'Sem concorrentes encontrados.')}</div>`; return; }
-    body.innerHTML = `<table class="rk-preco">
+    body.innerHTML = `<table class="rk-preco ss-linhas">
       <thead><tr><th>#</th><th>Anúncio</th><th>Preço</th><th>Full</th><th>Frete grátis</th><th>Status</th></tr></thead>
       <tbody>${cs.map((c, i) => `<tr style="${c.is_you ? 'background:rgba(168,85,247,.1)' : ''}">
         <td>${i + 1}</td>
@@ -1009,7 +1010,7 @@ async function abrirVendasModal(id, titulo) {
         <div class="rk-stat"><div class="v">${d.total_15d}</div><div class="k">🗓️ Vendas — últimos 15 dias</div></div>
         <div class="rk-stat"><div class="v">${d.total_30d}</div><div class="k">🗓️ Vendas — últimos 30 dias</div></div>
       </div>
-      <table class="rk-preco">
+      <table class="rk-preco ss-linhas">
         <thead><tr><th>Dia</th><th></th><th>Vendas</th><th>Faturamento</th></tr></thead>
         <tbody>${dias.slice().reverse().map(x => `<tr>
           <td>${fmtDia(x.data)}</td>

@@ -460,7 +460,7 @@ function extractVariationPicture(orderData) {
   return null;
 }
 
-// DEBUG: endpoint temporário pra diagnosticar estrutura de variações (sem autenticação)
+// DEBUG: endpoint de diagnóstico da estrutura de variações. Desde 06/12/2026 exige login (saiu de PUBLIC_PREFIXES).
 router.get('/debug/pedido/:shippingId', async (req, res) => {
   try {
     const { rows } = await pool.query(

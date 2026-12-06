@@ -44,7 +44,9 @@ app.use('/webhooks/tiktok', require('./routes/tiktokWebhook'));
 app.use(express.json({ limit: '1mb' }));
 app.use(cookieParser());
 
-// Chrome Extension — coleta de dados de anúncios (rota pública, antes do gate de auth)
+// Chrome Extension — fora do gate de staff (sem cookie), protegida pela chave X-Extension-Key
+// (EXTENSION_KEY no .env — segurança, 06/12/2026). Vale para /extension/collect e /extension/*.
+app.use('/extension', require('./extensionKey').requireExtensionKey);
 app.use('/extension/collect', require('./routes/extensionCollect'));
 // Análise de Produtos — extensão lê o produto ativo e envia os anúncios coletados.
 app.use('/extension', require('./routes/extensionAnalise'));

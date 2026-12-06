@@ -87,3 +87,9 @@ Enquanto o nginx não for atualizado, o `express.static` novo fica sem efeito (n
 - Recuperação de senha — sessão de 180 dias reduz a necessidade; se esquecer, roda o script de novo.
 - Rate limiting / lockout de tentativas de login — volume de usuários é baixo (poucos funcionários), risco aceito por ora.
 - Notificação de login suspeito.
+
+## Bloqueio de IP no login (v197.41, pedido do usuário: "3 tentativas bloqueia o IP")
+
+`POST /auth/staff/login`: cada senha errada soma em `login:falhas:<IP>` (Redis, expira em `STAFF_LOGIN_BLOQUEIO_MIN`, padrão 15). Na `STAFF_LOGIN_MAX_FALHAS`ª (padrão **3**) o IP leva **429** "Muitas tentativas erradas — acesso bloqueado neste IP por N min" até expirar — **mesmo com a senha certa**. A tela de login mostra a mensagem do servidor e, antes do bloqueio, quantas tentativas faltam. Login certo antes de chegar em 3 zera o contador. O IP é o do visitante (`trust proxy` + `X-Forwarded-For` do nginx — o nginx acrescenta o IP real no fim, então o cabeçalho não dá pra forjar). Redis fora do ar → o bloqueio é ignorado (prazo de 2 s), nunca trava o login. **Desbloquear na hora**: `redis-cli DEL login:falhas:<IP>` (todos: `redis-cli --scan --pattern 'login:falhas:*' | xargs -r redis-cli DEL`). Cada falha/recusa vai pro log do `ml-dashboard-novo` com IP e usuário tentado.
+
+**v197.41 também**: `/api/embalagem/debug` saiu de `PUBLIC_PREFIXES` (agora exige login) e o WebSocket passou a exigir sessão (ver `websocket.md` → "Quem pode conectar").

@@ -450,6 +450,9 @@ function initAlerts() {
     } catch (e) { playMlChime(); }
   }
 
+  // Título/corpo vêm do WebSocket (texto da pergunta, apelido do comprador, título do anúncio) → sempre como TEXTO
+  // (XSS — segurança, 06/12/2026: a pergunta de um comprador aparecia como HTML em todas as páginas).
+  const escToast = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   function showToast(title, body, icon, opts = {}) {
     const color = opts.color || '#f59e0b';
     const link  = opts.link  || '../pages/perguntas.html';
@@ -466,8 +469,8 @@ function initAlerts() {
     t.innerHTML = `
       <span style="font-size:1.4rem">${icon}</span>
       <div>
-        <div style="font-weight:700;font-size:.9rem;color:${color};margin-bottom:3px">${title}</div>
-        <div style="font-size:.8rem;color:#ccc;line-height:1.4">${body}</div>
+        <div style="font-weight:700;font-size:.9rem;color:${color};margin-bottom:3px">${escToast(title)}</div>
+        <div style="font-size:.8rem;color:#ccc;line-height:1.4">${escToast(body)}</div>
       </div>
       <span onclick="event.stopPropagation();this.parentNode.remove()" style="color:#666;font-size:1rem;margin-left:auto;cursor:pointer">✕</span>
     `;

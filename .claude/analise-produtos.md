@@ -319,3 +319,7 @@ desde que informou`, `est_analises = restante/custo médio` e `est_dias = restan
   API 403 com/sem token + entrega página sem preço ao IP do servidor); só a extensão,
   no navegador real, pega preço e campos. Cada coleta grava snapshot de preço.
 - Fase 2 (inteligência de preço/mapa/simulador) e os outros 6 agentes de IA da Fase 3.
+
+## Chave da extensão (v197.41, segurança)
+
+As rotas `/extension/*` passaram a exigir o header `X-Extension-Key` igual a `EXTENSION_KEY` (`server/.env`). Antes qualquer pessoa gravava anúncios na análise e usava o token do ML por elas. A extensão (**v1.4.0**) tem o campo **"Chave da extensão"** no popup (salvo em `chrome.storage.local.extKey`, junto da URL) e manda o header em toda chamada (`fetchWithRetry` do service worker, popup e mini-gráfico do `content.js`). Configurar: `openssl rand -hex 24` → `EXTENSION_KEY=` no `.env` → restart → recarregar a extensão em `chrome://extensions` → colar a mesma chave no popup → 💾 Salvar. Sem a chave o popup mostra o erro do servidor.

@@ -101,6 +101,9 @@ async function handleCollectData(data, sendResponse) {
 // Fetch com retry exponencial
 async function fetchWithRetry(url, options, maxRetries = 3, baseDelay = 1000) {
   let lastError;
+  // Toda chamada ao servidor leva a chave da extensão (servidor exige desde 06/12/2026 — campo no popup).
+  const { extKey } = await chrome.storage.local.get(['extKey']);
+  options = { ...(options || {}), headers: { ...((options && options.headers) || {}), 'X-Extension-Key': extKey || '' } };
 
   for (let attempt = 0; attempt < maxRetries; attempt++) {
     try {

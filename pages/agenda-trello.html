@@ -661,7 +661,7 @@ function showToast(msg) {
   setTimeout(() => el.remove(), 5000);
 }
 WS.on('task_created', (payload) => {
-  showToast(`Novo cartão automático: <b>${payload.title}</b>`);
+  showToast(`Novo cartão automático: <b>${String(payload.title == null ? '' : payload.title).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))}</b>`);   // título como texto (segurança)
   loadBoard();
   loadSummary();
 });

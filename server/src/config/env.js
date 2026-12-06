@@ -89,7 +89,13 @@ module.exports = {
     // Sessão de longa duração (dias) — pedido explícito do usuário pra não
     // precisar logar toda hora.
     sessionDays: Number(process.env.STAFF_SESSION_DAYS || 180),
+    // Bloqueio de IP no login (segurança, 06/12/2026 — pedido do usuário: "3 tentativas bloqueia o IP").
+    loginMaxFalhas: Number(process.env.STAFF_LOGIN_MAX_FALHAS || 3),
+    loginBloqueioMin: Number(process.env.STAFF_LOGIN_BLOQUEIO_MIN || 15),
   },
+  // Chave da extensão Chrome (segurança, 06/12/2026): /extension/* só responde com o header
+  // X-Extension-Key igual a este valor. Vazio = rotas da extensão recusadas (503).
+  extensionKey: process.env.EXTENSION_KEY || '',
   // Impressora térmica — rótulos de embalagem com QR code (ver .claude/embalagem.md)
   // Dois modos: 1) THERMAL_PROXY_URL (servidor em nuvem → proxy local) 2) THERMAL_PRINTER_IP direto (rede)
   thermalPrinter: {

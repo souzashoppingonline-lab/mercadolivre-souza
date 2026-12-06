@@ -9,14 +9,44 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const env = require('../config/env');
 const pool = require('../db/pool');
+const redis = require('../db/redis');
 
 const router = express.Router();
 const COOKIE_NAME = 'staff_session';
+
+// Bloqueio de IP (segurança, 06/12/2026 — pedido do usuário: "3 tentativas bloqueia o IP"): cada senha errada
+// soma em login:falhas:<IP> (Redis, expira em loginBloqueioMin). Ao chegar em loginMaxFalhas, o IP leva 429 até
+// expirar — inclusive com a senha certa. Login certo antes disso zera o contador. req.ip é o IP real do visitante
+// (trust proxy + X-Forwarded-For do nginx). Desbloquear na mão: redis-cli DEL login:falhas:<IP>.
+const chaveFalhas = (ip) => `login:falhas:${ip || 'sem-ip'}`;
+// O cliente Redis espera para sempre se o Redis cair (maxRetriesPerRequest: null) — prazo de 2 s para o login nunca travar.
+const comPrazo = (p, ms = 2000) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('redis sem resposta')), ms))]);
+async function ipBloqueado(ip) {
+  try {
+    const n = Number(await comPrazo(redis.get(chaveFalhas(ip)))) || 0;
+    if (n < env.staffAuth.loginMaxFalhas) return null;
+    const ttl = await comPrazo(redis.ttl(chaveFalhas(ip)));
+    return Math.max(1, Math.ceil((ttl > 0 ? ttl : env.staffAuth.loginBloqueioMin * 60) / 60));
+  } catch (e) { console.error('[auth/staff] bloqueio (redis)', e.message); return null; }   // Redis fora → não trava o login
+}
+async function registrarFalha(ip) {
+  try {
+    const n = await comPrazo(redis.incr(chaveFalhas(ip)));
+    await comPrazo(redis.expire(chaveFalhas(ip), env.staffAuth.loginBloqueioMin * 60));
+    return n;
+  } catch (e) { console.error('[auth/staff] falha (redis)', e.message); return 0; }
+}
 
 router.post('/login', async (req, res) => {
   try {
     const { username, password } = req.body || {};
     if (!username || !password) return res.status(400).json({ error: 'usuário e senha são obrigatórios' });
+
+    const bloqueadoMin = await ipBloqueado(req.ip);
+    if (bloqueadoMin) {
+      console.warn(`[auth/staff] login recusado — IP bloqueado: ${req.ip} (usuário "${String(username).slice(0, 40)}")`);
+      return res.status(429).json({ error: `Muitas tentativas erradas — acesso bloqueado neste IP por ${bloqueadoMin} min.` });
+    }
 
     const { rows } = await pool.query(
       `SELECT id, username, password_hash, role FROM staff_users WHERE username = $1`,
@@ -24,7 +54,13 @@ router.post('/login', async (req, res) => {
     );
     const user = rows[0];
     const ok = user && await bcrypt.compare(password, user.password_hash);
-    if (!ok) return res.status(401).json({ error: 'usuário ou senha inválidos' });
+    if (!ok) {
+      const n = await registrarFalha(req.ip), max = env.staffAuth.loginMaxFalhas;
+      console.warn(`[auth/staff] senha errada ${n}/${max} — IP ${req.ip} (usuário "${String(username).slice(0, 40)}")`);
+      if (n >= max) return res.status(429).json({ error: `Muitas tentativas erradas — acesso bloqueado neste IP por ${env.staffAuth.loginBloqueioMin} min.` });
+      return res.status(401).json({ error: `usuário ou senha inválidos — ${max - n} tentativa(s) antes de bloquear este IP` });
+    }
+    try { await comPrazo(redis.del(chaveFalhas(req.ip))); } catch (_) { /* sem Redis: segue */ }
 
     const token = jwt.sign(
       { sub: user.id, username: user.username, role: user.role },
@@ -105,7 +141,9 @@ function restrictedModuleForPath(p) {
 // precisa abrir sem login, mesmo com o gate ligado.
 // '/api/publico': link público de vídeo (token aleatório de 32 hex) — ver routes/devolucaoVideos.js.
 // '/pages/tela-telegram.html' + '/js/telegramHtml.js': a página da TV é toda autocontida (sem dado no HTML); os dados vêm de /api/publico/telegram-tela com token.
-const PUBLIC_PREFIXES = ['/webhooks', '/auth', '/ml', '/health', '/ws', '/api/publico', '/pages/tela-telegram.html', '/js/telegramHtml.js', '/pages/login.html', '/favicon.ico', '/api/embalagem/debug', '/politica-de-privacidade', '/politica-seguranca', '/protecao_dados_pessoais'];
+// '/api/embalagem/debug' SAIU daqui (segurança, 06/12/2026): mostrava dados do pedido sem login.
+// '/ws' continua aqui porque o WebSocket faz a própria checagem (cookie/token) em ws/hub.js.
+const PUBLIC_PREFIXES = ['/webhooks', '/auth', '/ml', '/health', '/ws', '/api/publico', '/pages/tela-telegram.html', '/js/telegramHtml.js', '/pages/login.html', '/favicon.ico', '/politica-de-privacidade', '/politica-seguranca', '/protecao_dados_pessoais'];
 // Além de /api/embalagem/*, o papel 'embalagem' também precisa disso:
 const EMBALAGEM_EXTRA_API = ['/api/lojas']; // dropdown de loja na aba Conferência do Dia
 const EMBALAGEM_EXTRA_PAGES = ['/pages/embalagem.html', '/pages/expedicao.html'];

@@ -139,6 +139,13 @@ node scripts/createStaffUser.js meuusuario minhasenha admin
 
 Depois, no `.env`: gerar `STAFF_JWT_SECRET` (`openssl rand -hex 32`), setar `STAFF_AUTH_ENABLED=true`, e `sudo systemctl restart ml-dashboard-novo`. **Testar login antes de considerar concluído** — abrir `/pages/login.html`, logar, confirmar que navega normalmente. Criar usuários `embalagem` do mesmo jeito (`node scripts/createStaffUser.js fulano senha123 embalagem`) e testar que esse usuário só consegue abrir a página de Embalagem.
 
+### Segurança v197.41 — passos no servidor (uma vez)
+
+1. `cd /opt/ml-dashboard-novo && git pull && cd server && npm ci` (bibliotecas atualizadas: `xlsx` 0.20.3 baixada de `cdn.sheetjs.com`, `overrides` de `qs`/`form-data`/`tough-cookie`).
+2. No `server/.env`: `EXTENSION_KEY=` com `openssl rand -hex 24` (sem ela a extensão Chrome para de funcionar — 503). Opcional: `STAFF_LOGIN_MAX_FALHAS` (3) e `STAFF_LOGIN_BLOQUEIO_MIN` (15).
+3. `sudo systemctl restart ml-dashboard-novo ml-worker-novo`.
+4. Extensão: recarregar em `chrome://extensions` e colar a chave no popup.
+
 ### Botão de emergência
 
 Se o login travar o acesso de alguém (inclusive o admin) de um jeito inesperado: `STAFF_AUTH_ENABLED=false` no `.env` + `sudo systemctl restart ml-dashboard-novo` desliga a autenticação inteira na hora, sem precisar reverter deploy nem mexer no nginx — o sistema volta a ficar aberto como sempre foi até o problema ser investigado.

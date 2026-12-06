@@ -8,6 +8,8 @@ const pool = require('../db/pool');
 const env = require('../config/env');
 const { getAuthorizationUrl, exchangeCodeForToken, TiktokClient } = require('../marketplaces/tiktok/tiktokClient');
 
+// Tudo que vem da URL/erro e vai pro HTML passa por escHtml (XSS refletido — segurança, 06/12/2026).
+const escHtml = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const router = express.Router();
 
 const DIAG_STYLE = `body{font-family:sans-serif;background:#1a1d23;color:#f0f0f0;max-width:680px;margin:40px auto;padding:24px}
@@ -116,7 +118,7 @@ router.get('/callback', async (req, res) => {
       <style>${DIAG_STYLE}</style></head><body>
       <h2>${shopId ? '✅' : '⚠️'} Loja TikTok Shop autorizada</h2>
       ${!shopId ? '<p class="warn">Token emitido, mas getAuthorizedShops() não retornou nenhuma loja — conferir os logs (`console.error`) e o nome real do campo na resposta antes de confiar no sync (ver .claude/tiktok.md).</p>' : ''}
-      <p>shop_id <code>${shopId || '—'}</code> conectado (store interno <code>${storeId}</code>).</p>
+      <p>shop_id <code>${escHtml(shopId || '—')}</code> conectado (store interno <code>${escHtml(storeId)}</code>).</p>
       <p>Reinicie o worker (<code>ml-worker-novo</code>) para essa conta começar a sincronizar — ainda sem hot-reload (mesma limitação da Amazon/Shopee, ver .claude/todo.md).</p>
       </body></html>`);
   } catch (e) {
@@ -124,7 +126,7 @@ router.get('/callback', async (req, res) => {
     res.status(500).send(`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Erro OAuth TikTok Shop</title>
       <style>${DIAG_STYLE}</style></head><body>
       <h2>❌ Falha ao trocar code por token</h2>
-      <p><code>${e.message}</code></p>
+      <p><code>${escHtml(e.message)}</code></p>
       <p><a href="/auth/tiktok/login">→ Tentar novamente</a></p>
       </body></html>`);
   }

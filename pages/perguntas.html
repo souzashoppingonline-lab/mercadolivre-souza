@@ -70,6 +70,8 @@ const relTime = d => {
   return Math.floor(h / 24) + 'd atrás';
 };
 
+// Texto do comprador/anúncio sempre escapado antes do innerHTML (XSS armazenado — segurança, 06/12/2026).
+const escTxt = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 async function load() {
   const status = document.getElementById('statusFilter').value;
   const data = await DB.getPerguntas({ status }) || { questions: [], summary: {} };
@@ -87,12 +89,12 @@ async function load() {
   list.innerHTML = qs.map(q => `
     <div class="q-card ${q.status === 'UNANSWERED' ? 'unanswered' : 'answered'}" id="qcard_${q.id}">
       <div class="q-meta">
-        ${q.loja ? `<span class="q-loja">${q.loja}</span>` : ''}
-        <span class="q-item" title="${q.item_title||q.item_id||''}">${q.item_title || q.item_id || '—'}</span>
+        ${q.loja ? `<span class="q-loja">${escTxt(q.loja)}</span>` : ''}
+        <span class="q-item" title="${escTxt(q.item_title||q.item_id||'')}">${escTxt(q.item_title || q.item_id || '—')}</span>
         <span class="q-time">${relTime(q.date_created)}</span>
         <button class="q-del" title="Excluir esta pergunta" onclick="excluirPergunta(${q.id}, this)" style="margin-left:auto;background:none;border:none;color:var(--text-muted);cursor:pointer;padding:2px 6px;font-size:14px"><i class="fas fa-trash"></i></button>
       </div>
-      <div class="q-text">${q.text || '—'}</div>
+      <div class="q-text">${escTxt(q.text || '—')}</div>
       ${q.status === 'UNANSWERED' ? `
         <div class="q-answer-form" id="form_${q.id}">
           <input type="text" class="filter-input" placeholder="Digite a resposta..." id="resp_${q.id}"
@@ -101,7 +103,7 @@ async function load() {
         </div>
         <div class="q-err" id="err_${q.id}" style="display:none"></div>
       ` : `
-        <div class="q-answer"><i class="fas fa-check"></i> ${q.answer_text || 'Respondida'}</div>
+        <div class="q-answer"><i class="fas fa-check"></i> ${escTxt(q.answer_text || 'Respondida')}</div>
       `}
     </div>
   `).join('');

@@ -20,11 +20,14 @@ async function lerMetas() {
   return A.lerMetas(rows[0] && rows[0].value);
 }
 
-async function carregar({ de, ate, storeId = '', metas = null }) {
+// storeId: '' (todas), um id, ou VÁRIOS separados por vírgula (v197.46 — drawer do Gasto diário filtra por empresas marcadas).
+// detalhe: true devolve também `itens_campanha` (gasto/métricas de cada anúncio dentro de cada campanha).
+async function carregar({ de, ate, storeId = '', metas = null, detalhe = false }) {
   metas = metas || await lerMetas();
   const loja = String(storeId || '');
-  const P = [de, ate, loja];
-  const FILTRO = `d.dia BETWEEN $1::date AND $2::date AND ($3::text = '' OR d.store_id::text = $3)`;
+  const listaLojas = loja ? loja.split(',').map((x) => x.trim()).filter(Boolean) : null;
+  const P = [de, ate, listaLojas];
+  const FILTRO = `d.dia BETWEEN $1::date AND $2::date AND ($3::text[] IS NULL OR d.store_id::text = ANY($3::text[]))`;
   const [{ rows: linhas }, { rows: serieAds }, { rows: serieFat }, { rows: lojas }, { rows: camps }, { rows: sync }] = await Promise.all([
     pool.query(`SELECT d.campaign_id, d.item_id, d.store_id, SUM(d.prints)::bigint AS prints, SUM(d.clicks)::bigint AS clicks, SUM(d.cost) AS cost,
                        SUM(d.direct_amount) AS direct_amount, SUM(d.indirect_amount) AS indirect_amount, SUM(d.total_amount) AS total_amount, SUM(d.units)::int AS units
@@ -35,10 +38,10 @@ async function carregar({ de, ate, storeId = '', metas = null }) {
     pool.query(`SELECT to_char((o.date_created AT TIME ZONE 'America/Sao_Paulo')::date, 'YYYY-MM-DD') AS dia, o.store_id, SUM(o.total_amount) AS fat
                   FROM orders o
                  WHERE ${JANELA('$1', '$2')} AND o.status <> 'cancelled' AND o.store_id IN (SELECT id FROM vw_ml_stores)
-                   AND ($3::text = '' OR o.store_id::text = $3)
+                   AND ($3::text[] IS NULL OR o.store_id::text = ANY($3::text[]))
                  GROUP BY 1, 2`, P),
     pool.query(`SELECT id, nickname FROM vw_ml_stores ORDER BY nickname`),
-    pool.query(`SELECT * FROM ads_campanhas WHERE ($1::text = '' OR store_id::text = $1)`, [loja]),
+    pool.query(`SELECT * FROM ads_campanhas WHERE ($1::text[] IS NULL OR store_id::text = ANY($1::text[]))`, [listaLojas]),
     pool.query(`SELECT s.store_id, MAX(s.atualizado_em) AS ultima, MIN(s.dia) FILTER (WHERE s.erro IS NULL) AS desde,
                        COUNT(*) FILTER (WHERE s.erro IS NULL)::int AS dias_ok, COUNT(*) FILTER (WHERE s.erro IS NOT NULL)::int AS dias_erro,
                        (array_agg(s.erro ORDER BY s.atualizado_em DESC) FILTER (WHERE s.erro IS NOT NULL))[1] AS ultimo_erro
@@ -151,7 +154,7 @@ async function carregar({ de, ate, storeId = '', metas = null }) {
     const sy = sync.find((s) => String(s.store_id) === String(l.id));
     return { store_id: l.id, loja: l.nickname, ...A.kpis(soma(ls), fat), lucro_apos_ads: A.r2(produtos.filter((p) => String(p.store_id) === String(l.id) && p.lucro_apos_ads != null).reduce((s, p) => s + p.lucro_apos_ads, 0)),
       sync: sy ? { ultima: sy.ultima, desde: sy.desde, dias_ok: sy.dias_ok, dias_erro: sy.dias_erro, ultimo_erro: sy.ultimo_erro } : null };
-  }).filter((l) => (!loja || String(l.store_id) === loja) && (l.investimento > 0 || l.sync));   // só contas com ADS ou já sincronizadas
+  }).filter((l) => (!listaLojas || listaLojas.includes(String(l.store_id))) && (l.investimento > 0 || l.sync));   // só contas com ADS ou já sincronizadas
   const fatDia = new Map(); serieFat.forEach((r) => fatDia.set(r.dia, (fatDia.get(r.dia) || 0) + n(r.fat)));
   const serie = serieAds.map((d) => ({ dia: d.dia, ...A.kpis(d, fatDia.get(d.dia) ?? 0) }));
   // Financeiro: vendas (todas) dos anúncios que estão no ADS, pela memória de margem do período.
@@ -166,7 +169,18 @@ async function carregar({ de, ate, storeId = '', metas = null }) {
     ultima: sync.reduce((m, s) => (!m || new Date(s.ultima) > new Date(m) ? s.ultima : m), null),
     lojas: sync.map((s) => ({ store_id: s.store_id, loja: nomeLoja.get(String(s.store_id)) || String(s.store_id), ultima: s.ultima, desde: s.desde, dias_ok: s.dias_ok, dias_erro: s.dias_erro, ultimo_erro: s.ultimo_erro })),
   };
-  return { de, ate, store_id: loja, metas, totais, campanhas, produtos, porLoja, serie, financeiro, sync: syncGeral };
+  const out = { de, ate, store_id: loja, metas, totais, campanhas, produtos, porLoja, serie, financeiro, sync: syncGeral };
+  if (detalhe) {
+    // Anúncio dentro de cada campanha (o mesmo anúncio pode estar em mais de uma) — base do "abrir campanha" no drawer.
+    const ic = {};
+    for (const l of linhas) {
+      const id = String(l.campaign_id || 'sem'), info = infoMap.get(l.item_id) || {};
+      (ic[id] = ic[id] || []).push({ item_id: l.item_id, titulo: info.title || l.item_id, thumb: info.thumbnail ? String(info.thumbnail).replace(/^http:\/\//i, 'https://') : null, ...A.kpis(l) });
+    }
+    Object.values(ic).forEach((arr) => arr.sort((a, b) => b.investimento - a.investimento));
+    out.itens_campanha = ic;
+  }
+  return out;
 }
 
 // Alertas: 7 dias fechados × 7 anteriores + gasto de ontem por campanha (orçamento).

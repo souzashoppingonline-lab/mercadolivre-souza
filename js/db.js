@@ -430,6 +430,7 @@ const DB = {
   async mlAdsResumo(params = {})            { return this._get('/ml-ads/resumo', params); },
   async mlAdsAlertas(store_id = '')         { return this._get('/ml-ads/alertas', { store_id }); },
   async mlAdsDiario(p = {})              { return this._get('/ml-ads/diario', p); },   // aba Gasto diário (v197.45)
+  async mlAdsDia(dia, lojas = '')         { return this._get('/ml-ads/dia', { dia, lojas }); },   // drawer do dia (v197.46)
   async mlAdsMetas()                        { return this._get('/ml-ads/metas'); },
   async mlAdsSalvarMetas(body)              { return this._patch('/ml-ads/metas', body); },
   async mlAdsSincronizar()                  { return this._post('/ml-ads/sync', {}); },

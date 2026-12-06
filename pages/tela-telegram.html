@@ -367,7 +367,7 @@
     .tg-top .av { width:38px; height:38px; font-size:14px; }
     .tg-top .nome { flex:0 1 230px; min-width:150px; } .tg-top .nome b { font-size:15px; }
     .tg-top .nome small { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:12px; }
-    .tg-top .dir { gap:8px; min-width:0; flex-wrap:nowrap; }
+    .tg-top .dir { gap:8px; min-width:0; flex-wrap:nowrap; margin-left:auto; }
     .tg-top .ctrls { flex-wrap:nowrap; gap:5px; }
     .tg-top .ctrls button, .tg-top .ctrls select { white-space:nowrap; padding:5px 10px !important; font-size:12px !important; line-height:1.2; }
     .tg-top .saude { flex-wrap:nowrap; min-width:0; overflow:hidden; }
@@ -387,6 +387,15 @@
     #chat { scrollbar-color:rgba(255, 255, 255, .16) transparent; }
     #carCorpo { scrollbar-color:rgba(255, 255, 255, .18) transparent; }
     body.tv .tg-top { margin:10px 10px 0; } body.tv .corpo { padding:10px; gap:10px; }
+    /* Modo TV — cabeçalho FINO (pedido do usuário: "deixar mais fino, não temos informações tão importantes"): a letra
+       do cabeçalho deixa de seguir o --fs grande da TV (que é pras mensagens) e fica menor; tudo numa linha. */
+    body.tv .tg-top { font-size:clamp(11px, .75vw, 15px); padding:4px 12px; min-height:0; }   /* letras menores (pedido do usuário) */
+    body.tv .tg-top .av { width:30px; height:30px; font-size:11px; }
+    body.tv .tg-top .nome b { font-size:1.15em; } body.tv .tg-top .nome small { font-size:.72em; }
+    body.tv .tg-top #relogio { font-size:1.35em; } body.tv .tg-top .live { font-size:.62em; }
+    body.tv .tg-top .sd { font-size:.82em; padding:3px 10px; }
+    body.tv .tg-top .pend { font-size:.78em; padding:3px 12px; border-radius:12px; gap:1px; }
+    body.tv .tg-top .pend .l1 b { font-size:1.05em; }
     @media (max-width:760px) {
       .tg-top { margin:8px 8px 0; border-radius:16px; } .corpo { padding:8px; gap:8px; }
       #chat, #painel { border-radius:18px; }

@@ -24,7 +24,8 @@ function calcular({ un7 = 0, un15 = 0, un30 = 0, diasAtivo = 30, estoque = null 
 // cada janela de vendas na sua própria linha.
 const SEP = '━━━━━━━━━━━━━━';
 function texto(c) {
-  const L = [SEP, `📅 Vendas 30 dias: <b>${INT(c.un30)} un</b>`, `📅 Vendas 15 dias: <b>${INT(c.un15)} un</b>`, `📅 Vendas 7 dias: <b>${INT(c.un7)} un</b>`];
+  // v197.50 (pedido do usuário): linha "📅 Vendas 30 dias" retirada da mensagem (o ritmo continua usando as 30 d).
+  const L = [SEP, `📅 Vendas 15 dias: <b>${INT(c.un15)} un</b>`, `📅 Vendas 7 dias: <b>${INT(c.un7)} un</b>`];
   if (c.ritmo <= 0) {
     if (c.estoque) L.push(`⏳ Sem venda em 30 dias — estoque de ${INT(c.estoque)} un parado`);
     L.push('🔮 Próx. 30 dias: ~0 un');

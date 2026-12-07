@@ -10,7 +10,8 @@ test('calcular: média ponderada 7/15/30, duração e falta', () => {
   assert.strictEqual(Math.round(c.dura), 8);
   assert.strictEqual(c.falta, 374);
   const t = E.texto(c);
-  assert.ok(t.includes('Vendas 30 dias: <b>339 un</b>\n📅 Vendas 15 dias: <b>240 un</b>\n📅 Vendas 7 dias: <b>140 un</b>'));
+  assert.ok(t.includes('Vendas 15 dias: <b>240 un</b>\n📅 Vendas 7 dias: <b>140 un</b>'));
+  assert.ok(!t.includes('Vendas 30 dias'));   // v197.50: retirada
   assert.ok(t.startsWith('\n' + E.SEP));
   assert.ok(t.includes('dura <b>~8 dias</b>'));
   assert.ok(t.includes('Próx. 30 dias: <b>~512 un</b>'));

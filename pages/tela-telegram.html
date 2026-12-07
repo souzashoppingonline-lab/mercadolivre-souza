@@ -8,7 +8,7 @@
   <!-- Autocontida de propósito (sem ../css nem ../js/layout): abre na TV pelo
        link com token mesmo com o login de funcionários ligado. Ver .claude/frontend.md. -->
   <style>
-    :root { --bg:#0e1621; --top:#17212b; --in:#182533; --out:#2b5278; --txt:#f5f5f5; --muted:#6d7f8f; --link:#6ab3f3; --code:#0d1a26; --sep:rgba(13,26,38,.7); --fs:15px; }
+    :root { --bg:#0e1621; --top:#17212b; --in:#182533; --out:#2b5278; --txt:#f5f5f5; --muted:#6d7f8f; --link:#6ab3f3; --code:#0d1a26; --sep:rgba(13,26,38,.7); --fs:14px; }
     * { box-sizing:border-box; }
     html, body { margin:0; height:100%; background:var(--bg); color:var(--txt); font-family:-apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; font-size:var(--fs); }
     body { display:flex; flex-direction:column; overflow:hidden; }
@@ -139,7 +139,7 @@
     .toast { position:fixed; left:50%; bottom:22px; transform:translateX(-50%); background:#22303f; border:1px solid #2a3a4b; border-radius:10px; padding:10px 14px; font-size:14px; display:none; z-index:5; max-width:90vw; }
     .cheia { position:fixed; inset:0; background:rgba(14,22,33,.85); display:none; align-items:center; justify-content:center; z-index:6; font-size:22px; cursor:pointer; text-align:center; }
     /* Modo TV: letra grande, sem controles, sem cursor parado */
-    body.tv { --fs:clamp(18px, 1.55vw, 34px); }
+    body.tv { --fs:clamp(16px, 1.35vw, 30px); }   /* v197.50: letra um pouco menor (pedido do usuário; era 18px/1.55vw/34px) */
     body.tv .ctrls { display:none; }
     body.tv .av { width:58px; height:58px; font-size:20px; }
     body.tv .nome b { font-size:1.25em; }

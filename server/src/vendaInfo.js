@@ -82,9 +82,6 @@ function linhaBuybox(cc, agora = Date.now()) {
 // Simula outro preço unitário mantendo custo e fretes fixos e escalando tarifa
 // e imposto na proporção do faturamento — aproximação (a tarifa fixa do ML
 // abaixo de R$ 79 e a faixa de frete grátis não são recalculadas) → "~".
-const SUBIR_PCT = 5;           // quanto sugerir subir quando vende rápido com estoque baixo
-const COBERTURA_MAX_DIAS = 7;  // "estoque baixo" = acaba em até 7 dias no ritmo atual
-const VELOCIDADE_MIN = 1;      // "vende muito" = pelo menos 1 unidade/dia (média 30 dias)
 
 function simularPreco(linha, novoUnit) {
   const q = Number(linha.quantity) || 1;
@@ -98,8 +95,8 @@ function simularPreco(linha, novoUnit) {
 const pctTxt = (v) => `${Math.round(v)}%`;
 const margemTxt = (m, p) => `${m < 0 ? '−' : ''}${BRL(Math.abs(m))} (${pctTxt(p)})`;
 
-// ctx: { linha, buybox: {chave, price_to_win}, cobertura (dias|null), unidadesDia, promo (bool) }
-function linhaSugestaoPreco({ linha, buybox, cobertura, unidadesDia, promo }) {
+// ctx: { linha, buybox: {chave, price_to_win} } — só o caso "perdendo o Buy Box" (v197.50).
+function linhaSugestaoPreco({ linha, buybox }) {
   if (!linha) return '';
   const q = Number(linha.quantity) || 1;
   const unit = (Number(linha.faturamento) || 0) / q;
@@ -118,16 +115,7 @@ function linhaSugestaoPreco({ linha, buybox, cobertura, unidadesDia, promo }) {
       + (sim.margem < 0 ? ' ⛔ <b>daria prejuízo — não compensa</b>' : '');
   }
 
-  // B) Vende rápido e o estoque está acabando → dá para subir o preço.
-  if (buybox?.chave !== 'perdendo' && cobertura != null && cobertura <= COBERTURA_MAX_DIAS && Number(unidadesDia) >= VELOCIDADE_MIN) {
-    const dias = cobertura < 1 ? 'acaba hoje' : `acaba em ~${Math.round(cobertura)} dia${Math.round(cobertura) === 1 ? '' : 's'}`;
-    const novo = Math.round(unit * (1 + SUBIR_PCT / 100) * 100) / 100;
-    const acao = promo ? 'dá para encerrar a promoção ou subir o preço' : 'dá para subir o preço';
-    if (semCusto) return `💡 Vende rápido e o estoque ${dias}: ${acao} — ex.: +${SUBIR_PCT}% → <b>${BRL(novo)}</b>`;
-    const sim = simularPreco(linha, novo);
-    if (!sim) return '';
-    return `💡 Vende rápido e o estoque ${dias}: ${acao} — ex.: +${SUBIR_PCT}% → <b>${BRL(novo)}</b>, margem ${atual} → <b>~${margemTxt(sim.margem, sim.pct)}</b>`;
-  }
+  // B) "Vende rápido → dá para subir o preço" — RETIRADA em v197.50 (pedido do usuário).
   return '';
 }
 
@@ -161,4 +149,4 @@ function linhaEnvio(label, { coletaCaminhao = false } = {}) {
 }
 
 module.exports = { linhaEnvio, ehColetaUnifull, COLETA_UNIFULL_DESDE, chaveBuybox, linhaRitmo, textoCobertura, diasCobertura, linhaConversao, linhaPromocao, linhaBuybox,
-  simularPreco, linhaSugestaoPreco, SUBIR_PCT, COBERTURA_MAX_DIAS, VELOCIDADE_MIN };
+  simularPreco, linhaSugestaoPreco };

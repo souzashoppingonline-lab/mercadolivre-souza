@@ -350,7 +350,7 @@
        Fundo com luz ambiente (azul Telegram + roxo + verde-água) fixa atrás de tudo; barra de cima, conversa e painel
        lateral viram painéis de vidro flutuantes e arredondados (backdrop-filter SÓ nesses 3 — bolhas e cards ficam
        translúcidos sem desfoque, pra TV não pesar). Mesmas cores/tópicos de antes; nada muda no funcionamento. */
-    :root { --vd-bg: rgba(16, 24, 34, .26); --vd-borda: rgba(255, 255, 255, .09); --vd-gap: 12px; }
+    :root { --vd-bg: rgba(16, 24, 34, .04);   /* v197.49: blocos bem transparentes (pedido do usuário, 2x) — a cor do estado aparece mais */ --vd-borda: rgba(255, 255, 255, .09); --vd-gap: 12px; }
     html { background:#070b12; } body { background:transparent !important; }   /* body transparente: senão o fundo dele cobre a luz ambiente (::before z-index -1) */
     /* ══ v197.48 — FUNDO VIVO (pedido do usuário): 1) cor da luz = ESTADO (azul tudo em dia · âmbar pergunta/chat
        esperando > 15 min ou aviso amarelo · vermelho suave quando crítico: worker sem sinal, token vencido, muito tempo sem
@@ -361,11 +361,12 @@
     @property --au2 { syntax:'<color>'; inherits:true; initial-value:rgba(139,92,246,.28); }
     @property --au3 { syntax:'<color>'; inherits:true; initial-value:rgba(45,212,191,.10); }
     @property --au-borda { syntax:'<color>'; inherits:true; initial-value:rgba(255,255,255,.09); }
+    @property --au-base { syntax:'<color>'; inherits:true; initial-value:rgba(56,130,200,.20); }
     @property --au-brilho { syntax:'<color>'; inherits:true; initial-value:rgba(94,181,247,0); }
-    body { --au1:rgba(94,181,247,.38); --au2:rgba(139,92,246,.32); --au3:rgba(45,212,191,.14); --au-borda:rgba(255,255,255,.09); --au-brilho:rgba(94,181,247,0);
-      transition:--au1 2.5s ease-in-out, --au2 2.5s ease-in-out, --au3 2.5s ease-in-out, --au-borda 2.5s ease-in-out, --au-brilho 2.5s ease-in-out; }
-    body.fundo-atencao { --au1:rgba(245,166,35,.46); --au2:rgba(234,88,12,.34); --au3:rgba(250,204,21,.16); --au-borda:rgba(245,166,35,.55); --au-brilho:rgba(245,166,35,.10); }
-    body.fundo-critico { --au1:rgba(248,81,73,.42); --au2:rgba(190,18,60,.34); --au3:rgba(251,113,133,.12); --au-borda:rgba(248,81,73,.6); --au-brilho:rgba(248,81,73,.11); }
+    body { --au1:rgba(94,181,247,.38); --au2:rgba(139,92,246,.32); --au3:rgba(45,212,191,.14); --au-borda:rgba(255,255,255,.09); --au-brilho:rgba(94,181,247,0); --au-base:rgba(56,130,200,.20);
+      transition:--au-base 2.5s ease-in-out, --au1 2.5s ease-in-out, --au2 2.5s ease-in-out, --au3 2.5s ease-in-out, --au-borda 2.5s ease-in-out, --au-brilho 2.5s ease-in-out; }
+    body.fundo-atencao { --au1:rgba(245,166,35,.46); --au2:rgba(234,88,12,.34); --au3:rgba(250,204,21,.16); --au-borda:rgba(245,166,35,.55); --au-brilho:rgba(245,166,35,.10); --au-base:rgba(217,119,6,.32); }
+    body.fundo-critico { --au1:rgba(248,81,73,.42); --au2:rgba(190,18,60,.34); --au3:rgba(251,113,133,.12); --au-borda:rgba(248,81,73,.6); --au-brilho:rgba(248,81,73,.11); --au-base:rgba(220,38,38,.28); }
     /* A cor do estado também nas BORDAS e num brilho interno dos painéis — é o que se vê de longe, porque na TV os
        painéis cobrem quase a tela toda. */
     .tg-top, #chat, #painel { border-color:var(--au-borda) !important; box-shadow:0 18px 50px rgba(0, 0, 0, .4), inset 0 1px 0 rgba(255, 255, 255, .08), inset 0 0 60px var(--au-brilho) !important; }
@@ -374,7 +375,8 @@
         radial-gradient(52% 54% at 22% 26%, var(--au1), transparent 72%),
         radial-gradient(50% 56% at 80% 76%, var(--au2), transparent 72%),
         radial-gradient(44% 42% at 58% 40%, var(--au3), transparent 74%),
-        radial-gradient(36% 38% at 32% 84%, rgba(43, 82, 120, .30), transparent 72%);
+        radial-gradient(36% 38% at 32% 84%, rgba(43, 82, 120, .30), transparent 72%),
+        radial-gradient(90% 80% at 50% 50%, var(--au-base), transparent 100%);   /* tinta de fundo na tela toda — aparece atrás dos blocos transparentes */
       animation:aurora 120s cubic-bezier(.45, 0, .55, 1) infinite alternate; }
     @keyframes aurora {
       0%   { transform:translate(-4%, -3%) rotate(0deg) scale(1); }
@@ -389,10 +391,9 @@
     @keyframes pulsoVenda { 0% { transform:translateX(0) skewX(-12deg); opacity:0; } 12% { opacity:1; } 85% { opacity:1; } 100% { transform:translateX(350%) skewX(-12deg); opacity:0; } }
     @media (prefers-reduced-motion: reduce) { body::before { animation:none; } .pulso-venda::after { animation:pulsoFade 1.6s ease-in-out forwards; left:0; width:100%; transform:none; } }
     @keyframes pulsoFade { 0%, 100% { opacity:0; } 40% { opacity:.6; } }
-}
     .vidro, .tg-top, #chat, #painel {
-      background:linear-gradient(165deg, rgba(255, 255, 255, .07), rgba(255, 255, 255, .02) 40%, rgba(0, 0, 0, .12)), var(--vd-bg) !important;
-      -webkit-backdrop-filter:blur(18px) saturate(160%); backdrop-filter:blur(18px) saturate(160%);
+      background:linear-gradient(165deg, rgba(255, 255, 255, .05), rgba(255, 255, 255, .01) 40%, rgba(0, 0, 0, .03)), var(--vd-bg) !important;
+      -webkit-backdrop-filter:blur(10px) saturate(190%); backdrop-filter:blur(10px) saturate(190%);
       border:1px solid var(--vd-borda) !important; box-shadow:0 18px 50px rgba(0, 0, 0, .4), inset 0 1px 0 rgba(255, 255, 255, .08); }
     .tg-top { margin:var(--vd-gap) var(--vd-gap) 0; border-radius:20px; padding:7px 14px; gap:10px; }
     /* Cabeçalho fino (pedido do usuário): nada quebra em 2–3 linhas — nome/sub numa linha com "…", botões compactos. */
@@ -408,10 +409,10 @@
     .corpo { gap:var(--vd-gap); padding:var(--vd-gap); }
     #chat { border-radius:24px; background-image:none !important; }
     #painel { border-radius:24px; }   /* "sidebar arredondada" */
-    .blk { background:rgba(255, 255, 255, .045) !important; border:1px solid rgba(255, 255, 255, .07) !important; border-radius:18px; }
+    .blk { background:rgba(255, 255, 255, .012) !important; border:1px solid rgba(255, 255, 255, .07) !important; border-radius:18px; }
     .est div, .lj .bar { background:rgba(255, 255, 255, .06); }
-    .bolha { background:rgba(24, 37, 51, .78); border:1px solid rgba(255, 255, 255, .05); box-shadow:0 4px 14px rgba(0, 0, 0, .22); }
-    .msg.ent .bolha { background:rgba(43, 82, 120, .8); }
+    .bolha { background:rgba(24, 37, 51, .42); border:1px solid rgba(255, 255, 255, .05); box-shadow:0 4px 14px rgba(0, 0, 0, .22); }
+    .msg.ent .bolha { background:rgba(43, 82, 120, .48); }
     .dia span { background:rgba(10, 16, 24, .55); border:1px solid rgba(255, 255, 255, .07); }
     .av { box-shadow:0 0 0 2px rgba(255, 255, 255, .12), 0 6px 16px rgba(94, 181, 247, .35); }
     .ctrls button, .ctrls select { background:rgba(255, 255, 255, .06) !important; border:1px solid rgba(255, 255, 255, .1) !important; border-radius:999px !important; }

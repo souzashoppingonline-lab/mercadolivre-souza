@@ -23,7 +23,7 @@
 | `inventory_status`, `inventory_by_account` | `items` (`available_quantity`, `status`, `logistic_type`, `cost`, `price`) + ritmo de `orders` (30 dias) |
 | `marketplace_performance` | `orders` × período anterior de mesmo tamanho |
 | `advertising_performance` | `ads_item_dia` + `ads_campanhas`; TACOS = gasto ÷ faturamento ML de `orders` |
-| `db_write_preview` / `db_write_apply` | tabelas de `MCP_WRITE_TABLES` (= `tabelas_escrita` do `02-permissoes.sql`) |
+| `db_write_preview` / `db_write_apply` | tabelas de `MCP_WRITE_TABLES` (= `tabelas_escrita` do `02-permissoes.sql`): **`items, sku_costs, shopee_item_cost, orders, tasks`** (escolha do usuário, 07/12). Em `orders` o worker pode reescrever o campo na próxima sincronização |
 
 Regras reaproveitadas do projeto: faturamento = `SUM(total_amount)` com `status <> 'cancelled'`; pedido sem `marketplace_id` = ML (igual `routes/api.js`); dias no fuso `America/Sao_Paulo`.
 

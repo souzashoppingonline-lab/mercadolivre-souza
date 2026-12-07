@@ -42,16 +42,13 @@ cd /opt/ml-dashboard-novo && git pull
 cd mcp-postgres/sql
 # 1) conferir a estrutura (SÓ LEITURA)
 sudo -u postgres psql -d ml_dashboard -f 00-conferir-estrutura.sql
-# 2) usuários do banco + senhas (digite senhas fortes: openssl rand -base64 24)
+# 2) usuários do banco (as SENHAS o instalar.sh gera sozinho no passo 4 — nunca aparecem na tela)
 sudo -u postgres psql -d ml_dashboard -v ON_ERROR_STOP=1 -f 01-usuarios.sql
-sudo -u postgres psql -d ml_dashboard -c '\password claude_readonly'
-sudo -u postgres psql -d ml_dashboard -c '\password claude_writer'
 # 3) permissões (a conferência no fim tem que voltar 0 linhas)
 sudo -u postgres psql -d ml_dashboard -v ON_ERROR_STOP=1 -v tabelas_escrita='items,sku_costs,shopee_item_cost,orders,tasks' -f 02-permissoes.sql
 # 4) serviço
-sudo bash /opt/ml-dashboard-novo/mcp-postgres/deploy/instalar.sh
-sudo nano /etc/mcp-postgres/env        # colar as 2 senhas; MCP_WRITE_TABLES = a mesma lista do passo 3
-sudo systemctl restart mcp-postgres && curl -s http://127.0.0.1:8765/health
+sudo bash /opt/ml-dashboard-novo/mcp-postgres/deploy/instalar.sh   # cria usuário mcp, env com token/senhas, systemd; já sobe
+curl -s http://127.0.0.1:8765/health
 # 5) nginx (HTTPS pela internet)
 sudo cp /opt/mcp-postgres/deploy/nginx-mcp-pg-limite.conf /etc/nginx/conf.d/mcp-pg-limite.conf
 #    colar o conteúdo de deploy/nginx-mcp-pg.conf dentro do server{} HTTPS do site
@@ -93,7 +90,7 @@ curl -s http://127.0.0.1:8765/health        # status (sem dados)
 | Liberar outra tabela para correção | Rodar o `02` com a nova lista em `tabelas_escrita` **e** atualizar `MCP_WRITE_TABLES` no env → restart |
 | Desligar as correções | `MCP_WRITE_ENABLED=0` no env → restart (as 2 ferramentas somem) |
 | Trocar o token (vazou/rotina) | `openssl rand -hex 32` → `MCP_TOKEN` no env → restart → atualizar no Claude Code (`claude mcp remove ml-postgres` + add) |
-| Trocar senha do banco | `sudo -u postgres psql -d ml_dashboard -c '\password claude_readonly'` → mesma senha no env → restart |
+| Trocar senha do banco | No env, troque o valor de `PGPASSWORD_READ`/`PGPASSWORD_WRITE` por `troque` e rode o `instalar.sh` de novo (gera, aplica e grava) |
 | Bloquear tudo na hora | `sudo systemctl stop mcp-postgres` (e `ALTER ROLE claude_readonly NOLOGIN; ALTER ROLE claude_writer NOLOGIN;`) |
 | Desfazer uma correção | Pegue o `antes` da linha `correcao_gravada` na auditoria e faça outra correção (preview → aprovar → apply) com os valores antigos |
 | Ver quem está conectado | `sudo -u postgres psql -d ml_dashboard -c "select usename, state, query_start from pg_stat_activity where usename like 'claude_%'"` |

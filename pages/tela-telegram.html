@@ -392,14 +392,14 @@
     @keyframes pulsoVenda { 0% { transform:translateX(0) skewX(-12deg); opacity:0; } 12% { opacity:1; } 85% { opacity:1; } 100% { transform:translateX(350%) skewX(-12deg); opacity:0; } }
     @media (prefers-reduced-motion: reduce) { body::before { animation:none; } .pulso-venda::after { animation:pulsoFade 1.6s ease-in-out forwards; left:0; width:100%; transform:none; } }
     @keyframes pulsoFade { 0%, 100% { opacity:0; } 40% { opacity:.6; } }
-    /* v197.52 (pedido do usuário): FLASH VERDE de 10 s na tela toda a cada venda — por CIMA de tudo (o pulso de trás quase
+    /* v197.52 (pedido do usuário): FLASH VERDE de 8 s na tela toda a cada venda — por CIMA de tudo (o pulso de trás quase
        não aparece com os painéis mais opacos). Borda verde brilhando + véu verde suave; slow in/out, sem bloquear clique. */
     .flash-venda { position:fixed; inset:0; z-index:9000; pointer-events:none; opacity:0;
       background:radial-gradient(120% 100% at 50% 50%, rgba(34,197,94,.05) 40%, rgba(34,197,94,.28) 100%);
       box-shadow:inset 0 0 0 4px rgba(74,222,128,.9), inset 0 0 120px 30px rgba(34,197,94,.45);
-      animation:flashVenda 10s cubic-bezier(.45, 0, .55, 1) forwards; }
+      animation:flashVenda 8s cubic-bezier(.45, 0, .55, 1) forwards; }
     @keyframes flashVenda { 0% { opacity:0; } 5% { opacity:1; } 20% { opacity:.5; } 35% { opacity:.95; } 50% { opacity:.5; } 65% { opacity:.9; } 80% { opacity:.45; } 100% { opacity:0; } }   /* acende, "respira" 3× e apaga */
-    @media (prefers-reduced-motion: reduce) { .flash-venda { animation:pulsoFade 10s ease-in-out forwards; } }
+    @media (prefers-reduced-motion: reduce) { .flash-venda { animation:pulsoFade 8s ease-in-out forwards; } }
     .vidro, .tg-top, #chat, #painel {
       background:linear-gradient(165deg, rgba(255, 255, 255, .05), rgba(255, 255, 255, .01) 40%, rgba(0, 0, 0, .03)), var(--vd-bg) !important;
       -webkit-backdrop-filter:blur(14px) saturate(180%); backdrop-filter:blur(14px) saturate(180%);
@@ -1142,12 +1142,12 @@ function pulsoVenda() {
   const el = document.createElement('div'); el.className = 'pulso-venda'; document.body.appendChild(el);
   setTimeout(() => { el.remove(); pulsosAtivos--; }, 2300);
 }
-// v197.52 (pedido do usuário): flash verde de 10 s na tela toda (por cima). Venda nova no meio → recomeça os 10 s.
+// v197.52 (pedido do usuário): flash verde de 8 s na tela toda (por cima). Venda nova no meio → recomeça os 8 s.
 let flashTimer = null;
 function flashVenda() {
   document.querySelectorAll('.flash-venda').forEach(x => x.remove());
   const fl = document.createElement('div'); fl.className = 'flash-venda'; document.body.appendChild(fl);
-  clearTimeout(flashTimer); flashTimer = setTimeout(() => fl.remove(), 10300);
+  clearTimeout(flashTimer); flashTimer = setTimeout(() => fl.remove(), 8300);
 }
 function renderPendentes(p) {
   const el = document.getElementById('pend'); if (!el) return;

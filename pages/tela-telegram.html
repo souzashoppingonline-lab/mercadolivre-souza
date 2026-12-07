@@ -1119,14 +1119,15 @@ function recordeHtml(rec, fatHoje) {
 // pergunta/chat esperando há mais de 15 min) > tudo em dia (azul). Recalcula a cada atualização do painel (1 min).
 const ATENCAO_MIN = 15;   // pergunta/chat esperando há mais que isso → fundo âmbar
 const CRITICO_PERGUNTA_MIN = 25;   // pergunta sem resposta há mais que isso → fundo vermelho (v197.49)
-const CRITICO_SEM_VENDA_MIN = 35;   // sem venda há mais que isso (8h–22h, horário de Brasília) → fundo vermelho (v197.49)
+const CRITICO_SEM_VENDA_MIN = 35;   // sem venda há mais que isso (6h–23h, horário de Brasília) → fundo vermelho (v197.49)
+const SEM_VENDA_HORA_INI = 6, SEM_VENDA_HORA_FIM = 23;   // v197.56 (pedido do usuário): era 8h–22h
 function estadoFundo(sd, p) {
   const chips = document.querySelectorAll('#saude .sd');
   // v197.49 (pedido do usuário): vermelho também quando uma PERGUNTA passa de 25 min sem resposta…
   const perguntaMin = p && p.perguntas && p.pergunta_mais_antiga ? (Date.now() - new Date(p.pergunta_mais_antiga)) / 60000 : 0;
-  // … e quando passa de 35 min sem venda no horário comercial (8h–22h, mesmo horário do chip "Última venda").
+  // … e quando passa de 35 min sem venda das 6h às 23h (o chip "Última venda" do topo segue 8h–22h).
   const hSp = Number(new Date().toLocaleString('en-US', { timeZone: 'America/Sao_Paulo', hour: '2-digit', hour12: false }));
-  const semVendaMin = sd && sd.ultima_venda && hSp >= 8 && hSp < 22 ? (Date.now() - new Date(sd.ultima_venda)) / 60000 : 0;
+  const semVendaMin = sd && sd.ultima_venda && hSp >= SEM_VENDA_HORA_INI && hSp < SEM_VENDA_HORA_FIM ? (Date.now() - new Date(sd.ultima_venda)) / 60000 : 0;
   const critico = [...chips].some(c => c.classList.contains('ruim')) || perguntaMin > CRITICO_PERGUNTA_MIN || semVendaMin > CRITICO_SEM_VENDA_MIN;
   const amarelo = [...chips].some(c => c.classList.contains('alerta'));
   const tot = p ? (p.perguntas || 0) + (p.chats || 0) : 0;

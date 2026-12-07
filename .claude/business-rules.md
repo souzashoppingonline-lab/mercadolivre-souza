@@ -716,6 +716,6 @@ Pedido do usuário: **toda alteração de estoque** no Telegram vem com vendas d
 
 ## Tela Telegram — cor do fundo (v197.48/v197.49)
 
-- **Vermelho**: algum chip vermelho de saúde (worker sem sinal, token ML vencido, sem venda > 4 h no horário comercial, servidor no limite) **ou** pergunta do ML sem resposta há **mais de 25 min** **ou** sem venda há **mais de 35 min** das 8h às 22h (pedidos do usuário, 07/12/2026; o chip "Última venda" segue 🟡 2 h / 🔴 4 h).
+- **Vermelho**: algum chip vermelho de saúde (worker sem sinal, token ML vencido, sem venda > 4 h no horário comercial, servidor no limite) **ou** pergunta do ML sem resposta há **mais de 25 min** **ou** sem venda há **mais de 35 min** das **6h às 23h** (v197.56, pedido do usuário; era 8h–22h) (pedidos do usuário, 07/12/2026; o chip "Última venda" segue 🟡 2 h / 🔴 4 h).
 - **Âmbar**: chip amarelo ou pergunta/chat esperando há mais de 15 min.
 - **Azul**: tudo em dia. Recalcula a cada atualização do painel (1 min). Detalhes em `frontend.md` (Tela Telegram).

@@ -30,6 +30,10 @@ cd /opt/ml-dashboard-novo/server && node src/db/migrate.js
 
 **Deploy com dependência nova** (ex.: `web-push`, v116): além do `git pull`, rodar `cd server && npm install` (e `npm run migrate` se veio migration) **antes** do restart. Mudança em job agendado (`worker.js`) só vale depois de reiniciar **`ml-worker-novo`** — reiniciar só o `ml-dashboard-novo` não basta. Push no celular exige HTTPS (já é) e, no iPhone, o app instalado na Tela de Início (iOS 16.4+).
 
+## mcp-postgres (Claude Code ↔ banco) — instalação pendente
+
+Serviço separado `mcp-postgres` (usuário `mcp`, `/opt/mcp-postgres`, porta local 8765, nginx `/mcp-pg`, segredos em `/etc/mcp-postgres/env`, auditoria em `/var/log/mcp-postgres/`). Roles do banco `claude_readonly`/`claude_writer`. Tudo em `.claude/mcp-postgres.md` e `mcp-postgres/README.md`.
+
 ## PostgreSQL
 
 - Banco: `ml_dashboard`, dono `postgres`.

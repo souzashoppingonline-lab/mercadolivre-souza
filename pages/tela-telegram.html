@@ -62,6 +62,7 @@
     @keyframes brilho { 0%,40% { box-shadow:0 0 0 2px rgba(106,179,243,.85), 0 0 24px rgba(106,179,243,.35) } 100% { box-shadow:0 1px 1px rgba(0,0,0,.25) } }
     /* Foto do anúncio vendido (v126) — só na tela; o Telegram recebe só texto */
     .bolha.com-foto { display:flex; gap:12px; align-items:flex-start; } .bolha.com-foto > .corpo-b { min-width:0; flex:1; }
+    .bolha.com-foto > .foto, .bolha.com-foto > .foto-link { align-self:flex-end; }   /* v197.51 (pedido do usuário): foto do anúncio embaixo, à esquerda */
     .bolha .foto-link { flex:none; display:block; cursor:pointer; } .bolha .foto-link:hover .foto { outline:3px solid #ffe600; }
     .bolha .foto { width:7.5em; height:7.5em; border-radius:10px; object-fit:contain; background:#fff; flex:none; box-shadow:0 2px 8px rgba(0,0,0,.35); }
     /* Alerta de pergunta/chat de cliente (bipe + voz): borda vermelha + selo; pisca quando chega */

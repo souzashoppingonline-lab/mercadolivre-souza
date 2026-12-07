@@ -49,10 +49,8 @@ sudo -u postgres psql -d ml_dashboard -v ON_ERROR_STOP=1 -v tabelas_escrita='ite
 # 4) serviço
 sudo bash /opt/ml-dashboard-novo/mcp-postgres/deploy/instalar.sh   # cria usuário mcp, env com token/senhas, systemd; já sobe
 curl -s http://127.0.0.1:8765/health
-# 5) nginx (HTTPS pela internet)
-sudo cp /opt/mcp-postgres/deploy/nginx-mcp-pg-limite.conf /etc/nginx/conf.d/mcp-pg-limite.conf
-#    colar o conteúdo de deploy/nginx-mcp-pg.conf dentro do server{} HTTPS do site
-sudo nginx -t && sudo systemctl reload nginx
+# 5) nginx (HTTPS pela internet): backup + insere o bloco no server{} do 443 + nginx -t; se falhar, devolve o original
+sudo bash /opt/mcp-postgres/deploy/instalar-nginx.sh      # no fim mostra "HTTP 401" (sem token = recusado)
 ```
 
 ## Conectar o Claude Code

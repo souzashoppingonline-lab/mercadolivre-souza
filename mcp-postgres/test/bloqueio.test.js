@@ -33,3 +33,18 @@ test('país do IP: base local, IP privado = rede local', async () => {
   assert.match(paisDoIp('10.0.0.5').nome, /rede local/);
   assert.equal(paisDoIp(null), null);
 });
+
+test('faixa liberada (160.79.106.0/24): registra mas nunca bloqueia; vizinha fora da faixa bloqueia', () => {
+  const b = criarBloqueio({ limite: 3, liberados: '160.79.106.0/24' });
+  for (let i = 0; i < 20; i++) assert.equal(b.falhou('160.79.106.247'), false);
+  assert.equal(b.bloqueado('160.79.106.247'), false);
+  assert.equal(b.liberado('::ffff:160.79.106.10'), true);
+  assert.equal(b.liberado('160.79.107.1'), false);
+  b.falhou('160.79.107.1'); b.falhou('160.79.107.1');
+  assert.equal(b.falhou('160.79.107.1'), true);
+  assert.equal(b.bloqueado('160.79.107.1'), true);
+  assert.deepEqual(b.faixasLiberadas, ['160.79.106.0/24']);
+  const sem = criarBloqueio({ limite: 3, liberados: '' });
+  sem.falhou('160.79.106.1'); sem.falhou('160.79.106.1');
+  assert.equal(sem.falhou('160.79.106.1'), true);
+});

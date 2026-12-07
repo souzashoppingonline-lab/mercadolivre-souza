@@ -350,7 +350,7 @@
        Fundo com luz ambiente (azul Telegram + roxo + verde-água) fixa atrás de tudo; barra de cima, conversa e painel
        lateral viram painéis de vidro flutuantes e arredondados (backdrop-filter SÓ nesses 3 — bolhas e cards ficam
        translúcidos sem desfoque, pra TV não pesar). Mesmas cores/tópicos de antes; nada muda no funcionamento. */
-    :root { --vd-bg: rgba(16, 24, 34, .30);   /* v197.49: transparência média (ajuste do usuário: .04 ficou transparente demais) — a cor do estado aparece mais */ --vd-borda: rgba(255, 255, 255, .09); --vd-gap: 12px; }
+    :root { --vd-bg: rgba(16, 24, 34, .40);   /* v197.49: transparência média (ajuste do usuário: .04 ficou transparente demais) — a cor do estado aparece mais */ --vd-borda: rgba(255, 255, 255, .09); --vd-gap: 12px; }
     html { background:#070b12; } body { background:transparent !important; }   /* body transparente: senão o fundo dele cobre a luz ambiente (::before z-index -1) */
     /* ══ v197.48 — FUNDO VIVO (pedido do usuário): 1) cor da luz = ESTADO (azul tudo em dia · âmbar pergunta/chat
        esperando > 15 min ou aviso amarelo · vermelho suave quando crítico: worker sem sinal, token vencido, muito tempo sem
@@ -409,10 +409,10 @@
     .corpo { gap:var(--vd-gap); padding:var(--vd-gap); }
     #chat { border-radius:24px; background-image:none !important; }
     #painel { border-radius:24px; }   /* "sidebar arredondada" */
-    .blk { background:rgba(255, 255, 255, .03) !important; border:1px solid rgba(255, 255, 255, .07) !important; border-radius:18px; }
+    .blk { background:rgba(255, 255, 255, .04) !important; border:1px solid rgba(255, 255, 255, .07) !important; border-radius:18px; }
     .est div, .lj .bar { background:rgba(255, 255, 255, .06); }
-    .bolha { background:rgba(24, 37, 51, .66); border:1px solid rgba(255, 255, 255, .05); box-shadow:0 4px 14px rgba(0, 0, 0, .22); }
-    .msg.ent .bolha { background:rgba(43, 82, 120, .7); }
+    .bolha { background:rgba(24, 37, 51, .74); border:1px solid rgba(255, 255, 255, .05); box-shadow:0 4px 14px rgba(0, 0, 0, .22); }
+    .msg.ent .bolha { background:rgba(43, 82, 120, .78); }
     .dia span { background:rgba(10, 16, 24, .55); border:1px solid rgba(255, 255, 255, .07); }
     .av { box-shadow:0 0 0 2px rgba(255, 255, 255, .12), 0 6px 16px rgba(94, 181, 247, .35); }
     .ctrls button, .ctrls select { background:rgba(255, 255, 255, .06) !important; border:1px solid rgba(255, 255, 255, .1) !important; border-radius:999px !important; }

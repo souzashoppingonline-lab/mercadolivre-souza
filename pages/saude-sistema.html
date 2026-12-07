@@ -26,6 +26,18 @@
     .tbl-num { text-align:right; white-space:nowrap; }
     .dot { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:6px; }
     .refresh-note { font-size:12px; color:var(--text-muted); }
+    /* v197.54 — monitoramento de acesso ao MCP */
+    .mcp-sub { padding:12px 16px 4px; font-size:11px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--text-muted); }
+    .mcp-tag { display:inline-flex; align-items:center; gap:4px; padding:2px 8px; border-radius:999px; font-size:11px; font-weight:700; white-space:nowrap; }
+    .mcp-tag.ok { background:rgba(34,197,94,.14); color:var(--green); }
+    .mcp-tag.warn { background:rgba(245,166,35,.16); color:var(--primary); }
+    .mcp-tag.bad { background:rgba(239,68,68,.16); color:var(--red); }
+    .mcp-det { max-width:420px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text-muted); font-size:12px; }
+    .mcp-det code { font-size:11.5px; }
+    tr.mcp-escrita td { background:rgba(245,166,35,.06); }
+    tr.mcp-suspeito td { background:rgba(239,68,68,.07); }
+    .mcp-alerta { margin:12px 16px 0; padding:10px 14px; border-radius:10px; background:rgba(239,68,68,.12); border:1px solid rgba(239,68,68,.35); color:var(--red); font-size:13px; }
+    .mcp-alerta i { margin-right:6px; }
   </style>
 </head>
 <body>
@@ -52,6 +64,28 @@
       <div class="h-grid" id="bancoGrid"></div>
       <div class="h-titulo"><i class="fas fa-bolt"></i> Redis <span id="rdVer" style="text-transform:none;font-weight:400"></span></div>
       <div class="h-grid" id="redisGrid"></div>
+      <div class="h-titulo" id="mcpTitulo" style="display:none"><i class="fas fa-plug-circle-bolt"></i> MCP · Claude Code ↔ banco <span id="mcpVer" style="text-transform:none;font-weight:400"></span></div>
+      <div class="h-grid" id="mcpGrid"></div>
+      <!-- v197.54 (pedido do usuário): monitoramento de acesso ao MCP — quem acessou, quando, o quê, recusas e bloqueios -->
+      <div class="card" id="mcpAcessosCard" style="display:none">
+        <div class="card-header"><h3><i class="fas fa-user-shield"></i> MCP — monitoramento de acesso <small id="mcpAcSub" style="font-size:12px;color:var(--text-muted);font-weight:400"></small></h3></div>
+        <div id="mcpBloq"></div>
+        <div class="mcp-sub">Quem acessou nas últimas 24 h</div>
+        <div class="table-responsive">
+          <table class="data-table ss-linhas">
+            <thead><tr><th>Origem (IP)</th><th>Programa</th><th class="tbl-num">Chamadas</th><th class="tbl-num">Erros</th><th class="tbl-num">Tokens recusados</th><th>Primeiro</th><th>Último</th></tr></thead>
+            <tbody id="mcpOrigens"></tbody>
+          </table>
+        </div>
+        <div class="mcp-sub">Últimos acessos</div>
+        <div class="table-responsive">
+          <table class="data-table ss-linhas">
+            <thead><tr><th>Quando</th><th>Origem</th><th>Ferramenta</th><th>Resultado</th><th class="tbl-num">Tempo</th><th class="tbl-num">Linhas</th><th>SQL / detalhe</th></tr></thead>
+            <tbody id="mcpEventos"></tbody>
+          </table>
+        </div>
+        <div style="padding:8px 16px 14px"><button type="button" id="mcpMais" class="btn btn-secondary alvo-fitts ss-press" style="display:none"></button></div>
+      </div>
 
       <div class="card" id="bancoCard" style="display:none">
         <div class="card-header"><h3><i class="fas fa-database"></i> Banco de dados — maiores tabelas <small id="bancoSub" style="font-size:12px;color:var(--text-muted);font-weight:400"></small></h3></div>
@@ -209,6 +243,74 @@ function renderRedis(r) {
   ].join('');
 }
 
+// MCP PostgreSQL (v197.54): o servidor que deixa o Claude Code consultar/corrigir o banco (.claude/mcp-postgres.md).
+// Contadores desde o último reinício do serviço. null = não instalado (MCP_HEALTH_URL=off) → seção some.
+function renderMcp(m) {
+  const t = document.getElementById('mcpTitulo'), g = document.getElementById('mcpGrid');
+  if (!m) { t.style.display = 'none'; g.innerHTML = ''; return; }
+  t.style.display = '';
+  if (m.erro) {
+    document.getElementById('mcpVer').textContent = '';
+    g.innerHTML = stCard('Status', 'fa-plug', 'Fora do ar', `${escH(m.erro)} · <code>sudo systemctl restart mcp-postgres</code>`, 'bad');
+    return;
+  }
+  document.getElementById('mcpVer').textContent = `· v${m.versao || ''} · no ar há ${fmtUptime(m.uptime_s)}`;
+  const taxaErro = m.chamadas ? m.erros / m.chamadas * 100 : 0;
+  g.innerHTML = [
+    stCard('Status', 'fa-plug', m.ok ? 'No ar' : 'Sem banco', m.ok ? 'conectado ao banco como claude_readonly' : `banco: ${escH(m.banco)}`, m.ok ? 'ok' : 'bad'),
+    stCard('Chamadas', 'fa-terminal', (m.chamadas || 0).toLocaleString('pt-BR'),
+      m.chamadas ? `${(m.erros || 0).toLocaleString('pt-BR')} recusada(s)/com erro (${pctBR(taxaErro)}) desde que ligou` : 'nenhuma desde que ligou',
+      m.chamadas >= 20 && taxaErro > 50 ? 'warn' : 'ok'),
+    stCard('Última chamada', 'fa-clock-rotate-left', m.ultima_chamada ? relTime(m.ultima_chamada) : '—', 'consulta ou correção feita pelo Claude Code'),
+    stCard('Segurança', 'fa-shield-halved', `${(m.tokens_recusados || 0).toLocaleString('pt-BR')} <span style="font-size:13px;color:var(--text-muted)">token(s) recusado(s)</span>`,
+      `${m.escrita_ligada ? 'correções ligadas (com aprovação)' : 'correções desligadas'} · auditoria em /var/log/mcp-postgres`,
+      m.tokens_recusados >= 10 ? 'bad' : m.tokens_recusados ? 'warn' : 'ok'),
+  ].join('');
+}
+
+// Monitoramento de acesso ao MCP (v197.54): origens 24 h, últimos acessos (30, "ver todos" mostra até 100), IPs bloqueados.
+// Vem do /acessos local do MCP (memória dele: some quando o serviço reinicia; histórico completo na auditoria em arquivo).
+const MCP_NOME = { db_health: 'Saúde do banco', db_list_schemas: 'Schemas', db_list_tables: 'Tabelas', db_describe_table: 'Colunas da tabela',
+  db_list_indexes: 'Índices', db_foreign_keys: 'Chaves estrangeiras', db_query_readonly: 'Consulta SQL', db_explain: 'Plano (EXPLAIN)',
+  db_table_stats: 'Estatísticas', sales_summary: 'Resumo de vendas', sales_by_product: 'Vendas por produto', orders_analysis: 'Análise de pedidos',
+  accounts_summary: 'Resumo por conta', inventory_status: 'Estoque', inventory_by_account: 'Estoque por conta',
+  marketplace_performance: 'Marketplaces', advertising_performance: 'ADS', db_write_preview: 'Correção — prévia',
+  db_write_apply: 'Correção — APLICAR', correcao_gravada: 'Correção gravada', '(token recusado)': 'Token recusado' };
+const mcpProg = ua => !ua ? '—' : /claude-code/i.test(ua) ? 'Claude Code' + ((ua.match(/claude-code\/([\d.]+)/i) || [])[1] ? ' ' + ua.match(/claude-code\/([\d.]+)/i)[1] : '') : escH(ua.slice(0, 40));
+const fmtHoraCurta = iso => new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+let mcpVerTodos = false;
+function renderMcpAcessos(m) {
+  const card = document.getElementById('mcpAcessosCard'), ac = m && !m.erro ? m.acessos : null;
+  if (!ac) { card.style.display = 'none'; return; }
+  card.style.display = '';
+  document.getElementById('mcpAcSub').textContent = ac.guardados ? `· ${ac.guardados} chamada(s) guardadas desde ${fmtHoraCurta(ac.desde)} (zera quando o serviço reinicia)` : '· nenhuma chamada desde que o serviço ligou';
+  document.getElementById('mcpBloq').innerHTML = (ac.bloqueados || []).map(b => `<div class="mcp-alerta ss-pop"><i class="fas fa-ban"></i>
+    <b>IP ${escH(b.ip)} bloqueado</b> até ${new Date(b.ate).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} — ${b.tentativas} tentativas com token errado</div>`).join('');
+  const or = ac.origens || [];
+  document.getElementById('mcpOrigens').innerHTML = or.length ? or.map(o => {
+    const suspeito = o.tokens_recusados > 0 && !o.chamadas;
+    return `<tr${suspeito ? ' class="mcp-suspeito" title="Só tentativas com token errado — não é você?"' : ''}><td><code>${escH(o.ip || '—')}</code>${suspeito ? ' <span class="mcp-tag bad">desconhecido</span>' : ''}</td>
+      <td>${mcpProg(o.cliente)}</td><td class="tbl-num">${o.chamadas}</td><td class="tbl-num">${o.erros || '—'}</td>
+      <td class="tbl-num" style="color:${o.tokens_recusados ? 'var(--red)' : 'inherit'}">${o.tokens_recusados || '—'}</td>
+      <td>${relTime(o.primeiro)}</td><td>${relTime(o.ultimo)}</td></tr>`; }).join('')
+    : '<tr><td colspan="7" class="empty-state">Ninguém acessou nas últimas 24 h</td></tr>';
+  const ev = ac.eventos || [], lista = mcpVerTodos ? ev : ev.slice(0, 30);
+  document.getElementById('mcpEventos').innerHTML = lista.length ? lista.map(e => {
+    const recusado = e.ferramenta === '(token recusado)', escrita = /^db_write_apply|correcao_gravada/.test(e.ferramenta);
+    const res = recusado ? '<span class="mcp-tag bad"><i class="fas fa-lock"></i> recusado</span>'
+      : e.ok ? '<span class="mcp-tag ok"><i class="fas fa-check"></i> ok</span>' : '<span class="mcp-tag warn"><i class="fas fa-xmark"></i> erro</span>';
+    const det = e.erro && !e.ok ? escH(e.erro) : e.sql ? `<code>${escH(e.sql)}</code>` : '';
+    return `<tr${escrita ? ' class="mcp-escrita"' : ''}><td title="${escH(e.ts)}">${fmtHoraCurta(e.ts)}</td><td><code>${escH(e.ip || '—')}</code></td>
+      <td>${escrita ? '<i class="fas fa-pen" style="color:var(--primary)"></i> ' : ''}${escH(MCP_NOME[e.ferramenta] || e.ferramenta)}</td><td>${res}</td>
+      <td class="tbl-num">${e.ms != null ? e.ms + ' ms' : '—'}</td><td class="tbl-num">${e.linhas ?? '—'}</td>
+      <td class="mcp-det" title="${escH(e.erro || e.sql || '')}">${det}</td></tr>`; }).join('')
+    : '<tr><td colspan="7" class="empty-state">Nenhum acesso ainda</td></tr>';
+  const btn = document.getElementById('mcpMais');
+  btn.style.display = ev.length > 30 ? '' : 'none';
+  btn.textContent = mcpVerTodos ? 'Mostrar só os 30 últimos' : `Ver todos (${ev.length})`;
+  btn.onclick = () => { mcpVerTodos = !mcpVerTodos; renderMcpAcessos(m); };
+}
+
 function renderBanco(b) {
   const card = document.getElementById('bancoCard');
   if (!b || !b.tabelas || !b.tabelas.length) { card.style.display = 'none'; return; }
@@ -259,6 +361,8 @@ async function load() {
   renderServidor(d.servidor, d.limites || {});
   renderPostgres(d.banco, d.servidor && d.servidor.disk);
   renderRedis(d.redis);
+  renderMcp(d.mcp);
+  renderMcpAcessos(d.mcp);
   renderBanco(d.banco);
 
   const f = d.filas || {};

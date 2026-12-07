@@ -47,7 +47,7 @@ sudo -u postgres psql -d ml_dashboard -v ON_ERROR_STOP=1 -f 01-usuarios.sql
 sudo -u postgres psql -d ml_dashboard -c '\password claude_readonly'
 sudo -u postgres psql -d ml_dashboard -c '\password claude_writer'
 # 3) permissões (a conferência no fim tem que voltar 0 linhas)
-sudo -u postgres psql -d ml_dashboard -v ON_ERROR_STOP=1 -v tabelas_escrita='items,sku_costs' -f 02-permissoes.sql
+sudo -u postgres psql -d ml_dashboard -v ON_ERROR_STOP=1 -v tabelas_escrita='items,sku_costs,shopee_item_cost,orders,tasks' -f 02-permissoes.sql
 # 4) serviço
 sudo bash /opt/ml-dashboard-novo/mcp-postgres/deploy/instalar.sh
 sudo nano /etc/mcp-postgres/env        # colar as 2 senhas; MCP_WRITE_TABLES = a mesma lista do passo 3

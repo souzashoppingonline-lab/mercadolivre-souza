@@ -1,6 +1,6 @@
 # mcp-postgres — Claude Code acessando o PostgreSQL de produção
 
-> Escopo: servidor MCP próprio (pasta `mcp-postgres/`) que deixa o Claude Code consultar e, com aprovação, corrigir o banco `ml_dashboard`. Manual de instalação/operação: `mcp-postgres/README.md` (não repetir aqui). Status: **código pronto e testado contra a cópia local (v1.0.0, 07/12/2026); instalação na VPS aguardando autorização do usuário (etapas 3–5).**
+> Escopo: servidor MCP próprio (pasta `mcp-postgres/`) que deixa o Claude Code consultar e, com aprovação, corrigir o banco `ml_dashboard`. Manual de instalação/operação: `mcp-postgres/README.md` (não repetir aqui). Status (07/12/2026): **instalado na VPS** — roles criados, permissões aplicadas (0 colunas de segredo legíveis), serviço `mcp-postgres` ativo, nginx publicando `https://multimixvendas.duckdns.org/mcp-pg` (401 sem token). Conexão do Claude Code: `.mcp.json` na raiz (servidor `ml-postgres`, token via `MCP_PG_TOKEN` no Windows ou Network secret no ambiente da nuvem — nesta sessão não deu para salvar o segredo por ser longa demais).
 
 ## Por que existe / decisões (pedido do usuário, 06–07/12/2026)
 
@@ -39,5 +39,5 @@ Sem acesso para os dois roles: `staff_users`, `app_config` (tem `telegram_tela_t
 
 ## Pendente
 
-- Etapas 3–5 na VPS (banco, serviço, nginx, Claude Code) — cada uma com autorização do usuário.
+- Usuário cadastrar o token: Network secret no ambiente da nuvem e `MCP_PG_TOKEN` no Windows; testar numa sessão nova.
 - Pedido do usuário (07/12): mostrar o MCP na **Saúde do Sistema** — o `/health` já existe (status, uptime, chamadas, erros, tokens recusados, sem dados); falta `health.js` + `saude-sistema.html` lerem `http://127.0.0.1:8765/health` (com prévia).

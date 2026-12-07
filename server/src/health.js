@@ -211,8 +211,28 @@ async function redisHealth() {
   };
 }
 
+// ── MCP PostgreSQL (v197.54, pedido do usuário) ── status do servidor MCP do Claude Code (.claude/mcp-postgres.md).
+// Lê o /health LOCAL dele (só contadores, nenhum dado do banco) com limite de 2 s. MCP_HEALTH_URL=off → não instalado.
+async function mcpHealth() {
+  const url = process.env.MCP_HEALTH_URL || 'http://127.0.0.1:8765/health';
+  if (url === 'off') return null;
+  try {
+    // + monitoramento de acesso (/acessos, também só local): últimas chamadas, origens 24 h, IPs bloqueados.
+    const [r, a] = await Promise.all([
+      fetch(url, { signal: AbortSignal.timeout(2000) }),
+      fetch(url.replace(/\/health$/, '/acessos'), { signal: AbortSignal.timeout(2000) }).catch(() => null),
+    ]);
+    if (!r.ok) return { erro: `respondeu HTTP ${r.status}` };
+    const saude = await r.json();
+    saude.acessos = a && a.ok ? await a.json().catch(() => null) : null;
+    return saude;
+  } catch (e) {
+    return { erro: e.name === 'TimeoutError' ? 'sem resposta em 2 s' : 'fora do ar (serviço mcp-postgres parado?)' };
+  }
+}
+
 async function getSnapshot() {
-  const [filas, hbWorker, hbServer, bootsWorker, bootsServer, banco, postgres, redisInfo] = await Promise.all([
+  const [filas, hbWorker, hbServer, bootsWorker, bootsServer, banco, postgres, redisInfo, mcp] = await Promise.all([
     queueCounts().catch(() => null),
     redis.get('health:hb:worker').catch(() => null),
     redis.get('health:hb:server').catch(() => null),
@@ -222,6 +242,7 @@ async function getSnapshot() {
     pgHealth().catch((e) => { console.error('[health] postgres', e.message); return null; }),
     Promise.race([redisHealth(), new Promise((_, rej) => setTimeout(() => rej(new Error('Redis sem resposta em 3 s')), 3000))])
       .catch((e) => { console.error('[health] redis', e.message); return { erro: e.message }; }),
+    mcpHealth(),
   ]);
 
   const { rows: whRows } = await pool.query(
@@ -247,6 +268,7 @@ async function getSnapshot() {
     servidor: (() => { try { return serverMetrics(); } catch (_) { return null; } })(),
     banco: banco && postgres ? { ...banco, saude: postgres } : banco,
     redis: redisInfo,
+    mcp,
     limites: {
       backlog: QUEUE_BACKLOG_MAX, failed: FAILED_MAX, boot_loop: BOOT_LOOP_THRESHOLD,
       disk: DISK_MAX_PCT, mem: MEM_MAX_PCT,

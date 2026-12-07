@@ -16,29 +16,42 @@ import { registrarEstoque } from './tools/estoque.js';
 import { registrarDesempenho } from './tools/desempenho.js';
 import { registrarCorrecoes } from './tools/correcoes.js';
 
-const VERSAO = '1.0.0';
+const VERSAO = '1.1.0';
 const cfg = carregarConfig();
 const pools = criarPools(cfg);
 const audit = criarAuditoria(cfg.auditoria);
 const stats = { inicio: Date.now(), chamadas: 0, erros: 0, ultimaChamada: null, authFalhas: 0 };
-const auditComStats = (ev) => { stats.chamadas++; if (!ev.ok) stats.erros++; stats.ultimaChamada = new Date().toISOString(); audit(ev); };
+// Monitoramento de acesso (v1.1, pedido do usuário): as últimas 300 chamadas em memória (some no restart — o
+// histórico completo fica na auditoria em arquivo). Só o começo do SQL (160 caracteres), nunca o resultado.
+const ACESSOS_MAX = 300;
+const acessos = [];
+function registrarAcesso(ev) {
+  acessos.push({ ts: new Date().toISOString(), ip: ev.ip || null, cliente: ev.cliente || null, ferramenta: ev.ferramenta,
+    ok: !!ev.ok, ms: ev.ms ?? null, linhas: ev.linhas ?? null, erro: ev.erro ? String(ev.erro).slice(0, 160) : null,
+    sql: ev.sql ? String(ev.sql).replace(/\s+/g, ' ').slice(0, 160) : null });
+  if (acessos.length > ACESSOS_MAX) acessos.shift();
+}
+const auditComStats = (ev) => {
+  if (ev.ferramenta !== 'correcao_gravada') { stats.chamadas++; if (!ev.ok) stats.erros++; stats.ultimaChamada = new Date().toISOString(); }
+  registrarAcesso(ev); audit(ev);
+};
 const ctx = { cfg, pools, audit: auditComStats };
 
 // Um McpServer por requisição (modo sem sessão, recomendado pelo SDK para servidores stateless).
-function criarServidorMcp(ip) {
+function criarServidorMcp(ip, cliente) {
   const server = new McpServer({ name: 'mcp-postgres-ml-dashboard', version: VERSAO }, {
     instructions: 'Banco PostgreSQL de produção do ML Dashboard (vendas ML/Shopee/TikTok). Consultas são somente leitura, '
       + `máx. ${cfg.limites.maxLinhas} linhas e ${cfg.limites.timeoutMs / 1000}s. Comece por db_list_tables/db_describe_table antes de escrever SQL. `
       + 'Datas: timestamptz, use America/Sao_Paulo. Faturamento = SUM(total_amount) com status <> \'cancelled\'. '
       + (cfg.escrita ? 'Correções: db_write_preview → mostrar ao usuário → só após aprovação explícita, db_write_apply.' : 'Correções desligadas.'),
   });
-  const executar = criarExecutor({ audit: (ev) => auditComStats({ ip, ...ev }) });
+  const executar = criarExecutor({ audit: (ev) => auditComStats({ ip, cliente, ...ev }) });
   registrarBanco(server, ctx, executar);
   registrarConsultas(server, ctx, executar);
   registrarVendas(server, ctx, executar);
   registrarEstoque(server, ctx, executar);
   registrarDesempenho(server, ctx, executar);
-  registrarCorrecoes(server, { ...ctx, audit: (ev) => auditComStats({ ip, ...ev }) }, executar);
+  registrarCorrecoes(server, { ...ctx, audit: (ev) => auditComStats({ ip, cliente, ...ev }) }, executar);
   return server;
 }
 
@@ -69,16 +82,36 @@ app.get('/health', async (_req, res) => {
     tokens_recusados: stats.authFalhas });
 });
 
+// Monitoramento de acesso: só local (o nginx publica apenas /mcp-pg). Lido pela Saúde do Sistema do dashboard.
+// Por origem = IP + cliente nas últimas 24 h (das chamadas em memória); bloqueados = IPs com 10+ tokens errados.
+app.get('/acessos', (_req, res) => {
+  const desde = Date.now() - 24 * 3600 * 1000;
+  const porOrigem = new Map();
+  for (const a of acessos) {
+    if (Date.parse(a.ts) < desde) continue;
+    const k = `${a.ip}|${a.cliente || ''}`;
+    const o = porOrigem.get(k) || { ip: a.ip, cliente: a.cliente, chamadas: 0, erros: 0, tokens_recusados: 0, primeiro: a.ts, ultimo: a.ts };
+    if (a.ferramenta === '(token recusado)') o.tokens_recusados++; else { o.chamadas++; if (!a.ok) o.erros++; }
+    o.ultimo = a.ts; porOrigem.set(k, o);
+  }
+  const bloqueados = [...falhas.entries()].filter(([ip]) => bloqueado(ip))
+    .map(([ip, f]) => ({ ip, tentativas: f.n, ate: new Date(f.desde + 15 * 60000).toISOString() }));
+  res.json({ eventos: acessos.slice(-100).reverse(), origens: [...porOrigem.values()].sort((x, y) => y.ultimo.localeCompare(x.ultimo)),
+    bloqueados, guardados: acessos.length, desde: acessos[0]?.ts || null });
+});
+
 app.post(cfg.path, async (req, res) => {
   const ip = req.ip;
+  const cliente = String(req.headers['user-agent'] || '').slice(0, 80) || null;   // ex.: claude-code/2.x
   if (bloqueado(ip)) return res.status(429).json({ jsonrpc: '2.0', error: { code: -32001, message: 'muitas tentativas — aguarde 15 min' }, id: null });
   if (!tokenOk(req.headers.authorization)) {
     const f = falhas.get(ip) || { n: 0, desde: Date.now() };
     f.n++; falhas.set(ip, f); stats.authFalhas++;
-    audit({ ferramenta: '(auth)', ok: false, ip, erro: 'token inválido' });
+    audit({ ferramenta: '(auth)', ok: false, ip, cliente, erro: 'token inválido' });
+    registrarAcesso({ ferramenta: '(token recusado)', ok: false, ip, cliente, erro: bloqueado(ip) ? 'IP bloqueado por 15 min' : 'token inválido' });
     return res.status(401).json({ jsonrpc: '2.0', error: { code: -32001, message: 'não autorizado' }, id: null });
   }
-  const server = criarServidorMcp(ip);
+  const server = criarServidorMcp(ip, cliente);
   try {
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     res.on('close', () => { transport.close(); server.close(); });

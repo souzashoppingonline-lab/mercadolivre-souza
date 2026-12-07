@@ -33,6 +33,12 @@ Sem acesso para os dois roles: `staff_users`, `app_config` (tem `telegram_tela_t
 
 **Senhas do banco**: geradas pelo `instalar.sh` (`openssl rand -hex 24`), aplicadas via stdin no psql e gravadas só em `/etc/mcp-postgres/env` — nunca aparecem na tela (na 1ª tentativa o usuário gerou senhas no terminal e colou no chat; foram descartadas).
 
+## Saúde do Sistema + monitoramento de acesso (v197.54 do dashboard / MCP v1.1.0, pedidos do usuário 07/12)
+
+- MCP expõe só em `127.0.0.1` (o nginx publica apenas `= /mcp-pg`): `GET /health` (status, uptime, chamadas, erros, tokens recusados, escrita ligada) e `GET /acessos` (últimas 100 de até 300 chamadas guardadas **em memória** — zera no restart; origens das últimas 24 h por IP + programa (`user-agent`); IPs bloqueados). Cada evento: hora, IP, programa, ferramenta, ok/erro, ms, linhas, erro e só os **160 primeiros caracteres** do SQL — nunca o resultado.
+- Dashboard: `health.js → mcpHealth()` busca os dois (2 s) e põe em `/api/sistema/saude → mcp`; `saude-sistema.html` mostra a seção "MCP · Claude Code ↔ banco" (4 cards) e o card "MCP — monitoramento de acesso" (faixa vermelha por IP bloqueado; tabela "Quem acessou nas últimas 24 h" com selo **desconhecido** para origem só com token recusado; "Últimos acessos" 30 + "Ver todos"; correções destacadas em âmbar).
+- Histórico completo continua na auditoria em arquivo (`/var/log/mcp-postgres/audit.log`).
+
 ## Arquivos
 
 `src/server.js` (HTTP, token, bloqueio por IP, `/health`) · `src/config.js` (env) · `src/sqlGuard.js` (validação) · `src/db.js` (pools, READ ONLY, cursor) · `src/audit.js` · `src/tools/*.js` · `sql/00–03` · `deploy/` (systemd, nginx, logrotate, `instalar.sh`, `env.example`) · `test/` (`npm test` + `integracao.manual.js`).
@@ -40,4 +46,3 @@ Sem acesso para os dois roles: `staff_users`, `app_config` (tem `telegram_tela_t
 ## Pendente
 
 - Usuário cadastrar o token: Network secret no ambiente da nuvem e `MCP_PG_TOKEN` no Windows; testar numa sessão nova.
-- Pedido do usuário (07/12): mostrar o MCP na **Saúde do Sistema** — o `/health` já existe (status, uptime, chamadas, erros, tokens recusados, sem dados); falta `health.js` + `saude-sistema.html` lerem `http://127.0.0.1:8765/health` (com prévia).

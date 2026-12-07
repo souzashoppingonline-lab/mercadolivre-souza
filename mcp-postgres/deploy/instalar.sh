@@ -15,7 +15,9 @@ id mcp >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/no
 
 # 2) Código (dono root; o serviço só lê) + dependências exatas do package-lock
 mkdir -p "$DESTINO"
-rsync -a --delete --exclude node_modules --exclude test "$ORIGEM"/ "$DESTINO"/
+# cópia limpa (sem rsync): apaga o código antigo (mantém node_modules) e copia o novo
+find "$DESTINO" -mindepth 1 -maxdepth 1 ! -name node_modules -exec rm -rf {} +
+tar -C "$ORIGEM" --exclude=./node_modules --exclude=./test -cf - . | tar -C "$DESTINO" -xf -
 chown -R root:root "$DESTINO"
 (cd "$DESTINO" && npm ci --omit=dev --no-audit --no-fund)
 
@@ -25,10 +27,25 @@ if [ ! -f /etc/mcp-postgres/env ]; then
   sed -e "s/^MCP_TOKEN=.*/MCP_TOKEN=$(openssl rand -hex 32)/" \
       -e "s/^MCP_WRITE_SECRET=.*/MCP_WRITE_SECRET=$(openssl rand -hex 32)/" \
       "$DESTINO/deploy/env.example" > /etc/mcp-postgres/env
-  echo ">> criado /etc/mcp-postgres/env com token novo — FALTA colocar as senhas do banco (PGPASSWORD_READ / PGPASSWORD_WRITE)"
+  echo ">> criado /etc/mcp-postgres/env com token e segredo novos"
 fi
 chown root:mcp /etc/mcp-postgres /etc/mcp-postgres/env
 chmod 750 /etc/mcp-postgres; chmod 640 /etc/mcp-postgres/env
+
+# 3b) Senhas dos 2 usuários do banco: geradas aqui, aplicadas no Postgres (pela entrada padrão — não aparecem em
+#     "ps" nem na tela) e gravadas SÓ no env. Só roda se o env ainda tiver "troque…" (não troca senha já definida).
+DB="$(grep -E '^PGDATABASE=' /etc/mcp-postgres/env | cut -d= -f2)"
+definir_senha() {   # $1 = role, $2 = variável no env
+  grep -q "^$2=troque" /etc/mcp-postgres/env || return 0
+  sudo -u postgres psql -d "$DB" -tAc "SELECT 1 FROM pg_roles WHERE rolname = '$1'" | grep -q 1 \
+    || { echo "!! usuário $1 não existe no banco — rode antes sql/01-usuarios.sql"; exit 1; }
+  local S; S="$(openssl rand -hex 24)"
+  printf "ALTER ROLE %s PASSWORD '%s';\n" "$1" "$S" | sudo -u postgres psql -q -d "$DB" -v ON_ERROR_STOP=1 >/dev/null
+  sed -i "s|^$2=.*|$2=$S|" /etc/mcp-postgres/env
+  echo ">> senha de $1 criada e gravada em /etc/mcp-postgres/env (não é mostrada)"
+}
+definir_senha claude_readonly PGPASSWORD_READ
+if grep -q '^MCP_WRITE_ENABLED=1' /etc/mcp-postgres/env; then definir_senha claude_writer PGPASSWORD_WRITE; fi
 
 # 4) systemd + logrotate
 NODE_BIN="$(command -v node)"
@@ -36,8 +53,8 @@ sed "s#/usr/bin/node#$NODE_BIN#" "$DESTINO/deploy/mcp-postgres.service" > /etc/s
 cp "$DESTINO/deploy/logrotate-mcp-postgres" /etc/logrotate.d/mcp-postgres
 systemctl daemon-reload
 systemctl enable mcp-postgres >/dev/null
-if grep -q '^PGPASSWORD_READ=troque' /etc/mcp-postgres/env; then
-  echo ">> serviço habilitado mas NÃO iniciado: edite /etc/mcp-postgres/env (senhas) e rode: sudo systemctl restart mcp-postgres"
+if grep -q '=troque' /etc/mcp-postgres/env; then
+  echo ">> serviço habilitado mas NÃO iniciado: ainda há valor 'troque…' em /etc/mcp-postgres/env"
 else
   systemctl restart mcp-postgres
   sleep 2

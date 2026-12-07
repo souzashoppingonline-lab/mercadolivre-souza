@@ -18,7 +18,7 @@ const FUNC_PROIBIDAS = new Set([
 const PREFIXOS_PROIBIDOS = ['pg_read_', 'pg_ls_', 'pg_file', 'lo_', 'dblink', 'pg_terminate', 'pg_cancel', 'pg_advisory',
   'pg_try_advisory', 'pg_create_', 'pg_drop_', 'pg_replication_', 'pg_logical_', 'pg_stat_reset', 'pg_backup', 'txid_'];
 // Relações/colunas com credenciais. O banco já nega (GRANT por coluna) — aqui é só uma mensagem mais clara.
-const RELACOES_PROIBIDAS = new Set(['staff_users', 'app_config', 'push_subscriptions', 'vw_ml_stores',
+const RELACOES_PROIBIDAS = new Set(['staff_users', 'app_config', 'push_subscriptions', 'vw_ml_stores', 'ml_tokens',
   'pg_authid', 'pg_shadow', 'pg_user_mapping', 'pg_user_mappings']);
 const COLUNAS_PROIBIDAS = new Set(['access_token', 'refresh_token', 'ml_client_secret', 'shopee_partner_key',
   'tiktok_shop_cipher', 'password_hash']);

@@ -29,7 +29,9 @@ Regras reaproveitadas do projeto: faturamento = `SUM(total_amount)` com `status 
 
 ## O que é protegido (credenciais)
 
-Sem acesso para os dois roles: `staff_users`, `app_config` (tem `telegram_tela_token`), `push_subscriptions`, `vw_ml_stores`; colunas `stores.access_token/refresh_token/ml_client_secret/shopee_partner_key/tiktok_shop_cipher/last_refresh_error`, `print_stations.token`, `video_links.token`. Ao criar coluna/tabela com segredo no backend, **incluir nas listas do `02-permissoes.sql` e de `sqlGuard.js`** (a conferência no fim do `02` acusa colunas com nome de segredo legíveis). `orders.raw_data` (dados de comprador) fica legível — análise dos próprios pedidos.
+Sem acesso para os dois roles: `staff_users`, `app_config` (tem `telegram_tela_token`), `push_subscriptions`, `vw_ml_stores`; colunas `stores.access_token/refresh_token/ml_client_secret/shopee_partner_key/tiktok_shop_cipher/last_refresh_error`, `print_stations.token`, `video_links.token`. **Desde 07/12 o `02-permissoes.sql` esconde AUTOMATICAMENTE qualquer coluna com nome de segredo** (token, secret, senha, partner_key, cipher, p256dh, api_key…) — a produção tinha a tabela `ml_tokens` (`access_token`/`refresh_token`) que não existia na cópia de teste; agora fica só com as colunas comuns legíveis e nunca pode ser liberada para escrita. Tabela só com segredo em valor (ex.: `app_config` key/value) precisa estar na lista explícita do `02` e de `sqlGuard.js` (a conferência no fim do `02` acusa colunas com nome de segredo legíveis). `orders.raw_data` (dados de comprador) fica legível — análise dos próprios pedidos.
+
+**Senhas do banco**: geradas pelo `instalar.sh` (`openssl rand -hex 24`), aplicadas via stdin no psql e gravadas só em `/etc/mcp-postgres/env` — nunca aparecem na tela (na 1ª tentativa o usuário gerou senhas no terminal e colou no chat; foram descartadas).
 
 ## Arquivos
 

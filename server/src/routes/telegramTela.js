@@ -411,7 +411,9 @@ async function montarPainel() {
     const desde = pd.map((r) => r.desde && new Date(r.desde).getTime()).filter(Boolean).sort((a, b) => a - b)[0];
     pendentes = { lojas: pd.map((r) => ({ mkt: r.mkt, loja: r.loja, perguntas: r.perguntas, chats: r.chats })),
       perguntas: pd.reduce((a, r) => a + r.perguntas, 0), chats: pd.reduce((a, r) => a + r.chats, 0),
-      mais_antiga: desde ? new Date(desde).toISOString() : null };
+      mais_antiga: desde ? new Date(desde).toISOString() : null,
+      // v197.49 — pergunta do ML mais antiga sem resposta (fundo da tela fica vermelho passando de 25 min).
+      pergunta_mais_antiga: (() => { const t = pd.filter((r) => r.perguntas > 0 && r.desde).map((r) => new Date(r.desde).getTime()).sort((x, y) => x - y)[0]; return t ? new Date(t).toISOString() : null; })() };
   } catch (e) { console.warn('[telegram-tela/painel] pendentes:', e.message); }
   // ── v164: 4 telas novas (sem custo, tempo de resposta, reclamações, meta do mês) ──
   const HOJE_SP = `date_trunc('day', now() AT TIME ZONE 'America/Sao_Paulo') AT TIME ZONE 'America/Sao_Paulo'`;

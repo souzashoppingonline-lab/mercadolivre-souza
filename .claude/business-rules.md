@@ -712,3 +712,9 @@ Pedido do usuário: **toda alteração de estoque** no Telegram vem com vendas d
 **Classes** (nessa ordem): sem gasto → **SEM_GASTO**; gasto ≥ mínimo e 0 venda → **SEM RESULTADO**; com margem (cobertura ≥ 50% do faturamento atribuído) e (ACOS > MC% ou lucro < 0) → **PREJUÍZO** (mesmo com ROAS alto); ROAS ≥ meta, ACOS ≤ min(ACOS máx., 60% da MC%), vendas ≥ max(3, dias/3) e lucro > 0 → **ESCALA**; investimento ≥ 10% do total ou ≥ R$ 100 e (ROAS < meta ou ACOS > máx.) → **OTIMIZAR**; resto → **MANTER**.
 **Destaques de produto**: eficiente (≥ 3 vendas e ROAS ≥ 2× meta) · gasta muito/vende pouco (investimento ≥ max(mínimo, p75) e ≤ 1 venda) · muita impressão/pouco clique (≥ 1.000 impressões, CTR < 0,3%) · muito clique/pouca venda (≥ 50 cliques, conversão < 1%) · ROAS bom/margem ruim (ROAS ≥ meta e ACOS > MC% ou lucro < 0) · prejuízo após ADS.
 **Alertas** (7 dias fechados × 7 anteriores): acima do orçamento (gasto de ontem > 110% do diário) · sem vendas (gasto ≥ mínimo, 0 venda) · **ROAS abaixo da meta** (um alerta só, com o ACOS no texto — ROAS 20 = ACOS 5%; "ACOS acima do limite" só aparece sozinho se as metas não baterem) · CPC subiu > 30% (≥ 30 cliques) · conversão caiu > 40% (≥ 50 cliques) · produto com lucro após ADS negativo (gasto ≥ mínimo). Telegram 08:55 (`tg_ads`, até 15 por mensagem).
+
+## Tela Telegram — cor do fundo (v197.48/v197.49)
+
+- **Vermelho**: algum chip vermelho de saúde (worker sem sinal, token ML vencido, sem venda > 4 h no horário comercial, servidor no limite) **ou** pergunta do ML sem resposta há **mais de 25 min** **ou** sem venda há **mais de 35 min** das 8h às 22h (pedidos do usuário, 07/12/2026; o chip "Última venda" segue 🟡 2 h / 🔴 4 h).
+- **Âmbar**: chip amarelo ou pergunta/chat esperando há mais de 15 min.
+- **Azul**: tudo em dia. Recalcula a cada atualização do painel (1 min). Detalhes em `frontend.md` (Tela Telegram).

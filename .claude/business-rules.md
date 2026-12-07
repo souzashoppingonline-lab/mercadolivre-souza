@@ -164,7 +164,7 @@ Fórmulas das linhas extras do aviso (código em `server/src/vendaInfo.js`, cons
 - **Buy Box (v174)**: mesma regra do "Monitor de Buy-Box" (`js/buyboxStatus.js`). Perdendo mostra preço do vencedor (`winner_price`), o seu (`current_price`) e o preço pra ganhar (`price_to_win`). Mostra a idade do dado quando a última conferência tem mais de 1 h (o sync de Buy Box não roda a cada venda).
 - **Sugestão de preço (v175)** — constantes em `server/src/vendaInfo.js`:
   - **Perdendo o Buy Box** e `price_to_win` > 0 e menor que o preço pago: simula a margem da venda no preço pra ganhar. Margem < 0 → "daria prejuízo — não compensa".
-  - **Subir o preço**: só quando **não** está perdendo o Buy Box, cobertura ≤ `COBERTURA_MAX_DIAS` (7) **e** velocidade ≥ `VELOCIDADE_MIN` (1 unidade/dia, média da janela de 30 dias). Sugere +`SUBIR_PCT` (5%). Em promoção → "encerrar a promoção ou subir o preço".
+  - ~~Subir o preço~~ ("💡 Vende rápido e o estoque acaba em ~N dias: dá para subir o preço…") — **retirada em v197.50** (pedido do usuário). Só fica a sugestão do Buy Box.
   - **Simulação**: custo e fretes fixos; tarifa e imposto escalam na proporção do faturamento — aproximação (não recalcula a tarifa fixa do ML abaixo de R$ 79 nem a faixa de frete grátis), por isso "~". Na hora da venda o frete do vendedor quase sempre ainda não foi confirmado (`financeReconciliationJob`), então a margem é estimativa. Margem = da venda inteira (todas as unidades do pedido).
   - Sem custo cadastrado (`custo_ausente`) → mostra só o preço e pede pra cadastrar o custo (margem com custo 0 enganaria).
 - Só ML por enquanto (Shopee/TikTok têm handler próprio).
@@ -697,6 +697,7 @@ Segunda a sábado, **11:30–12:15** (São Paulo): toda venda Flex que aparece n
 
 Pedido do usuário: **toda alteração de estoque** no Telegram vem com vendas dos últimos 30/15/7 dias, quanto tempo o estoque dura e a projeção dos próximos 30 dias (`server/src/estoqueVendas.js`, testes `estoqueVendas.test.js`). Entra em: 🛒 Nova venda (logo abaixo do "📊 Estoque restante", substitui o antigo "· dá para ~N dias"), ⚠️ Estoque crítico, 🏷️ Alteração de Anúncio (só quando o campo estoque mudou), 📦 Estoque alterado do rankeamento (sempre — também na queda por venda, que só sai na Tela Telegram; v197.31) e 🔴 Estoque zerado no Full.
 - **Formato** (v197.32, ajuste do usuário): linha divisória `━━━━━━━━━━━━━━` antes do bloco, uma linha por janela ("📅 Vendas 30 dias: N un" …), depois "⏳ Estoque dura" e "🔮 Próx. 30 dias" cada um na sua linha.
+- **v197.50 (pedido do usuário)**: a linha "📅 Vendas 30 dias" saiu da mensagem — ficam 15 e 7 dias. O ritmo/projeção continuam usando as 3 janelas (30 d pesa 20%).
 - **Vendas**: unidades (não pedidos), sem cancelados, do anúncio (venda de variação → só a variação, mesma regra do estoque restante).
 - **Ritmo** = 0,5 × (7d ÷ 7) + 0,3 × (15d ÷ 15) + 0,2 × (30d ÷ 30) — pesa a tendência recente sem depender de um dia isolado. Anúncio com 1ª venda há menos de N dias divide cada janela pelos dias reais (não dilui anúncio novo).
 - **Dura** = estoque ÷ ritmo (< 1 dia = "acaba hoje"; > 180 = "mais de 180 dias"). **Projeção 30 dias** = ritmo × 30; mostra "faltam ~X" quando a projeção passa do estoque, senão "estoque cobre". Sem venda em 30 dias → "estoque parado".

@@ -70,15 +70,8 @@ test('sugestão: perdendo o Buy Box mostra a margem no preço pra ganhar', () =>
   assert.strictEqual(linhaSugestaoPreco({ linha: LINHA, buybox: { chave: 'perdendo', price_to_win: 101 } }), '');
 });
 
-test('sugestão: vende rápido com estoque acabando → subir o preço', () => {
-  const t = linhaSugestaoPreco({ linha: LINHA, buybox: null, cobertura: 4.6, unidadesDia: 3 });
-  assert.match(t, /estoque acaba em ~5 dias: dá para subir o preço — ex\.: \+5% → <b>R\$\s105,00<\/b>/);
-  assert.match(t, /→ <b>~R\$\s19,80 \(19%\)/);   // 105-50-10,5-14,7-10 = 19,8
-  assert.match(linhaSugestaoPreco({ linha: LINHA, cobertura: 3, unidadesDia: 2, promo: true }), /encerrar a promoção/);
-  assert.match(linhaSugestaoPreco({ linha: LINHA, cobertura: 0.5, unidadesDia: 2 }), /estoque acaba hoje/);
-  // cobertura folgada, venda lenta ou perdendo o Buy Box → não sugere subir
-  assert.strictEqual(linhaSugestaoPreco({ linha: LINHA, cobertura: 20, unidadesDia: 3 }), '');
-  assert.strictEqual(linhaSugestaoPreco({ linha: LINHA, cobertura: 4, unidadesDia: 0.5 }), '');
+test('sugestão: "subir o preço" foi retirada (v197.50)', () => {
+  assert.strictEqual(linhaSugestaoPreco({ linha: LINHA, buybox: null, cobertura: 4.6, unidadesDia: 3 }), '');
   assert.strictEqual(linhaSugestaoPreco({ linha: LINHA, buybox: { chave: 'perdendo', price_to_win: 0 }, cobertura: 4, unidadesDia: 3 }), '');
   assert.strictEqual(diasCobertura({ estoque: 14, unidades: 84, diasJanela: 30 }), 5);
 });

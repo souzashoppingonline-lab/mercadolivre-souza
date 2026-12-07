@@ -55,14 +55,21 @@ sudo bash /opt/mcp-postgres/deploy/instalar-nginx.sh      # no fim mostra "HTTP 
 
 ## Conectar o Claude Code
 
-Token: `sudo grep MCP_TOKEN /etc/mcp-postgres/env` (não cole no chat).
+O repositório tem `.mcp.json` (servidor `ml-postgres`) — o token **nunca** fica no arquivo: vem da variável `MCP_PG_TOKEN`
+(Windows) ou é injetado pelo proxy (claude.ai/code). Token: `sudo grep MCP_TOKEN /etc/mcp-postgres/env` (não cole no chat).
 
-**Windows (PowerShell)** — pela internet, sem túnel:
+**claude.ai/code (nuvem)**: menu do ambiente no título da sessão → Edit → **Network secrets** → host `multimixvendas.duckdns.org`,
+cabeçalho `Authorization`, valor `Bearer <token>`. Vale para as **próximas** sessões.
+
+**Windows (PowerShell)** — sem túnel:
 ```powershell
-claude mcp add --transport http --scope user ml-postgres https://multimixvendas.duckdns.org/mcp-pg --header "Authorization: Bearer SEU_TOKEN"
+setx MCP_PG_TOKEN "COLE_O_TOKEN_AQUI"      # feche e abra o terminal depois
+# fora deste repositório (qualquer pasta):
+claude mcp add --transport http --scope user ml-postgres https://multimixvendas.duckdns.org/mcp-pg --header "Authorization: Bearer $env:MCP_PG_TOKEN"
 claude mcp list
 ```
-Pelo túnel SSH (nada exposto): deixe aberto `ssh -N -L 8765:127.0.0.1:8765 usuario@IP` e use `http://127.0.0.1:8765/mcp` no lugar da URL.
+Pelo túnel SSH (nada pela internet): deixe aberto `ssh -N -L 8765:127.0.0.1:8765 usuario@IP` e use `http://127.0.0.1:8765/mcp` no lugar da URL.
+Abrir a URL no navegador mostra `"método não permitido"` — normal (o MCP só aceita POST do Claude Code).
 
 ## Operação
 

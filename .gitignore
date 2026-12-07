@@ -7,3 +7,4 @@ dump.rdb
 .claude/worktrees/
 ml-backups/
 server/../ml-backups/
+mcp-postgres/node_modules/

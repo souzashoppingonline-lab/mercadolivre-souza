@@ -81,6 +81,7 @@ Variáveis de ambiente, dependências e configuração do processo HTTP: `.claud
 | Análise Tributária: Simples por empresa, vendas por estado, crédito de ICMS por fornecedor, fases planejadas | `.claude/analise-tributaria.md` |
 | Rankeamento de anúncio (cada venda/alteração na tela + Telegram) | `.claude/rankeamento.md` |
 | Login de acesso restrito (funcionários, papéis admin/embalagem) | `.claude/auth-staff.md` |
+| MCP PostgreSQL (Claude Code consultando/corrigindo o banco de produção) | `.claude/mcp-postgres.md` + `mcp-postgres/README.md` |
 | OAuth, `mlClient.js`, rate limiting do Mercado Livre | `.claude/mercadolivre.md` |
 | Status de integração Shopee/Amazon | `.claude/shopee.md`, `.claude/amazon.md` |
 | Regras de negócio (thresholds, quando notificar, curva ABC...) | `.claude/business-rules.md` |

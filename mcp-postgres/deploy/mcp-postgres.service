@@ -1,0 +1,46 @@
+# /etc/systemd/system/mcp-postgres.service — servidor MCP do PostgreSQL para o Claude Code.
+# Roda como o usuário "mcp" (sem login, sem sudo). Código em /opt/mcp-postgres (dono root, só leitura p/ o serviço).
+[Unit]
+Description=MCP PostgreSQL para o Claude Code (leitura + correcoes controladas)
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=mcp
+Group=mcp
+WorkingDirectory=/opt/mcp-postgres
+EnvironmentFile=/etc/mcp-postgres/env
+# Confira o caminho com "which node" (se usar nvm, troque pelo caminho completo do node).
+ExecStart=/usr/bin/node /opt/mcp-postgres/src/server.js
+Restart=on-failure
+RestartSec=5
+# Cria /var/log/mcp-postgres (dono mcp) para a auditoria
+LogsDirectory=mcp-postgres
+LogsDirectoryMode=0750
+
+# Endurecimento — o processo não ganha privilégio, não escreve fora do log, não vê /home nem dispositivos.
+NoNewPrivileges=true
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictSUIDSGID=true
+RestrictRealtime=true
+RestrictNamespaces=true
+LockPersonality=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+SystemCallArchitectures=native
+UMask=0027
+MemoryMax=300M
+TasksMax=64
+
+[Install]
+WantedBy=multi-user.target

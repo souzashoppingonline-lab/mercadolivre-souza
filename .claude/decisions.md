@@ -1175,3 +1175,11 @@ O usuário pediu toast em todo lançamento do Financeiro. Já existiam 2 cópias
 - **Margem vem de `margem_vendas_memoria`** (fórmula única de `vendaMargem.js`, com Conciliação/pagamento) — nunca uma 2ª fórmula de margem. Lucro é estimativa (antes de despesas fixas); a tela deixa claro que faturamento atribuído ≠ incremental ≠ recebido.
 - **IA só interpreta**: recebe o JSON já calculado (`baseIa`) e precisa citar evidência + impacto em R$; não recebe token nem dado pessoal.
 - **Página no Operacional, não módulo novo** (pedido do usuário).
+
+## MCP PostgreSQL próprio para o Claude Code (07/12/2026)
+
+- **Serviço separado do backend** (`mcp-postgres/`, usuário `mcp`, systemd próprio): falha/atualização de um não derruba o outro; o backend comercial não muda. Detalhes em `mcp-postgres.md`.
+- **Acesso pela internet via nginx + token** (escolha do usuário: usar daqui e do Windows) em vez de só túnel SSH. Mitigação: token 64 hex, bloqueio por IP após 10 erros, `limit_req` no nginx, escuta só em 127.0.0.1.
+- **Correção com 2 passos e outro role** (escolha do usuário) em vez de só leitura: `claude_writer` com UPDATE/INSERT só em tabelas listadas, sem DELETE/DDL; preview (ROLLBACK) → aprovação → apply com código HMAC preso ao SQL e ao nº de linhas; antes/depois na auditoria para desfazer.
+- **3 travas independentes** (permissão no banco, parser do Postgres, transação READ ONLY/timeout/cursor): qualquer uma sozinha já barra a escrita indevida — testado.
+- **Tabela nova invisível por padrão** (sem default privileges): segurança > conveniência; rodar `02-permissoes.sql` de novo.

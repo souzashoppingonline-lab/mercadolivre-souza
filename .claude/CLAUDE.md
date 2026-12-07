@@ -38,6 +38,7 @@ Só depois de entender processo + arquitetura + regras de negócio + histórico 
 | `rankeamento.md` | Acompanhamento de anúncio na janela de ranqueamento: cada venda/alteração na tela + Telegram, marco a cada N vendas. Tabelas `ranking_ads`/`ranking_events`, `server/src/ranking.js`, rotas `/api/ranking/*` |
 | `print-agent.md` | Impressão automática de etiquetas (10×15 térmica) via agente local: `print_stations`/`print_jobs`, rotas `/api/print/*` (gestão) e `/print-agent/*` (agente com token), pasta `print-agent/` |
 | `analise-produtos.md` | Módulo de decisão de compra: cadastro de produto+custos, coleta de concorrentes via extensão (fila de "produto ativo"), fases 2/3 (inteligência + IA). Tabelas `analise_products`/`analise_product_ads`/`analise_active_collection`, rotas `/api/analise/*` |
+| `mcp-postgres.md` | Servidor MCP próprio (`mcp-postgres/`) para o Claude Code consultar/corrigir o PostgreSQL de produção: roles `claude_readonly`/`claude_writer`, ferramentas × tabelas, proteção de credenciais, decisões; manual em `mcp-postgres/README.md` |
 | `auth-staff.md` | Login de acesso restrito para funcionários (papéis admin/embalagem), JWT em cookie, kill switch, mudança de infraestrutura no nginx |
 | `shopee.md` | Status (não implementado) e como uma integração Shopee deveria se encaixar na arquitetura |
 | `amazon.md` | Status (não implementado) e como uma integração Amazon (SP-API) deveria se encaixar na arquitetura |

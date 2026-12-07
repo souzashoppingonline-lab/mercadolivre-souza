@@ -1,0 +1,41 @@
+# mcp-postgres — Claude Code acessando o PostgreSQL de produção
+
+> Escopo: servidor MCP próprio (pasta `mcp-postgres/`) que deixa o Claude Code consultar e, com aprovação, corrigir o banco `ml_dashboard`. Manual de instalação/operação: `mcp-postgres/README.md` (não repetir aqui). Status: **código pronto e testado contra a cópia local (v1.0.0, 07/12/2026); instalação na VPS aguardando autorização do usuário (etapas 3–5).**
+
+## Por que existe / decisões (pedido do usuário, 06–07/12/2026)
+
+- **Independente do backend**: processo, usuário Linux (`mcp`), `node_modules` e serviço systemd próprios (`/opt/mcp-postgres`, `mcp-postgres.service`). O código mora neste repositório (como `print-agent/`) só para versionar; o `instalar.sh` copia para `/opt/mcp-postgres`. Nada em `server/` muda.
+- **Acesso**: o usuário escolheu "aqui (claude.ai/code) e no Windows" → HTTPS pelo nginx em `https://multimixvendas.duckdns.org/mcp-pg` com token Bearer (túnel SSH continua possível p/ o Windows). O processo só escuta em `127.0.0.1:8765`.
+- **Correções**: o usuário escolheu "ler + corrigir com aprovação" (muda o "somente leitura" do pedido original). Escrita = outro role (`claude_writer`), 2 passos (`db_write_preview` testa e desfaz → aprovação no chat → `db_write_apply` com código HMAC preso ao SQL e ao nº de linhas). A aprovação no chat é regra de processo do Claude; as travas técnicas são role + validação + limite de linhas + código.
+- **Stateless** (um `McpServer` por requisição, `enableJsonResponse`): sem sessão em memória, reinício não perde nada.
+- **Parser de verdade** (`libpg-query` = parser do Postgres em WASM) em vez de regex para validar SQL.
+- **Tabela nova não fica visível sozinha** (sem `ALTER DEFAULT PRIVILEGES`): evita expor segredo novo por acidente; rodar `sql/02-permissoes.sql` de novo.
+- **Sem cálculo de margem** nas ferramentas de vendas: a fórmula é única (`finance.md`, `vendaMargem.js`); MCP traz faturamento/pedidos/unidades.
+
+## Ferramentas → tabelas reais (conferidas no schema, nada inventado)
+
+| Ferramenta | Fonte |
+|---|---|
+| `db_*` (health, schemas, tables, describe, indexes, foreign_keys, table_stats, explain) | `pg_catalog`, `information_schema`, `pg_stat_*` |
+| `db_query_readonly` | SQL livre validado |
+| `sales_summary`, `sales_by_product`, `orders_analysis` | `orders` (+ `marketplaces`, `stores.nickname`, `items` p/ estoque atual) |
+| `accounts_summary` | `stores` (só colunas liberadas) + último `store_metrics` + `orders` + `items` |
+| `inventory_status`, `inventory_by_account` | `items` (`available_quantity`, `status`, `logistic_type`, `cost`, `price`) + ritmo de `orders` (30 dias) |
+| `marketplace_performance` | `orders` × período anterior de mesmo tamanho |
+| `advertising_performance` | `ads_item_dia` + `ads_campanhas`; TACOS = gasto ÷ faturamento ML de `orders` |
+| `db_write_preview` / `db_write_apply` | tabelas de `MCP_WRITE_TABLES` (= `tabelas_escrita` do `02-permissoes.sql`) |
+
+Regras reaproveitadas do projeto: faturamento = `SUM(total_amount)` com `status <> 'cancelled'`; pedido sem `marketplace_id` = ML (igual `routes/api.js`); dias no fuso `America/Sao_Paulo`.
+
+## O que é protegido (credenciais)
+
+Sem acesso para os dois roles: `staff_users`, `app_config` (tem `telegram_tela_token`), `push_subscriptions`, `vw_ml_stores`; colunas `stores.access_token/refresh_token/ml_client_secret/shopee_partner_key/tiktok_shop_cipher/last_refresh_error`, `print_stations.token`, `video_links.token`. Ao criar coluna/tabela com segredo no backend, **incluir nas listas do `02-permissoes.sql` e de `sqlGuard.js`** (a conferência no fim do `02` acusa colunas com nome de segredo legíveis). `orders.raw_data` (dados de comprador) fica legível — análise dos próprios pedidos.
+
+## Arquivos
+
+`src/server.js` (HTTP, token, bloqueio por IP, `/health`) · `src/config.js` (env) · `src/sqlGuard.js` (validação) · `src/db.js` (pools, READ ONLY, cursor) · `src/audit.js` · `src/tools/*.js` · `sql/00–03` · `deploy/` (systemd, nginx, logrotate, `instalar.sh`, `env.example`) · `test/` (`npm test` + `integracao.manual.js`).
+
+## Pendente
+
+- Etapas 3–5 na VPS (banco, serviço, nginx, Claude Code) — cada uma com autorização do usuário.
+- Pedido do usuário (07/12): mostrar o MCP na **Saúde do Sistema** — o `/health` já existe (status, uptime, chamadas, erros, tokens recusados, sem dados); falta `health.js` + `saude-sistema.html` lerem `http://127.0.0.1:8765/health` (com prévia).

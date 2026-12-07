@@ -1,0 +1,11 @@
+# /etc/logrotate.d/mcp-postgres — auditoria: 1 arquivo por semana, guarda ~6 meses, compactado.
+/var/log/mcp-postgres/audit.log {
+    weekly
+    rotate 26
+    compress
+    delaycompress
+    missingok
+    notifempty
+    copytruncate
+    su mcp mcp
+}

@@ -18,6 +18,9 @@ RestartSec=5
 # Cria /var/log/mcp-postgres (dono mcp) para a auditoria
 LogsDirectory=mcp-postgres
 LogsDirectoryMode=0750
+# Cria /var/lib/mcp-postgres (dono mcp): IPs bloqueados sobrevivem ao restart (bloqueios.json)
+StateDirectory=mcp-postgres
+StateDirectoryMode=0750
 
 # Endurecimento — o processo não ganha privilégio, não escreve fora do log, não vê /home nem dispositivos.
 NoNewPrivileges=true

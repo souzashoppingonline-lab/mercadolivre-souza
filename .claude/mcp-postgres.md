@@ -1,6 +1,6 @@
 # mcp-postgres — Claude Code acessando o PostgreSQL de produção
 
-> Escopo: servidor MCP próprio (pasta `mcp-postgres/`) que deixa o Claude Code consultar e, com aprovação, corrigir o banco `ml_dashboard`. Manual de instalação/operação: `mcp-postgres/README.md` (não repetir aqui). Status (07/12/2026): **instalado na VPS** — roles criados, permissões aplicadas (0 colunas de segredo legíveis), serviço `mcp-postgres` ativo, nginx publicando `https://multimixvendas.duckdns.org/mcp-pg` (401 sem token). Conexão do Claude Code: `.mcp.json` na raiz (servidor `ml-postgres`, token via `MCP_PG_TOKEN` no Windows ou Network secret no ambiente da nuvem — nesta sessão não deu para salvar o segredo por ser longa demais).
+> Escopo: servidor MCP próprio (pasta `mcp-postgres/`) que deixa o Claude Code consultar e, com aprovação, corrigir o banco `ml_dashboard`. Manual de instalação/operação: `mcp-postgres/README.md` (não repetir aqui). Status (07/12/2026): **instalado na VPS** — roles criados, permissões aplicadas (0 colunas de segredo legíveis), serviço `mcp-postgres` ativo, nginx publicando `https://multimixvendas.duckdns.org/mcp-pg` (401 sem token). Em uso pelo **conector do chat do Claude** (endereço secreto) desde 07/12. Claude Code: ver "Cuidado — IPs da Anthropic" abaixo.
 
 ## Por que existe / decisões (pedido do usuário, 06–07/12/2026)
 
@@ -36,6 +36,13 @@ Sem acesso para os dois roles: `staff_users`, `app_config` (tem `telegram_tela_t
 ## Conector do chat normal do Claude — endereço secreto (MCP v1.2.0, 07/12/2026)
 
 O chat comum (claude.ai/app) não usa `.mcp.json` nem Network secrets (isso é só do Claude Code) e o conector personalizado **não envia cabeçalho** (só OAuth ou sem login). Escolha do usuário: **endereço secreto** `https://multimixvendas.duckdns.org/mcp-pg/<MCP_URL_TOKEN>` (2º token, diferente do `MCP_TOKEN`; apagar do env = desliga). nginx: `location ^~ /mcp-pg/` → `127.0.0.1:8765/mcp/<segredo>`, log de acesso no formato `mcp_sem_segredo` (`/mcp-pg/***`) e `error_log … crit` na location (erro de upstream mostraria o caminho). Mesmo bloqueio por IP/auditoria; nos acessos aparece `via: endereco` → selo "chat Claude" na Saúde do Sistema. Alternativa descartada por ora: OAuth com página de senha (mais seguro contra vazamento do endereço, bem mais código).
+
+## Bloqueio de IP + aviso no Telegram + país (MCP v1.3.0 / dashboard v197.55, aprovado pelo usuário 07/12/2026)
+
+- **Bloqueio** (`src/bloqueio.js`): `MCP_BLOCK_FAILS` (10) tokens errados dentro de `MCP_BLOCK_WINDOW_MIN` (15 min) → IP bloqueado por `MCP_BLOCK_MIN` (1440 = 24 h), resposta 429. Gravado em `/var/lib/mcp-postgres/bloqueios.json` (systemd `StateDirectory`) — **restart não desbloqueia**. Desbloquear: apagar o arquivo + restart. Vale para os dois caminhos (cabeçalho e endereço secreto).
+- **Aviso no Telegram**: o **worker do dashboard** (`health.checkMcpBloqueios`, a cada 1 min) lê `bloqueados` do `/acessos` e manda **1 aviso por bloqueio** (Redis `SET NX` `mcp:bloqueio:avisado:<ip>:<bloqueado_em>`, 26 h) pelo tópico `tg_saude` com `tgNotifyForce` (avisa mesmo no silêncio noturno). Texto em `server/src/mcpAlerta.js` (testado): IP, país, tentativas, programa, até quando, como desbloquear. O MCP não guarda token do Telegram.
+- **País do IP** (`src/geo.js`): base **local** DB-IP Lite (`@ip-location-db/dbip-country-mmdb`, CC BY 4.0 — atribuição no rodapé do card) lida com `maxmind`; nenhum IP sai para serviço externo. IP privado = "rede local". Atualizar a base = subir a versão do pacote. Aparece nas 2 tabelas e na faixa de bloqueio.
+- **Cuidado — IPs da Anthropic**: o conector do chat e as sessões do Claude Code na nuvem saem da mesma faixa (`160.79.106.x`). Por isso o `ml-postgres` foi **retirado do `.mcp.json`** (sessões sem o Network secret erravam o token e poderiam bloquear o próprio conector por 24 h). Para usar no Claude Code: cadastrar o Network secret antes e então adicionar o servidor.
 
 ## Saúde do Sistema + monitoramento de acesso (v197.54 do dashboard / MCP v1.1.0, pedidos do usuário 07/12)
 

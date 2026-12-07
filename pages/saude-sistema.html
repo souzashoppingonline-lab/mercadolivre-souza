@@ -32,7 +32,12 @@
     .mcp-tag.ok { background:rgba(34,197,94,.14); color:var(--green); }
     .mcp-tag.warn { background:rgba(245,166,35,.16); color:var(--primary); }
     .mcp-tag.bad { background:rgba(239,68,68,.16); color:var(--red); }
-    .mcp-det { max-width:420px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text-muted); font-size:12px; }
+    .mcp-det { max-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text-muted); font-size:12px; }
+    .mcp-tab { table-layout:fixed; width:100%; }
+    .mcp-tab th, .mcp-tab td { vertical-align:middle; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .mcp-tab th.tbl-num { text-align:right; }
+    .mcp-tab th.tbl-num, .mcp-tab td.tbl-num { padding-right:18px; }
+    .mcp-pais { white-space:nowrap; }
     .mcp-det code { font-size:11.5px; }
     tr.mcp-escrita td { background:rgba(245,166,35,.06); }
     tr.mcp-suspeito td { background:rgba(239,68,68,.07); }
@@ -72,19 +77,22 @@
         <div id="mcpBloq"></div>
         <div class="mcp-sub">Quem acessou nas últimas 24 h</div>
         <div class="table-responsive">
-          <table class="data-table ss-linhas">
-            <thead><tr><th>Origem (IP)</th><th>Programa</th><th class="tbl-num">Chamadas</th><th class="tbl-num">Erros</th><th class="tbl-num">Tokens recusados</th><th>Primeiro</th><th>Último</th></tr></thead>
+          <table class="data-table ss-linhas mcp-tab">
+            <colgroup><col style="width:19%"><col style="width:15%"><col style="width:21%"><col style="width:9%"><col style="width:7%"><col style="width:9%"><col style="width:10%"><col style="width:10%"></colgroup>
+            <thead><tr><th>Origem (IP)</th><th>País</th><th>Programa</th><th class="tbl-num">Chamadas</th><th class="tbl-num">Erros</th><th class="tbl-num" title="Tentativas com token errado">Recusas</th><th>Primeiro</th><th>Último</th></tr></thead>
             <tbody id="mcpOrigens"></tbody>
           </table>
         </div>
         <div class="mcp-sub">Últimos acessos</div>
         <div class="table-responsive">
-          <table class="data-table ss-linhas">
-            <thead><tr><th>Quando</th><th>Origem</th><th>Ferramenta</th><th>Resultado</th><th class="tbl-num">Tempo</th><th class="tbl-num">Linhas</th><th>SQL / detalhe</th></tr></thead>
+          <table class="data-table ss-linhas mcp-tab">
+            <colgroup><col style="width:11%"><col style="width:12%"><col style="width:14%"><col style="width:14%"><col style="width:10%"><col style="width:8%"><col style="width:8%"><col></colgroup>
+            <thead><tr><th>Quando</th><th>Origem</th><th>País</th><th>Ferramenta</th><th>Resultado</th><th class="tbl-num">Tempo</th><th class="tbl-num">Linhas</th><th>SQL / detalhe</th></tr></thead>
             <tbody id="mcpEventos"></tbody>
           </table>
         </div>
-        <div style="padding:8px 16px 14px"><button type="button" id="mcpMais" class="btn btn-secondary alvo-fitts ss-press" style="display:none"></button></div>
+        <div style="padding:8px 16px 14px;display:flex;align-items:center;gap:12px;flex-wrap:wrap"><button type="button" id="mcpMais" class="btn btn-secondary alvo-fitts ss-press" style="display:none"></button>
+          <small style="margin-left:auto;color:var(--text-muted);font-size:11px">País: <a href="https://db-ip.com" target="_blank" rel="noopener" style="color:inherit">IP Geolocation by DB-IP</a> (base local na VPS)</small></div>
       </div>
 
       <div class="card" id="bancoCard" style="display:none">
@@ -277,6 +285,8 @@ const MCP_NOME = { db_health: 'Saúde do banco', db_list_schemas: 'Schemas', db_
   marketplace_performance: 'Marketplaces', advertising_performance: 'ADS', db_write_preview: 'Correção — prévia',
   db_write_apply: 'Correção — APLICAR', correcao_gravada: 'Correção gravada', '(token recusado)': 'Token recusado' };
 const mcpProg = ua => !ua ? '—' : /claude-code/i.test(ua) ? 'Claude Code' + ((ua.match(/claude-code\/([\d.]+)/i) || [])[1] ? ' ' + ua.match(/claude-code\/([\d.]+)/i)[1] : '') : escH(ua.slice(0, 40));
+// País (v197.55): vem do MCP, calculado na VPS com a base DB-IP Lite (nenhum IP sai para serviço externo).
+const mcpPais = p => !p ? '<span style="color:var(--text-muted)">—</span>' : `<span class="mcp-pais" title="${escH(p.codigo || '')}">${p.bandeira || ''} ${escH(p.nome)}</span>`;
 const fmtHoraCurta = iso => new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
 let mcpVerTodos = false;
 function renderMcpAcessos(m) {
@@ -285,26 +295,28 @@ function renderMcpAcessos(m) {
   card.style.display = '';
   document.getElementById('mcpAcSub').textContent = ac.guardados ? `· ${ac.guardados} chamada(s) guardadas desde ${fmtHoraCurta(ac.desde)} (zera quando o serviço reinicia)` : '· nenhuma chamada desde que o serviço ligou';
   document.getElementById('mcpBloq').innerHTML = (ac.bloqueados || []).map(b => `<div class="mcp-alerta ss-pop"><i class="fas fa-ban"></i>
-    <b>IP ${escH(b.ip)} bloqueado</b> até ${new Date(b.ate).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} — ${b.tentativas} tentativas com token errado</div>`).join('');
+    <b>IP ${escH(b.ip)} bloqueado</b> ${b.pais ? `(${b.pais.bandeira || ''} ${escH(b.pais.nome)}) ` : ''}até ${new Date(b.ate).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
+    — ${b.tentativas} tentativas com token errado · ${mcpProg(b.cliente)} · aviso enviado no Telegram</div>`).join('');
   const or = ac.origens || [];
   document.getElementById('mcpOrigens').innerHTML = or.length ? or.map(o => {
     const suspeito = o.tokens_recusados > 0 && !o.chamadas;
-    return `<tr${suspeito ? ' class="mcp-suspeito" title="Só tentativas com token errado — não é você?"' : ''}><td><code>${escH(o.ip || '—')}</code>${suspeito ? ' <span class="mcp-tag bad">desconhecido</span>' : ''}</td>
-      <td>${mcpProg(o.cliente)}${o.via === 'endereco' ? ' <span class="mcp-tag ok" title="Entrou pelo endereço secreto (conector do chat do Claude)">chat Claude</span>' : ''}</td><td class="tbl-num">${o.chamadas}</td><td class="tbl-num">${o.erros || '—'}</td>
+    return `<tr${suspeito ? ' class="mcp-suspeito" title="Só tentativas com token errado — não conseguiu acessar nada"' : ''}><td><code>${escH(o.ip || '—')}</code>${suspeito ? ' <span class="mcp-tag bad">só recusas</span>' : ''}</td>
+      <td>${mcpPais(o.pais)}</td>
+      <td>${mcpProg(o.cliente)}${o.via === 'endereco' ? ' <span class="mcp-tag ok" title="Entrou pelo endereço secreto (conector do chat do Claude)">chat Claude</span>' : ''}</td><td class="tbl-num">${o.chamadas || '—'}</td><td class="tbl-num">${o.erros || '—'}</td>
       <td class="tbl-num" style="color:${o.tokens_recusados ? 'var(--red)' : 'inherit'}">${o.tokens_recusados || '—'}</td>
       <td>${relTime(o.primeiro)}</td><td>${relTime(o.ultimo)}</td></tr>`; }).join('')
-    : '<tr><td colspan="7" class="empty-state">Ninguém acessou nas últimas 24 h</td></tr>';
+    : '<tr><td colspan="8" class="empty-state">Ninguém acessou nas últimas 24 h</td></tr>';
   const ev = ac.eventos || [], lista = mcpVerTodos ? ev : ev.slice(0, 30);
   document.getElementById('mcpEventos').innerHTML = lista.length ? lista.map(e => {
     const recusado = e.ferramenta === '(token recusado)', escrita = /^db_write_apply|correcao_gravada/.test(e.ferramenta);
     const res = recusado ? '<span class="mcp-tag bad"><i class="fas fa-lock"></i> recusado</span>'
       : e.ok ? '<span class="mcp-tag ok"><i class="fas fa-check"></i> ok</span>' : '<span class="mcp-tag warn"><i class="fas fa-xmark"></i> erro</span>';
     const det = e.erro && !e.ok ? escH(e.erro) : e.sql ? `<code>${escH(e.sql)}</code>` : '';
-    return `<tr${escrita ? ' class="mcp-escrita"' : ''}><td title="${escH(e.ts)}">${fmtHoraCurta(e.ts)}</td><td><code>${escH(e.ip || '—')}</code></td>
+    return `<tr${escrita ? ' class="mcp-escrita"' : ''}><td title="${escH(e.ts)}">${fmtHoraCurta(e.ts)}</td><td><code>${escH(e.ip || '—')}</code></td><td>${mcpPais(e.pais)}</td>
       <td>${escrita ? '<i class="fas fa-pen" style="color:var(--primary)"></i> ' : ''}${escH(MCP_NOME[e.ferramenta] || e.ferramenta)}</td><td>${res}</td>
       <td class="tbl-num">${e.ms != null ? e.ms + ' ms' : '—'}</td><td class="tbl-num">${e.linhas ?? '—'}</td>
       <td class="mcp-det" title="${escH(e.erro || e.sql || '')}">${det}</td></tr>`; }).join('')
-    : '<tr><td colspan="7" class="empty-state">Nenhum acesso ainda</td></tr>';
+    : '<tr><td colspan="8" class="empty-state">Nenhum acesso ainda</td></tr>';
   const btn = document.getElementById('mcpMais');
   btn.style.display = ev.length > 30 ? '' : 'none';
   btn.textContent = mcpVerTodos ? 'Mostrar só os 30 últimos' : `Ver todos (${ev.length})`;

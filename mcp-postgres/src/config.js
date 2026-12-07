@@ -45,5 +45,11 @@ export function carregarConfig() {
       maxTamanhoSql: num(process.env.MCP_MAX_SQL_CHARS, 20000),
     },
     auditoria: process.env.MCP_AUDIT_FILE || '/var/log/mcp-postgres/audit.log',
+    bloqueio: {
+      limite: num(process.env.MCP_BLOCK_FAILS, 10),
+      janelaMin: num(process.env.MCP_BLOCK_WINDOW_MIN, 15),
+      minutos: num(process.env.MCP_BLOCK_MIN, 1440),
+      arquivo: (process.env.MCP_STATE_DIR || process.env.STATE_DIRECTORY || '/var/lib/mcp-postgres') + '/bloqueios.json',
+    },
   };
 }

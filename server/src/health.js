@@ -14,7 +14,7 @@ const { Queue } = require('bullmq');
 const IORedis = require('ioredis');
 const env = require('./config/env');
 const { getQueue } = require('./queues/webhookQueue');
-const { tgNotify } = require('./notify');
+const { tgNotify, tgNotifyForce } = require('./notify');
 
 const HB_STALE_MS = 120 * 1000;            // heartbeat mais velho que isso = processo fora do ar
 const BOOT_WINDOW_MS = 10 * 60 * 1000;     // janela para contar reinícios (restart-loop)
@@ -316,4 +316,25 @@ async function checkAndAlert() {
   }
 }
 
-module.exports = { startHeartbeat, getSnapshot, checkAndAlert, recordBoot, serverMetrics, DISK_MAX_PCT, MEM_MAX_PCT };
+// ── MCP: IP bloqueado por token errado → aviso no Telegram (v197.55, aprovado pelo usuário 07/12/2026) ──
+// O MCP bloqueia (10 tokens errados em 15 min → 24 h) e lista em /acessos; aqui só AVISA, 1 vez por bloqueio
+// (Redis SET NX com o horário do bloqueio na chave). tgNotifyForce: segurança avisa mesmo no silêncio noturno.
+const { mensagemBloqueioMcp } = require('./mcpAlerta');   // texto do aviso (puro, testado)
+async function checkMcpBloqueios() {
+  const url = (process.env.MCP_HEALTH_URL || 'http://127.0.0.1:8765/health');
+  if (url === 'off') return;
+  try {
+    const r = await fetch(url.replace(/\/health$/, '/acessos'), { signal: AbortSignal.timeout(3000) });
+    if (!r.ok) return;
+    const ac = await r.json();
+    for (const b of ac.bloqueados || []) {
+      const chave = `mcp:bloqueio:avisado:${b.ip}:${b.bloqueado_em || b.ate}`;
+      const novo = await redis.set(chave, '1', 'EX', 26 * 3600, 'NX');
+      if (!novo) continue;
+      await tgNotifyForce('tg_saude', mensagemBloqueioMcp(b, ac.bloqueio));
+      console.warn(`[health] MCP: aviso de IP bloqueado enviado (${b.ip})`);
+    }
+  } catch (_) { /* MCP fora do ar: a Saúde do Sistema já mostra */ }
+}
+
+module.exports = { startHeartbeat, getSnapshot, checkAndAlert, checkMcpBloqueios, recordBoot, serverMetrics, DISK_MAX_PCT, MEM_MAX_PCT };

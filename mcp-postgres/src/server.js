@@ -15,8 +15,10 @@ import { registrarVendas } from './tools/vendas.js';
 import { registrarEstoque } from './tools/estoque.js';
 import { registrarDesempenho } from './tools/desempenho.js';
 import { registrarCorrecoes } from './tools/correcoes.js';
+import { carregarGeo, paisDoIp } from './geo.js';
+import { criarBloqueio } from './bloqueio.js';
 
-const VERSAO = '1.2.0';
+const VERSAO = '1.3.0';
 const cfg = carregarConfig();
 const pools = criarPools(cfg);
 const audit = criarAuditoria(cfg.auditoria);
@@ -55,14 +57,10 @@ function criarServidorMcp(ip, cliente, via) {
   return server;
 }
 
-// Bloqueio simples por IP: 10 tokens errados em 15 min → 429 por 15 min (freia força bruta pela internet).
-const falhas = new Map();
-function bloqueado(ip) {
-  const f = falhas.get(ip);
-  if (!f) return false;
-  if (Date.now() - f.desde > 15 * 60000) { falhas.delete(ip); return false; }
-  return f.n >= 10;
-}
+// Bloqueio por IP (v1.3): 10 tokens errados em 15 min → 429 por 24 h, gravado em disco (ver bloqueio.js).
+const bloq = criarBloqueio({ limite: cfg.bloqueio.limite, janelaMin: cfg.bloqueio.janelaMin, bloqueioMin: cfg.bloqueio.minutos, arquivo: cfg.bloqueio.arquivo });
+const bloqueado = (ip) => bloq.bloqueado(ip);
+await carregarGeo();
 // Comparação em tempo constante (hash dos dois lados → mesmo tamanho).
 const igual = (x, y) => crypto.timingSafeEqual(crypto.createHash('sha256').update(String(x)).digest(), crypto.createHash('sha256').update(String(y)).digest());
 function tokenOk(header) {
@@ -96,21 +94,25 @@ app.get('/acessos', (_req, res) => {
     if (a.ferramenta === '(token recusado)') o.tokens_recusados++; else { o.chamadas++; if (!a.ok) o.erros++; }
     o.ultimo = a.ts; porOrigem.set(k, o);
   }
-  const bloqueados = [...falhas.entries()].filter(([ip]) => bloqueado(ip))
-    .map(([ip, f]) => ({ ip, tentativas: f.n, ate: new Date(f.desde + 15 * 60000).toISOString() }));
-  res.json({ eventos: acessos.slice(-100).reverse(), origens: [...porOrigem.values()].sort((x, y) => y.ultimo.localeCompare(x.ultimo)),
-    bloqueados, guardados: acessos.length, desde: acessos[0]?.ts || null });
+  // País calculado na leitura (local, rápido) — não fica guardado em cada evento.
+  const comPais = (o) => ({ ...o, pais: paisDoIp(o.ip) });
+  res.json({ eventos: acessos.slice(-100).reverse().map(comPais),
+    origens: [...porOrigem.values()].sort((x, y) => y.ultimo.localeCompare(x.ultimo)).map(comPais),
+    bloqueados: bloq.lista().map(comPais), bloqueio: { tentativas: cfg.bloqueio.limite, janela_min: cfg.bloqueio.janelaMin, horas: cfg.bloqueio.minutos / 60 },
+    guardados: acessos.length, desde: acessos[0]?.ts || null });
 });
 
 async function atender(req, res, autorizado, via) {
   const ip = req.ip;
   const cliente = String(req.headers['user-agent'] || '').slice(0, 80) || null;   // ex.: claude-code/2.x
-  if (bloqueado(ip)) return res.status(429).json({ jsonrpc: '2.0', error: { code: -32001, message: 'muitas tentativas — aguarde 15 min' }, id: null });
+  if (bloqueado(ip)) return res.status(429).json({ jsonrpc: '2.0', error: { code: -32001, message: 'IP bloqueado por excesso de tentativas' }, id: null });
   if (!autorizado) {
-    const f = falhas.get(ip) || { n: 0, desde: Date.now() };
-    f.n++; falhas.set(ip, f); stats.authFalhas++;
-    audit({ ferramenta: '(auth)', ok: false, ip, cliente, via, erro: 'token inválido' });
-    registrarAcesso({ ferramenta: '(token recusado)', ok: false, ip, cliente, via, erro: bloqueado(ip) ? 'IP bloqueado por 15 min' : 'token inválido' });
+    stats.authFalhas++;
+    const bloqueouAgora = bloq.falhou(ip, { cliente, via });
+    const erro = bloqueouAgora ? `IP BLOQUEADO por ${cfg.bloqueio.minutos / 60} h (${cfg.bloqueio.limite} tokens errados)` : 'token inválido';
+    audit({ ferramenta: '(auth)', ok: false, ip, cliente, via, erro });
+    if (bloqueouAgora) console.warn(`[bloqueio] IP ${ip} bloqueado (${cliente || 'sem user-agent'})`);
+    registrarAcesso({ ferramenta: '(token recusado)', ok: false, ip, cliente, via, erro });
     return res.status(401).json({ jsonrpc: '2.0', error: { code: -32001, message: 'não autorizado' }, id: null });
   }
   const server = criarServidorMcp(ip, cliente, via);

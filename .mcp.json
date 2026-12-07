@@ -11,13 +11,6 @@
         "OPENROUTER_API_KEY": "${OPENROUTER_API_KEY}",
         "DEFAULT_MODEL": "auto"
       }
-    },
-    "ml-postgres": {
-      "type": "http",
-      "url": "https://multimixvendas.duckdns.org/mcp-pg",
-      "headers": {
-        "Authorization": "Bearer ${MCP_PG_TOKEN:-injetado-pelo-proxy-da-nuvem}"
-      }
     }
   }
 }

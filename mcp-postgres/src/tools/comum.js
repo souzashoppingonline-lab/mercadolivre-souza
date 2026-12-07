@@ -12,7 +12,8 @@ export function criarExecutor({ audit }) {
     const t0 = Date.now();
     try {
       const r = await fn();
-      audit({ ferramenta, ok: true, ms: Date.now() - t0, linhas: r?.linhas?.length ?? r?.total ?? null, ...meta });
+      const n = Array.isArray(r?.linhas) ? r.linhas.length : (typeof r?.total === 'number' ? r.total : null);   // só número (sales_summary tem total = objeto)
+      audit({ ferramenta, ok: true, ms: Date.now() - t0, linhas: n, ...meta });
       return { content: [{ type: 'text', text: JSON.stringify(r, null, 1) }] };
     } catch (e) {
       const erro = e instanceof SqlRecusado ? e.message : `${e.code ? e.code + ' ' : ''}${e.message}`;

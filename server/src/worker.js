@@ -4696,6 +4696,7 @@ const health = require('./health');
 health.startHeartbeat('worker');
 setTimeout(() => health.checkAndAlert(), 90 * 1000);           // pega crash-loop cedo
 setInterval(() => health.checkAndAlert(), 5 * 60 * 1000);      // depois a cada 5 min
+setInterval(() => health.checkMcpBloqueios(), 60 * 1000);      // MCP: IP bloqueado por token errado → Telegram (1×)
 
 // Ao iniciar o worker, roda syncVendas após 2 min SOMENTE fora do horário de pico (22h–08h)
 setTimeout(() => {

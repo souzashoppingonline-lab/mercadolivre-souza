@@ -55,11 +55,11 @@ sudo bash /opt/mcp-postgres/deploy/instalar-nginx.sh      # no fim mostra "HTTP 
 
 ## Conectar o Claude Code
 
-O repositório tem `.mcp.json` (servidor `ml-postgres`) — o token **nunca** fica no arquivo: vem da variável `MCP_PG_TOKEN`
-(Windows) ou é injetado pelo proxy (claude.ai/code). Token: `sudo grep MCP_TOKEN /etc/mcp-postgres/env` (não cole no chat).
+Token: `sudo grep MCP_TOKEN /etc/mcp-postgres/env` (não cole no chat). O `ml-postgres` **não** fica no `.mcp.json` do repositório:
+sessão sem o token erraria a senha a partir dos mesmos IPs do conector do chat (160.79.106.x) e poderia bloqueá-lo por 24 h.
 
-**claude.ai/code (nuvem)**: menu do ambiente no título da sessão → Edit → **Network secrets** → host `multimixvendas.duckdns.org`,
-cabeçalho `Authorization`, valor `Bearer <token>`. Vale para as **próximas** sessões.
+**claude.ai/code (nuvem)**: 1º menu do ambiente no título da sessão → Edit → **Network secrets** → host `multimixvendas.duckdns.org`,
+cabeçalho `Authorization`, valor `Bearer <token>`; só depois adicione o servidor (`.mcp.json` com `"type":"http"` e a URL `/mcp-pg`).
 
 **Windows (PowerShell)** — sem túnel:
 ```powershell
@@ -105,6 +105,7 @@ curl -s http://127.0.0.1:8765/health        # status (sem dados)
 | Desligar as correções | `MCP_WRITE_ENABLED=0` no env → restart (as 2 ferramentas somem) |
 | Trocar o token (vazou/rotina) | `openssl rand -hex 32` → `MCP_TOKEN` no env → restart → atualizar no Claude Code (`claude mcp remove ml-postgres` + add) |
 | Trocar senha do banco | No env, troque o valor de `PGPASSWORD_READ`/`PGPASSWORD_WRITE` por `troque` e rode o `instalar.sh` de novo (gera, aplica e grava) |
+| IP bloqueado (10 tokens errados → 24 h, aviso no Telegram) | Ver na Saúde do Sistema. Desbloquear: `sudo rm /var/lib/mcp-postgres/bloqueios.json && sudo systemctl restart mcp-postgres` |
 | Bloquear tudo na hora | `sudo systemctl stop mcp-postgres` (e `ALTER ROLE claude_readonly NOLOGIN; ALTER ROLE claude_writer NOLOGIN;`) |
 | Desfazer uma correção | Pegue o `antes` da linha `correcao_gravada` na auditoria e faça outra correção (preview → aprovar → apply) com os valores antigos |
 | Ver quem está conectado | `sudo -u postgres psql -d ml_dashboard -c "select usename, state, query_start from pg_stat_activity where usename like 'claude_%'"` |

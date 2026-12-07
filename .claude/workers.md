@@ -210,3 +210,5 @@ Todo envio passa por `resendClient.sendEmail` (resumo diário/top vendas 06:10, 
 - `checkAdsAlertas` (08:55) — `adsDados.carregarAlertas` (consolidado) → `tg_ads` (`adsAnalise.textoTelegram`), só se houver alerta.
 - Comandos: `ads-sync` (snapshot + hoje/ontem + 30 dias), `ads-backfill` (até 90 dias, só o que falta), `ads-alertas` (manda os alertas agora). Trava `adsHistRodando` evita duas rodadas ao mesmo tempo.
 - Custo: ~3–6 GETs por loja/dia (50 anúncios por página) — rodada de 2 h ≈ 30 chamadas no total.
+
+**v197.55 — `health.checkMcpBloqueios` (setInterval 1 min)**: lê `/acessos` do MCP PostgreSQL local e avisa no Telegram (`tg_saude`, `tgNotifyForce`) 1× por IP bloqueado por token errado. Detalhes em `mcp-postgres.md`.

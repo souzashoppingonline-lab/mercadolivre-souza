@@ -1183,3 +1183,4 @@ O usuário pediu toast em todo lançamento do Financeiro. Já existiam 2 cópias
 - **Correção com 2 passos e outro role** (escolha do usuário) em vez de só leitura: `claude_writer` com UPDATE/INSERT só em tabelas listadas, sem DELETE/DDL; preview (ROLLBACK) → aprovação → apply com código HMAC preso ao SQL e ao nº de linhas; antes/depois na auditoria para desfazer.
 - **3 travas independentes** (permissão no banco, parser do Postgres, transação READ ONLY/timeout/cursor): qualquer uma sozinha já barra a escrita indevida — testado.
 - **Tabela nova invisível por padrão** (sem default privileges): segurança > conveniência; rodar `02-permissoes.sql` de novo.
+- **Conector do chat do Claude por endereço secreto** (07/12, escolha do usuário) em vez de OAuth: o conector personalizado do claude.ai não manda cabeçalho; 2º token só para ele (revogável sem afetar o Claude Code), segredo fora dos logs do nginx.

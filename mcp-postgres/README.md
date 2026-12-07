@@ -68,6 +68,15 @@ setx MCP_PG_TOKEN "COLE_O_TOKEN_AQUI"      # feche e abra o terminal depois
 claude mcp add --transport http --scope user ml-postgres https://multimixvendas.duckdns.org/mcp-pg --header "Authorization: Bearer $env:MCP_PG_TOKEN"
 claude mcp list
 ```
+**Chat normal do Claude (claude.ai / app do celular)** — conector personalizado com **endereço secreto** (o chat não manda cabeçalho):
+```bash
+# na VPS — copie o endereço e NÃO cole a saída no chat
+echo "https://multimixvendas.duckdns.org/mcp-pg/$(sudo grep '^MCP_URL_TOKEN=' /etc/mcp-postgres/env | cut -d= -f2)"
+```
+claude.ai → Configurações → Conectores → **Adicionar conector personalizado** → nome `ML Postgres`, URL = o endereço acima, sem OAuth.
+Depois, em cada conversa, ligue o conector no botão de ferramentas. O endereço É a senha: se vazar, troque o `MCP_URL_TOKEN`
+(`openssl rand -hex 32`) no env → `sudo systemctl restart mcp-postgres` → edite a URL do conector. O nginx grava `/mcp-pg/***` no log, nunca o segredo.
+
 Pelo túnel SSH (nada pela internet): deixe aberto `ssh -N -L 8765:127.0.0.1:8765 usuario@IP` e use `http://127.0.0.1:8765/mcp` no lugar da URL.
 Abrir a URL no navegador mostra `"método não permitido"` — normal (o MCP só aceita POST do Claude Code).
 

@@ -13,13 +13,16 @@ SITE="$(grep -lE "server_name[^;]*\b${DOMINIO//./\\.}\b" /etc/nginx/sites-enable
 SITE="$(readlink -f "$SITE")"
 echo ">> site: $SITE"
 
-if grep -q 'location = /mcp-pg' "$SITE"; then echo ">> bloco /mcp-pg já existe — nada a fazer"; exit 0; fi
-
 BACKUP="$SITE.antes-mcp-pg.$(date +%Y%m%d%H%M%S)"
 cp -a "$SITE" "$BACKUP"
-cp "$AQUI/nginx-mcp-pg-limite.conf" /etc/nginx/conf.d/mcp-pg-limite.conf
+LIM=/etc/nginx/conf.d/mcp-pg-limite.conf
+[ -f "$LIM" ] && cp -a "$LIM" "$LIM.bak" || rm -f "$LIM.bak"
+cp "$AQUI/nginx-mcp-pg-limite.conf" "$LIM"     # sempre atualiza (limite + formato de log sem o segredo)
 
-python3 - "$SITE" "$AQUI/nginx-mcp-pg.conf" <<'PY'
+# Insere cada bloco que ainda não estiver no site (rodar de novo não duplica).
+inserir() {   # $1 = arquivo do bloco, $2 = marcador
+  if grep -qF "$2" "$SITE"; then echo ">> já existe: $2"; return 0; fi
+  python3 - "$SITE" "$1" <<'PY'
 import re, sys
 site, bloco = sys.argv[1], open(sys.argv[2]).read()
 s = open(site).read()
@@ -39,14 +42,21 @@ else: sys.exit('!! não achei o fim do server{}')
 recuado = '\n'.join(('    ' + l if l.strip() else l) for l in bloco.strip('\n').split('\n'))
 open(site, 'w').write(s[:i] + '\n    # --- mcp-postgres (Claude Code) ---\n' + recuado + '\n' + s[i:])
 PY
+  echo ">> inserido: $2"
+}
+inserir "$AQUI/nginx-mcp-pg.conf" 'location = /mcp-pg'
+inserir "$AQUI/nginx-mcp-pg-url.conf" 'location ^~ /mcp-pg/'
 
 if nginx -t; then
   systemctl reload nginx
+  sleep 2   # o reload é assíncrono: espera os workers novos antes de testar
   echo ">> OK: https://$DOMINIO/mcp-pg publicado (backup em $BACKUP)"
   echo ">> teste sem token (tem que dar 401):"
-  curl -s -o /dev/null -w "   HTTP %{http_code}\n" -X POST "https://$DOMINIO/mcp-pg" -H 'content-type: application/json' -d '{}' || true
+  curl -s -o /dev/null -w "   HTTP %{http_code}  (cabeçalho sem token)\n" -X POST "https://$DOMINIO/mcp-pg" -H 'content-type: application/json' -d '{}' || true
+  curl -s -o /dev/null -w "   HTTP %{http_code}  (endereço com segredo errado)\n" -X POST "https://$DOMINIO/mcp-pg/segredo-errado-0123456789abcdef0123456789" -H 'content-type: application/json' -d '{}' || true
 else
-  cp -a "$BACKUP" "$SITE"; rm -f /etc/nginx/conf.d/mcp-pg-limite.conf
+  cp -a "$BACKUP" "$SITE"
+  if [ -f "$LIM.bak" ]; then mv "$LIM.bak" "$LIM"; else rm -f "$LIM"; fi
   echo "!! nginx -t falhou — arquivo original DEVOLVIDO, nada mudou. Me mande a mensagem de erro acima."
   exit 1
 fi

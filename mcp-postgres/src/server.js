@@ -58,7 +58,7 @@ function criarServidorMcp(ip, cliente, via) {
 }
 
 // Bloqueio por IP (v1.3): 10 tokens errados em 15 min → 429 por 24 h, gravado em disco (ver bloqueio.js).
-const bloq = criarBloqueio({ limite: cfg.bloqueio.limite, janelaMin: cfg.bloqueio.janelaMin, bloqueioMin: cfg.bloqueio.minutos, arquivo: cfg.bloqueio.arquivo });
+const bloq = criarBloqueio({ limite: cfg.bloqueio.limite, janelaMin: cfg.bloqueio.janelaMin, bloqueioMin: cfg.bloqueio.minutos, arquivo: cfg.bloqueio.arquivo, liberados: cfg.bloqueio.liberados });
 const bloqueado = (ip) => bloq.bloqueado(ip);
 await carregarGeo();
 // Comparação em tempo constante (hash dos dois lados → mesmo tamanho).
@@ -95,10 +95,10 @@ app.get('/acessos', (_req, res) => {
     o.ultimo = a.ts; porOrigem.set(k, o);
   }
   // País calculado na leitura (local, rápido) — não fica guardado em cada evento.
-  const comPais = (o) => ({ ...o, pais: paisDoIp(o.ip) });
+  const comPais = (o) => ({ ...o, pais: paisDoIp(o.ip), liberado: bloq.liberado(o.ip) || undefined });
   res.json({ eventos: acessos.slice(-100).reverse().map(comPais),
     origens: [...porOrigem.values()].sort((x, y) => y.ultimo.localeCompare(x.ultimo)).map(comPais),
-    bloqueados: bloq.lista().map(comPais), bloqueio: { tentativas: cfg.bloqueio.limite, janela_min: cfg.bloqueio.janelaMin, horas: cfg.bloqueio.minutos / 60 },
+    bloqueados: bloq.lista().map(comPais), bloqueio: { tentativas: cfg.bloqueio.limite, janela_min: cfg.bloqueio.janelaMin, horas: cfg.bloqueio.minutos / 60, faixas_liberadas: bloq.faixasLiberadas },
     guardados: acessos.length, desde: acessos[0]?.ts || null });
 });
 

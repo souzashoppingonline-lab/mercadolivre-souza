@@ -49,6 +49,7 @@ export function carregarConfig() {
       limite: num(process.env.MCP_BLOCK_FAILS, 10),
       janelaMin: num(process.env.MCP_BLOCK_WINDOW_MIN, 15),
       minutos: num(process.env.MCP_BLOCK_MIN, 1440),
+      liberados: process.env.MCP_BLOCK_ALLOW ?? '160.79.106.0/24',   // Anthropic (conector do chat + Claude Code na nuvem)
       arquivo: (process.env.MCP_STATE_DIR || process.env.STATE_DIRECTORY || '/var/lib/mcp-postgres') + '/bloqueios.json',
     },
   };

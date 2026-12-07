@@ -5,7 +5,28 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-export function criarBloqueio({ limite = 10, janelaMin = 15, bloqueioMin = 1440, arquivo = null } = {}) {
+// Faixas liberadas (CIDR IPv4, ex.: 160.79.106.0/24 = servidores da Anthropic, de onde saem o conector do chat do
+// Claude e as sessões do Claude Code na nuvem — pedido do usuário 07/12/2026): token errado é registrado, mas NUNCA bloqueia.
+function ipv4Num(ip) {
+  const m = /^(?:::ffff:)?(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/i.exec(String(ip || ''));
+  if (!m) return null;
+  const p = m.slice(1).map(Number);
+  return p.some((x) => x > 255) ? null : ((p[0] << 24) >>> 0) + (p[1] << 16) + (p[2] << 8) + p[3];
+}
+export function criarLiberados(lista = '') {
+  const faixas = String(lista).split(',').map((s) => s.trim()).filter(Boolean).map((c) => {
+    const [ip, bits = '32'] = c.split('/');
+    const base = ipv4Num(ip), n = Number(bits);
+    if (base == null || !(n >= 0 && n <= 32)) { console.error('[bloqueio] faixa liberada inválida, ignorada:', c); return null; }
+    const mask = n === 0 ? 0 : (0xffffffff << (32 - n)) >>> 0;
+    return { mask, rede: (base & mask) >>> 0, texto: c };
+  }).filter(Boolean);
+  const liberado = (ip) => { const x = ipv4Num(ip); return x != null && faixas.some((f) => ((x & f.mask) >>> 0) === f.rede); };
+  return { liberado, faixas: faixas.map((f) => f.texto) };
+}
+
+export function criarBloqueio({ limite = 10, janelaMin = 15, bloqueioMin = 1440, arquivo = null, liberados = '' } = {}) {
+  const lib = criarLiberados(liberados);
   const ips = new Map();   // ip → { n, desde, ate|null, cliente, via }
   const agora = () => Date.now();
 
@@ -27,6 +48,7 @@ export function criarBloqueio({ limite = 10, janelaMin = 15, bloqueioMin = 1440,
   }
 
   function bloqueado(ip) {
+    if (lib.liberado(ip)) return false;
     const f = ips.get(ip);
     if (!f) return false;
     if (f.ate) {
@@ -39,7 +61,7 @@ export function criarBloqueio({ limite = 10, janelaMin = 15, bloqueioMin = 1440,
 
   // Conta 1 token recusado; devolve true se ESTA falha bloqueou o IP.
   function falhou(ip, { cliente = null, via = null } = {}) {
-    if (bloqueado(ip)) return false;
+    if (lib.liberado(ip) || bloqueado(ip)) return false;
     let f = ips.get(ip);
     if (!f || agora() - f.desde > janelaMin * 60000) f = { n: 0, desde: agora(), ate: null };
     f.n++; f.cliente = cliente; f.via = via; f.ultima = agora();
@@ -51,5 +73,5 @@ export function criarBloqueio({ limite = 10, janelaMin = 15, bloqueioMin = 1440,
     .map(([ip, f]) => ({ ip, tentativas: f.n, desde: new Date(f.desde).toISOString(), bloqueado_em: new Date(f.ate - bloqueioMin * 60000).toISOString(),
       ate: new Date(f.ate).toISOString(), cliente: f.cliente || null, via: f.via || null }));
 
-  return { bloqueado, falhou, lista, bloqueioMin };
+  return { bloqueado, falhou, lista, bloqueioMin, liberado: lib.liberado, faixasLiberadas: lib.faixas };
 }

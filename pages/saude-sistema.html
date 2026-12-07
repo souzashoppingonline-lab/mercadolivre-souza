@@ -299,8 +299,8 @@ function renderMcpAcessos(m) {
     — ${b.tentativas} tentativas com token errado · ${mcpProg(b.cliente)} · aviso enviado no Telegram</div>`).join('');
   const or = ac.origens || [];
   document.getElementById('mcpOrigens').innerHTML = or.length ? or.map(o => {
-    const suspeito = o.tokens_recusados > 0 && !o.chamadas;
-    return `<tr${suspeito ? ' class="mcp-suspeito" title="Só tentativas com token errado — não conseguiu acessar nada"' : ''}><td><code>${escH(o.ip || '—')}</code>${suspeito ? ' <span class="mcp-tag bad">só recusas</span>' : ''}</td>
+    const suspeito = o.tokens_recusados > 0 && !o.chamadas && !o.liberado;   // faixa liberada (Anthropic) nunca é "suspeita"
+    return `<tr${suspeito ? ' class="mcp-suspeito" title="Só tentativas com token errado — não conseguiu acessar nada"' : ''}><td><code>${escH(o.ip || '—')}</code>${suspeito ? ' <span class="mcp-tag bad">só recusas</span>' : ''}${o.liberado ? ' <span class="mcp-tag ok" title="Faixa liberada (servidores da Anthropic): registra, mas nunca bloqueia">liberado</span>' : ''}</td>
       <td>${mcpPais(o.pais)}</td>
       <td>${mcpProg(o.cliente)}${o.via === 'endereco' ? ' <span class="mcp-tag ok" title="Entrou pelo endereço secreto (conector do chat do Claude)">chat Claude</span>' : ''}</td><td class="tbl-num">${o.chamadas || '—'}</td><td class="tbl-num">${o.erros || '—'}</td>
       <td class="tbl-num" style="color:${o.tokens_recusados ? 'var(--red)' : 'inherit'}">${o.tokens_recusados || '—'}</td>

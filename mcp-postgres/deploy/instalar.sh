@@ -26,8 +26,14 @@ mkdir -p /etc/mcp-postgres
 if [ ! -f /etc/mcp-postgres/env ]; then
   sed -e "s/^MCP_TOKEN=.*/MCP_TOKEN=$(openssl rand -hex 32)/" \
       -e "s/^MCP_WRITE_SECRET=.*/MCP_WRITE_SECRET=$(openssl rand -hex 32)/" \
+      -e "s/^MCP_URL_TOKEN=.*/MCP_URL_TOKEN=$(openssl rand -hex 32)/" \
       "$DESTINO/deploy/env.example" > /etc/mcp-postgres/env
   echo ">> criado /etc/mcp-postgres/env com token e segredo novos"
+fi
+# instalação antiga (antes da v1.2): acrescenta o endereço secreto do conector do chat
+if ! grep -q '^MCP_URL_TOKEN=' /etc/mcp-postgres/env; then
+  printf '\n# Endereço secreto p/ o conector do chat do Claude (v1.2)\nMCP_URL_TOKEN=%s\n' "$(openssl rand -hex 32)" >> /etc/mcp-postgres/env
+  echo ">> criado o endereço secreto do conector do chat (MCP_URL_TOKEN)"
 fi
 chown root:mcp /etc/mcp-postgres /etc/mcp-postgres/env
 chmod 750 /etc/mcp-postgres; chmod 640 /etc/mcp-postgres/env

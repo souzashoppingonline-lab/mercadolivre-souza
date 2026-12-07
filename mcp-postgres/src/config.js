@@ -10,12 +10,16 @@ const obrig = (nome) => {
 export function carregarConfig() {
   const token = obrig('MCP_TOKEN');
   if (token.length < 32) throw new Error('MCP_TOKEN curto demais — use pelo menos 32 caracteres aleatórios (openssl rand -hex 32)');
+  const urlToken = process.env.MCP_URL_TOKEN || null;   // opcional: endereço secreto p/ o conector do chat do Claude
+  if (urlToken && (urlToken.length < 32 || !/^[A-Za-z0-9_-]+$/.test(urlToken))) throw new Error('MCP_URL_TOKEN precisa de 32+ caracteres [A-Za-z0-9_-] (openssl rand -hex 32)');
+  if (urlToken && urlToken === token) throw new Error('MCP_URL_TOKEN tem que ser diferente do MCP_TOKEN');
   const escritaLigada = process.env.MCP_WRITE_ENABLED === '1';
   return {
     host: process.env.MCP_HOST || '127.0.0.1',            // nunca 0.0.0.0: a internet chega só via nginx (HTTPS)
     port: num(process.env.MCP_PORT, 8765),
     path: process.env.MCP_PATH || '/mcp',
     token,
+    urlToken,
     allowedHosts: (process.env.MCP_ALLOWED_HOSTS || '127.0.0.1,localhost').split(',').map((s) => s.trim()).filter(Boolean),
     leitura: {
       host: process.env.PGHOST || '127.0.0.1',

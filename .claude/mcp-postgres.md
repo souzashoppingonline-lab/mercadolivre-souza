@@ -33,6 +33,10 @@ Sem acesso para os dois roles: `staff_users`, `app_config` (tem `telegram_tela_t
 
 **Senhas do banco**: geradas pelo `instalar.sh` (`openssl rand -hex 24`), aplicadas via stdin no psql e gravadas só em `/etc/mcp-postgres/env` — nunca aparecem na tela (na 1ª tentativa o usuário gerou senhas no terminal e colou no chat; foram descartadas).
 
+## Conector do chat normal do Claude — endereço secreto (MCP v1.2.0, 07/12/2026)
+
+O chat comum (claude.ai/app) não usa `.mcp.json` nem Network secrets (isso é só do Claude Code) e o conector personalizado **não envia cabeçalho** (só OAuth ou sem login). Escolha do usuário: **endereço secreto** `https://multimixvendas.duckdns.org/mcp-pg/<MCP_URL_TOKEN>` (2º token, diferente do `MCP_TOKEN`; apagar do env = desliga). nginx: `location ^~ /mcp-pg/` → `127.0.0.1:8765/mcp/<segredo>`, log de acesso no formato `mcp_sem_segredo` (`/mcp-pg/***`) e `error_log … crit` na location (erro de upstream mostraria o caminho). Mesmo bloqueio por IP/auditoria; nos acessos aparece `via: endereco` → selo "chat Claude" na Saúde do Sistema. Alternativa descartada por ora: OAuth com página de senha (mais seguro contra vazamento do endereço, bem mais código).
+
 ## Saúde do Sistema + monitoramento de acesso (v197.54 do dashboard / MCP v1.1.0, pedidos do usuário 07/12)
 
 - MCP expõe só em `127.0.0.1` (o nginx publica apenas `= /mcp-pg`): `GET /health` (status, uptime, chamadas, erros, tokens recusados, escrita ligada) e `GET /acessos` (últimas 100 de até 300 chamadas guardadas **em memória** — zera no restart; origens das últimas 24 h por IP + programa (`user-agent`); IPs bloqueados). Cada evento: hora, IP, programa, ferramenta, ok/erro, ms, linhas, erro e só os **160 primeiros caracteres** do SQL — nunca o resultado.

@@ -263,7 +263,7 @@ function renderMcp(m) {
       m.chamadas >= 20 && taxaErro > 50 ? 'warn' : 'ok'),
     stCard('Última chamada', 'fa-clock-rotate-left', m.ultima_chamada ? relTime(m.ultima_chamada) : '—', 'consulta ou correção feita pelo Claude Code'),
     stCard('Segurança', 'fa-shield-halved', `${(m.tokens_recusados || 0).toLocaleString('pt-BR')} <span style="font-size:13px;color:var(--text-muted)">token(s) recusado(s)</span>`,
-      `${m.escrita_ligada ? 'correções ligadas (com aprovação)' : 'correções desligadas'} · auditoria em /var/log/mcp-postgres`,
+      `${m.escrita_ligada ? 'correções ligadas (com aprovação)' : 'correções desligadas'}${m.endereco_secreto ? ' · conector do chat ligado' : ''} · auditoria em /var/log/mcp-postgres`,
       m.tokens_recusados >= 10 ? 'bad' : m.tokens_recusados ? 'warn' : 'ok'),
   ].join('');
 }
@@ -290,7 +290,7 @@ function renderMcpAcessos(m) {
   document.getElementById('mcpOrigens').innerHTML = or.length ? or.map(o => {
     const suspeito = o.tokens_recusados > 0 && !o.chamadas;
     return `<tr${suspeito ? ' class="mcp-suspeito" title="Só tentativas com token errado — não é você?"' : ''}><td><code>${escH(o.ip || '—')}</code>${suspeito ? ' <span class="mcp-tag bad">desconhecido</span>' : ''}</td>
-      <td>${mcpProg(o.cliente)}</td><td class="tbl-num">${o.chamadas}</td><td class="tbl-num">${o.erros || '—'}</td>
+      <td>${mcpProg(o.cliente)}${o.via === 'endereco' ? ' <span class="mcp-tag ok" title="Entrou pelo endereço secreto (conector do chat do Claude)">chat Claude</span>' : ''}</td><td class="tbl-num">${o.chamadas}</td><td class="tbl-num">${o.erros || '—'}</td>
       <td class="tbl-num" style="color:${o.tokens_recusados ? 'var(--red)' : 'inherit'}">${o.tokens_recusados || '—'}</td>
       <td>${relTime(o.primeiro)}</td><td>${relTime(o.ultimo)}</td></tr>`; }).join('')
     : '<tr><td colspan="7" class="empty-state">Ninguém acessou nas últimas 24 h</td></tr>';

@@ -193,6 +193,7 @@
       .pv-novo-motivo input{flex:1;min-width:0}
       .pv-st{max-width:150px;font-size:.68rem;padding:2px 8px;position:relative;vertical-align:middle}
       #pvPorSit .pv-st{max-width:none}
+      .pv-destaque td{background:color-mix(in srgb,var(--primary) 16%,transparent);transition:background .8s var(--ss-chega)}
       .pv-st .tx{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
       .pv-st:hover{z-index:5}
       .pv-st:hover::after{content:attr(data-dica);position:absolute;left:0;bottom:calc(100% + 6px);background:#0b0f14;color:#e6edf3;border:1px solid color-mix(in srgb,var(--c) 60%,transparent);
@@ -1252,6 +1253,19 @@
       })());
       const nomeSit = (SITUACOES[salvo.situacao] && SITUACOES[salvo.situacao].label) || ST[salvo.status].label;
       toast('', S.atual.id ? 'Ocorrência atualizada' : 'Ocorrência criada', `Pedido <b>${esc(salvo.order_id)}</b> · ${esc(nomeSit)}${enviados ? ` · ${enviados} evidência(s) enviada(s)` : ''}${FECHADOS.includes(salvo.status) ? ' · foi para a aba <b>Finalizados</b>' : ''}`);
+      // Finalizou agora → fecha o painel, a linha sai da lista (ss-sai) e a tela vai sozinha para a aba Finalizados,
+      // com a ocorrência destacada (pedido do usuário 08/12/2026). Ela já entra no relatório "Por status".
+      const acabouDeFechar = FECHADOS.includes(salvo.status) && !FECHADOS.includes(S.atual.status);
+      if (acabouDeFechar) {
+        fechar();
+        const linha = document.querySelector(`#pvCorpo tr[onclick*="abrir(${salvo.id},"]`);
+        if (linha) { linha.classList.add('ss-sai'); await new Promise((ok) => setTimeout(ok, 400)); }
+        subaba('finalizados');
+        await recarregar();
+        const nova = document.querySelector(`#pvFinCorpo tr[onclick*="abrir(${salvo.id},"]`);
+        if (nova) { nova.classList.add('ss-pop', 'pv-destaque'); nova.scrollIntoView({ behavior: 'smooth', block: 'center' }); setTimeout(() => nova.classList.remove('pv-destaque'), 2500); }
+        return;
+      }
       abrirDrawer(await DB.getProva(salvo.id));
       recarregar();
     } catch (e) {

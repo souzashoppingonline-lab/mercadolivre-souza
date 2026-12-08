@@ -297,7 +297,7 @@ Primeiro retrato da produção (90 dias, 08/12): Jogo 12 Xícaras Porcelana MLB7
 - Encerradas (devolução concluída, recuperado, prejuízo confirmado e os status próprios ligados a eles) **saem da aba Provas** (`fase=abertas`) e vão para a sub-aba **Finalizados** (`fase=finalizadas`).
 - Finalizados mostra o status final (nome personalizado), a data de conclusão, prejuízo/recuperado com totais, PDF por linha e "PDF dos finalizados".
 - O filtro de status da aba Provas, quando escolhe um status de encerramento, ainda mostra os encerrados.
-- Ao salvar como encerrada, o toast avisa "foi para a aba Finalizados".
+- Ao salvar como encerrada (status final definido naquele clique), o painel fecha, a linha sai da lista (`ss-sai`) e a tela vai **sozinha** para a aba Finalizados com a ocorrência destacada; o toast avisa "foi para a aba Finalizados". Daí em diante ela conta no relatório "Por status".
 
 **Filtro e relatório por status** (08/12/2026, pedido do usuário: "levantamento final do mês")
 - Filtro de status nas abas **Provas** e **Finalizados** (este só com status finais). Um grupo por status base: "X — todos" (manda `status`) + cada status personalizado (`situacao=<chave>`). Ao criar um status novo o filtro se atualiza.

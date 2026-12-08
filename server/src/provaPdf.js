@@ -136,7 +136,8 @@ async function escreverOcorrencia(doc, p, anexos, { linkDe, validadeDias }) {
   if (p.valor_recuperado) campo(doc, 'Valor recuperado', brl(p.valor_recuperado), COR.verde);
 
   secao(doc, p, 8, 'Status e datas');
-  campo(doc, 'Status', `${st.label}${st.significado ? ` — ${st.significado}` : ''}`, COR.destaque);
+  const nomeStatus = p.situacao_label && p.situacao_label !== st.label ? `${p.situacao_label} (${st.label})` : st.label;   // status personalizado (v152)
+  campo(doc, 'Status', `${nomeStatus}${st.significado ? ` — ${st.significado}` : ''}`, COR.destaque);
   campo(doc, 'Afetou a reputação?', p.afetou_reputacao === 'sim' ? 'Sim' : p.afetou_reputacao === 'nao' ? 'Não' : 'Não informado', p.afetou_reputacao === 'sim' ? COR.vermelho : null);
   campo(doc, 'Data da ocorrência', dataBR(p.data_ocorrencia));
   if (p.contestacao_em) campo(doc, 'Contestação aberta em', dataBR(p.contestacao_em));

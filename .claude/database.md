@@ -1008,3 +1008,13 @@ Data da 1ª ação de uma pessoa na ocorrência. NULL + `criado_por='sistema'` =
 ### `devolucao_provas.anotacoes_internas` — v151
 
 Texto interno da equipe. Fica fora do PDF e da IA.
+
+### `devolucao_situacoes` + `devolucao_provas.situacao` — v152
+
+Status personalizados. Colunas:
+- `chave` PK;
+- `label` UNIQUE, com CHECK de 3 a 30 caracteres;
+- `status_base`: CHECK entre os 6 status;
+- `ordem`, `ativo`, `criado_por`.
+
+`devolucao_provas.situacao` tem FK para a tabela (ON UPDATE CASCADE). O retroativo preenche `situacao = status`.

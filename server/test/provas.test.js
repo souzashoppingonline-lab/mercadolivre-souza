@@ -290,3 +290,19 @@ test('anúncios: anotação de erro (validação, categorias, corrigido exige a 
   assert.deepEqual(fb.mudancaFeedback({ status: 'corrigido', correcao: 'Troquei a foto' }, {}), { status: 'corrigido', correcao: 'Troquei a foto', fechado: true });
   assert.equal(fb.mudancaFeedback({ status: 'pendente' }, { status: 'corrigido', correcao: 'x' }).fechado, false);
 });
+
+test('provas: status personalizado (situação) define o status base; nome 3–30 letras', () => {
+  const { novaSituacao } = require('../src/provasRegras');
+  const SIT = { em_analise: { label: 'Em análise', status_base: 'em_analise' }, assumido_prejuizo: { label: 'Finalizado assumido prejuízo', status_base: 'prejuizo_confirmado' },
+    prejuizo_confirmado: { label: 'Prejuízo confirmado', status_base: 'prejuizo_confirmado' } };
+  const n = normalizarProva({ order_id: '1', situacao: 'assumido_prejuizo', prejuizo: '50' }, null, '2026-12-08', undefined, SIT);
+  assert.equal(n.status, 'prejuizo_confirmado'); assert.equal(n.situacao, 'assumido_prejuizo'); assert.equal(n.data_conclusao, '2026-12-08');
+  assert.throws(() => normalizarProva({ order_id: '1', situacao: 'assumido_prejuizo' }, null, '2026-12-08', undefined, SIT), /valor do prejuízo/, 'regras do status base valem');
+  assert.throws(() => normalizarProva({ order_id: '1', situacao: 'inventado' }, null, '2026-12-08', undefined, SIT), /status inválido/);
+  assert.equal(normalizarProva({ order_id: '1' }, { order_id: '1', status: 'em_analise', situacao: 'em_analise', data_ocorrencia: '2026-12-01' }, '2026-12-08', undefined, SIT).situacao, 'em_analise');
+  assert.equal(normalizarProva({ status: 'prejuizo_confirmado', prejuizo: 9 }, { order_id: '1', status: 'em_analise', situacao: 'em_analise', data_ocorrencia: '2026-12-01' }, '2026-12-08', undefined, SIT).situacao,
+    'prejuizo_confirmado', 'mudou só o status → volta para a situação base');
+  assert.deepEqual(novaSituacao('  aguardando foto do comprador ', 'em_analise'), { chave: 'aguardando_foto_do_comprador', label: 'Aguardando foto do comprador', status_base: 'em_analise' });
+  assert.throws(() => novaSituacao('Foi revertido, valor da venda retomado', 'recuperado'), /3 a 30/);
+  assert.throws(() => novaSituacao('Qualquer', 'nada'), /funciona/);
+});

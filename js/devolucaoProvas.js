@@ -31,6 +31,13 @@
   const NIVEL = { vencido: { cor: '#ef4444', t: 'Vencido' }, urgente: { cor: '#ef4444', t: 'Urgente' }, atencao: { cor: '#f59e0b', t: 'Atenção' }, ok: { cor: '#64748b', t: 'No prazo' } };
   const diasTxt = (d) => (d < 0 ? `venceu há ${Math.abs(d) < 1 ? Math.round(Math.abs(d) * 24) + ' h' : Math.floor(Math.abs(d)) + ' d'}` : d < 1 ? `${Math.max(0, Math.round(d * 24))} h restantes` : `${Math.floor(d)} d restantes`);
   const prazoBadge = (pz) => (!pz ? '<span class="pv-ajuda">—</span>' : `<span class="pv-prazo ${pz.nivel === 'vencido' || pz.nivel === 'urgente' ? 'urg' : ''}" style="--c:${NIVEL[pz.nivel].cor}" title="Prazo ${new Date(pz.prazo).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}"><i class="fas fa-hourglass-half"></i>${diasTxt(pz.dias)}</span>`);
+  // Opções do select de status: situações agrupadas pelo status base + atalho para criar uma nova (v152)
+  const opcoesSituacao = (atual) => Object.entries(ST).map(([base, v]) => {
+    const itens = Object.entries(SITUACOES).filter(([, x]) => x.status_base === base);
+    return `<optgroup label="${v.label} — ${v.sig}">${itens.map(([k, x]) => `<option value="${esc(k)}" ${atual === k ? 'selected' : ''}>${esc(x.label)}</option>`).join('')}</optgroup>`;
+  }).join('') + '<option value="__novo__">+ Adicionar status…</option>';
+  // Status base da situação escolhida no painel (é ele que guia as regras)
+  const statusBase = () => { const v = (document.getElementById('pvStatus') || {}).value; return (SITUACOES[v] && SITUACOES[v].status_base) || v; };
   // Opções do select de motivo (lista do banco) + atalho para cadastrar um novo
   const opcoesMotivo = (atual) => `<option value="">— escolha —</option>${Object.entries(MOTIVOS).map(([k, v]) => `<option value="${esc(k)}" ${atual === k ? 'selected' : ''}>${esc(v)}</option>`).join('')}
     <option value="__novo__">+ Adicionar outro motivo…</option>`;
@@ -39,7 +46,11 @@
   // Loja em destaque nas listas de pedido (pedido do usuário: "tem que aparecer qual é a loja")
   const lojaTag = (l) => `<span class="pv-loja"><i class="fas fa-store"></i>${esc(l || 'loja ?')}</span>`;
   const ckBadge = (ck) => (!ck ? '' : `<span class="pv-ckb ${ck.completa ? 'ok' : ''}" title="${ck.completa ? 'Checklist completo' : 'Falta: ' + esc(ck.faltando.join(', '))}"><i class="fas ${ck.completa ? 'fa-circle-check' : 'fa-list-check'}"></i>${ck.ok}/${ck.total}</span>`);
-  const chip = (s) => { const x = ST[s] || { label: s, cor: '#64748b', ico: 'fa-circle' }; return `<span class="pv-chip" style="--c:${x.cor}"><i class="fas ${x.ico}"></i>${x.label}</span>`; };
+  // `label` = nome da situação (status personalizado); a cor/ícone vêm do status base.
+  // Selo menor com "…"; o hover mostra o nome todo (+ como funciona, se for status próprio) — pedido do usuário 08/12.
+  const chip = (s, label) => { const x = ST[s] || { label: s, cor: '#64748b', ico: 'fa-circle' }; const nome = label || x.label;
+    const dica = nome !== x.label ? `${nome} — funciona como: ${x.label}` : `${nome} — ${x.sig || ''}`;
+    return `<span class="pv-chip pv-st" style="--c:${x.cor}" aria-label="${esc(dica)}" data-dica="${esc(dica)}"><i class="fas ${x.ico}"></i><span class="tx">${esc(nome)}</span></span>`; };
 
   // Modelos de contraprova (frequência: o texto que mais se repete fica a 1 clique) — só preenchem, a pessoa ajusta.
   const MODELOS = {
@@ -48,6 +59,9 @@
     divergencia: 'O produto enviado corresponde exatamente ao anúncio [código], conforme fotos e vídeo da embalagem anexados (modelo, cor, quantidade e acessórios conferidos antes do envio). Não houve divergência. Solicitamos a análise das evidências e, havendo devolução, a conferência do item devolvido antes de qualquer reembolso.',
   };
 
+  // Situações = status personalizados (v152): { chave: { label, status_base } }. Começa com os 6 base; a API completa.
+  let SITUACOES = Object.fromEntries(Object.entries({ em_analise: 'Em análise', prova_finalizada: 'Prova finalizada', contestacao_aberta: 'Contestação aberta',
+    devolucao_concluida: 'Devolução concluída', recuperado: 'Recuperado', prejuizo_confirmado: 'Prejuízo confirmado' }).map(([k, l]) => [k, { label: l, status_base: k }]));
   const S = { filtros: { periodo: 'mes', de: '', ate: '', store_id: '', status: '', q: '' }, itens: [], sel: new Set(), lojas: [], atual: null, fila: [],
     aba: 'geral', pendencia: '', ind: null, pend: null };
 
@@ -175,7 +189,15 @@
       .pv-prazo.urg{background:color-mix(in srgb,var(--c) 15%,transparent);border-radius:999px;padding:3px 9px}
       .pv-novo-motivo{display:flex;gap:6px;margin-top:6px}
       .pv-novo-motivo[hidden]{display:none}
+      .pv-novo-motivo.pv-novo-sit{flex-wrap:wrap}.pv-novo-motivo.pv-novo-sit input{flex:1 1 calc(100% - 60px)}.pv-novo-motivo.pv-novo-sit select{flex:1 1 100%;min-width:0}
       .pv-novo-motivo input{flex:1;min-width:0}
+      .pv-st{max-width:150px;font-size:.68rem;padding:2px 8px;position:relative;vertical-align:middle}
+      .pv-st .tx{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+      .pv-st:hover{z-index:5}
+      .pv-st:hover::after{content:attr(data-dica);position:absolute;left:0;bottom:calc(100% + 6px);background:#0b0f14;color:#e6edf3;border:1px solid color-mix(in srgb,var(--c) 60%,transparent);
+        border-radius:8px;padding:6px 10px;font-size:.74rem;font-weight:600;white-space:normal;width:max-content;max-width:260px;box-shadow:0 8px 24px rgba(0,0,0,.45);
+        animation:pvDica .18s var(--ss-chega,cubic-bezier(.2,.8,.2,1)) both;pointer-events:none}
+      @keyframes pvDica{from{opacity:0;transform:translateY(4px) scale(.96)}to{opacity:1;transform:none}}
       .pv-ckb{display:inline-flex;align-items:center;gap:4px;font-size:.74rem;font-weight:700;color:#f59e0b;white-space:nowrap}
       .pv-ckb.ok{color:#22c55e}
       .pv-mot{font-size:.7rem;color:var(--text-muted);display:block;margin-top:2px}
@@ -242,7 +264,7 @@
   // As de fases futuras aparecem marcadas ("fase 4/5/7") e explicam o que vem — implementação em fases, pedido do usuário.
   const SUBABAS = [
     ['geral', 'fa-gauge-high', 'Visão geral'], ['provas', 'fa-folder-open', 'Provas'], ['ia', 'fa-wand-magic-sparkles', 'Análise IA'],
-    ['prejuizos', 'fa-sack-dollar', 'Prejuízos'], ['anuncios', 'fa-rectangle-list', 'Anúncios'], ['relatorios', 'fa-chart-column', 'Relatórios'], ['pendencias', 'fa-hourglass-half', 'Pendências e prazos'],
+    ['finalizados', 'fa-flag-checkered', 'Finalizados'], ['prejuizos', 'fa-sack-dollar', 'Prejuízos'], ['anuncios', 'fa-rectangle-list', 'Anúncios'], ['relatorios', 'fa-chart-column', 'Relatórios'], ['pendencias', 'fa-hourglass-half', 'Pendências e prazos'],
     ['config', 'fa-gear', 'Configurações', 7],
   ];
   function montar() {
@@ -295,6 +317,19 @@
               <tbody id="pvCorpo"><tr><td colspan="9" class="pv-vazio">Carregando…</td></tr></tbody>
             </table>
           </div>
+        </div>
+      </section>
+
+      <section class="pv-sec" data-sec="finalizados" hidden>
+        <div class="pv-barra">
+          <input type="search" id="pvFinBusca" placeholder="Pedido, SKU, anúncio, comprador…" style="min-width:220px;flex:1" oninput="ProvasDev.buscar()">
+          <button class="pv-btn alvo-fitts ss-press" onclick="ProvasDev.pdfFinalizados()"><i class="fas fa-file-arrow-down"></i> PDF dos finalizados</button>
+        </div>
+        <div class="card">
+          <div class="card-header"><h3><i class="fas fa-flag-checkered"></i> Ocorrências finalizadas <small class="pv-ajuda" id="pvFinSub"></small></h3></div>
+          <div class="table-responsive"><table class="data-table ss-linhas">
+            <thead><tr><th>Pedido</th><th>Anúncio / motivo</th><th>Status final</th><th>Conclusão</th><th class="tbl-num">Prejuízo</th><th class="tbl-num">Recuperado</th><th>Evid.</th><th style="width:50px"></th></tr></thead>
+            <tbody id="pvFinCorpo"><tr><td colspan="8" class="pv-vazio">Carregando…</td></tr></tbody></table></div>
         </div>
       </section>
 
@@ -396,6 +431,31 @@
     f.innerHTML = '<option value="">Todos os motivos</option>' + Object.entries(MOTIVOS).map(([k, l]) => `<option value="${esc(k)}">${esc(l)}</option>`).join('');
     f.value = v;
   }
+  function situacaoMudou(sel) {
+    const box = document.getElementById('pvNovaSit');
+    if (sel.value !== '__novo__') { box.hidden = true; S.sitAnterior = sel.value; statusMudou(); return; }
+    box.hidden = false; box.classList.remove('ss-pop'); void box.offsetWidth; box.classList.add('ss-pop');
+    document.getElementById('pvNovaSitBase').value = (SITUACOES[S.sitAnterior] && SITUACOES[S.sitAnterior].status_base) || 'em_analise';
+    document.getElementById('pvNovaSitTxt').focus();
+  }
+  function cancelarSituacao() {
+    document.getElementById('pvNovaSit').hidden = true;
+    document.getElementById('pvStatus').value = S.sitAnterior || (S.atual && (S.atual.situacao || S.atual.status)) || 'em_analise';
+  }
+  async function salvarSituacao() {
+    const input = document.getElementById('pvNovaSitTxt'), nome = input.value.trim();
+    if (nome.length < 3) { input.focus(); return toast('aviso', 'Nome curto demais', 'Escreva o status com 3 a 30 letras.'); }
+    try {
+      const r = await UX.aguardar(document.querySelector('#pvNovaSit .pri'), DB.criarSituacaoProva(nome, document.getElementById('pvNovaSitBase').value));
+      if (r && r.error) throw new Error(r.error);
+      SITUACOES = r.situacoes;
+      const sel = document.getElementById('pvStatus');
+      sel.innerHTML = opcoesSituacao(r.chave); sel.value = r.chave; S.sitAnterior = r.chave;
+      document.getElementById('pvNovaSit').hidden = true; input.value = '';
+      sel.classList.add('ss-pop'); statusMudou();
+      toast('', r.existente ? 'Status já existia' : 'Status adicionado', `${esc(r.label)} — selecionado. Clique em Salvar.`);
+    } catch (e) { toast('erro', 'Não adicionou', esc(e.message)); }
+  }
   function motivoMudou(sel) {
     const box = document.getElementById('pvNovoMotivo');
     if (sel.value !== '__novo__') { box.hidden = true; carregarModelosRec(); return; }
@@ -439,12 +499,17 @@
     const p = params();
     try {
       const per = { de: p.de, ate: p.ate, store_id: p.store_id };
-      const [lista, ind, pend, rel] = await Promise.all([DB.getProvas(p), DB.getProvasIndicadores(per), DB.getProvasPendencias(), DB.getProvasRelatorios(per)]);
+      // Aba Provas = só abertas (a não ser que o filtro de status escolha um status de encerramento); Finalizados à parte.
+      const fase = FECHADOS.includes(p.status) ? '' : 'abertas';
+      const pFin = { de: p.de, ate: p.ate, store_id: p.store_id, q: val('pvFinBusca').trim(), fase: 'finalizadas' };
+      const [lista, ind, pend, rel, fin] = await Promise.all([DB.getProvas({ ...p, fase }), DB.getProvasIndicadores(per), DB.getProvasPendencias(), DB.getProvasRelatorios(per), DB.getProvas(pFin)]);
+      S.finalizados = fin.itens || [];
       S.itens = lista.itens || []; S.ind = ind; S.pend = pend;
       if (lista.motivos) { MOTIVOS = lista.motivos; atualizarFiltroMotivo(); }
+      if (lista.situacoes) SITUACOES = lista.situacoes;
       const ids = new Set(S.itens.map((i) => String(i.id)));
       [...S.sel].forEach((id) => { if (!ids.has(id)) S.sel.delete(id); });
-      renderKpis(ind); renderGraficos(ind); renderTabela(); renderSexta(pend); renderPendencias(pend); renderControle(ind); renderPrejuizos(ind); renderRelatorios(rel);
+      renderKpis(ind); renderGraficos(ind); renderTabela(); renderSexta(pend); renderPendencias(pend); renderControle(ind); renderPrejuizos(ind); renderRelatorios(rel); renderFinalizados();
       if (S.aba === 'anuncios') carregarAnuncios();
       atualizarBadge(pend);
     } catch (e) {
@@ -694,7 +759,7 @@
     document.getElementById('pvPrazos').innerHTML = !pz.length ? '<div class="pv-ajuda">Nenhuma ocorrência aberta com prazo.</div>' : `<table class="pv-mini ss-linhas">
       <thead><tr><th>Pedido</th><th>Status</th><th>Prazo</th><th>Checklist</th></tr></thead><tbody>
       ${pz.map((o) => `<tr class="${['vencido', 'urgente'].includes(o.prazo.nivel) ? 'urgente' : ''}" style="cursor:pointer" onclick="ProvasDev.abrir(${o.id})">
-        <td><code>${esc(o.order_id)}</code>${btnCopiar(o.order_id)}${lojaTag(o.loja)}<span class="pv-mot trunc" style="max-width:200px">${esc(o.titulo || '')}</span></td><td>${chip(o.status)}</td>
+        <td><code>${esc(o.order_id)}</code>${btnCopiar(o.order_id)}${lojaTag(o.loja)}<span class="pv-mot trunc" style="max-width:200px">${esc(o.titulo || '')}</span></td><td>${chip(o.status, o.situacao_label)}</td>
         <td>${prazoBadge(o.prazo)}<span class="pv-mot">${new Date(o.prazo.prazo).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span></td>
         <td>${ckBadge(o.checklist)}</td></tr>`).join('')}</tbody></table>`;
     const sp = p.sem_prova_com_prazo || [];
@@ -741,7 +806,7 @@
           <td onclick="event.stopPropagation()"><input type="checkbox" ${sel ? 'checked' : ''} onchange="ProvasDev.marcar('${o.id}', this.checked)" aria-label="Marcar pedido ${esc(o.order_id)}"></td>
           <td><code>${esc(o.order_id)}</code>${btnCopiar(o.order_id)}<span class="pv-mot">${esc(o.loja || '—')} · ${dataBR(o.data_ocorrencia)}</span>${o.reincidencia_comprador ? `<span class="pv-mot" style="color:#f59e0b" title="Este comprador tem outras devoluções"><i class="fas fa-repeat"></i> reincidente (${o.reincidencia_comprador})</span>` : ''}</td>
           <td><div class="pv-anun">${o.capa ? `<img class="pv-capa" loading="lazy" src="${DB.anexoProvaUrl(o.capa)}" alt="">` : ''}<div style="min-width:0"><div class="pv-tit" title="${esc(o.titulo || '')}">${esc(o.titulo || '—')}</div><span class="pv-mot">${esc(o.motivo_label || 'sem motivo')}${o.sku ? ` · SKU ${esc(o.sku)}` : ''}</span></div></div></td>
-          <td>${chip(o.status)}${o.aguardando_intervencao ? ' <span class="pv-chip" style="--c:#94a3b8" title="Criada pelo sistema a partir da reclamação — ninguém mexeu ainda"><i class="fas fa-robot"></i>aguardando você</span>' : ''}${o.ml_resultado && !FECHADOS.includes(o.status) ? ` <span class="pv-chip" style="--c:#22c55e" title="${esc(o.ml_resultado.explicacao)}"><i class="fas fa-flag-checkered"></i>ML encerrou</span>` : ''}${o.afetou_reputacao === 'sim' ? ' <span class="pv-chip" style="--c:#ef4444" title="Afetou a reputação"><i class="fas fa-star-half-stroke"></i>reputação</span>' : ''}</td>
+          <td>${chip(o.status, o.situacao_label)}${o.aguardando_intervencao ? ' <span class="pv-chip" style="--c:#94a3b8" title="Criada pelo sistema a partir da reclamação — ninguém mexeu ainda"><i class="fas fa-robot"></i>aguardando você</span>' : ''}${o.ml_resultado && !FECHADOS.includes(o.status) ? ` <span class="pv-chip" style="--c:#22c55e" title="${esc(o.ml_resultado.explicacao)}"><i class="fas fa-flag-checkered"></i>ML encerrou</span>` : ''}${o.afetou_reputacao === 'sim' ? ' <span class="pv-chip" style="--c:#ef4444" title="Afetou a reputação"><i class="fas fa-star-half-stroke"></i>reputação</span>' : ''}</td>
           <td>${prazoBadge(o.prazo)}</td><td>${ckBadge(o.checklist)}</td>
           <td class="tbl-num"><span style="color:${o.status === 'prejuizo_confirmado' ? 'var(--red)' : 'inherit'}">${o.prejuizo != null ? BRL(o.prejuizo) : '—'}</span>${o.valor_recuperado ? `<span class="pv-mot" style="color:#22c55e;font-weight:700">+${BRL(o.valor_recuperado)}</span>` : ''}</td>
           <td><span class="pv-evid"><span title="Fotos"><i class="fas fa-image"></i> ${o.fotos}</span><span title="Vídeos"><i class="fas fa-video"></i> ${o.videos}</span><span title="Documentos"><i class="fas fa-file-lines"></i> ${o.documentos}</span></span></td>
@@ -755,6 +820,25 @@
     renderIaLista();
   }
 
+  // Sub-aba Finalizados (08/12): encerradas com o status final (nome personalizado), conclusão e o dinheiro
+  function renderFinalizados() {
+    const corpo = document.getElementById('pvFinCorpo'); if (!corpo) return;
+    const it = S.finalizados || [];
+    const prej = it.reduce((t, o) => t + (o.status === 'prejuizo_confirmado' ? Number(o.prejuizo || 0) : 0), 0);
+    const rec = it.reduce((t, o) => t + Number(o.valor_recuperado || 0), 0);
+    document.getElementById('pvFinSub').textContent = `· ${it.length} no período · prejuízo ${BRL(prej)} · recuperado ${BRL(rec)}`;
+    corpo.innerHTML = !it.length ? '<tr><td colspan="8" class="pv-vazio">Nenhuma ocorrência finalizada no período.</td></tr>' : it.map((o) => `
+      <tr style="--ss-linha-cor:${(ST[o.status] || {}).cor || 'var(--primary)'};cursor:pointer" onclick="ProvasDev.abrir(${o.id}, event)">
+        <td><code>${esc(o.order_id)}</code>${btnCopiar(o.order_id)}<span class="pv-mot">${esc(o.loja || '—')} · ${dataBR(o.data_ocorrencia)}</span></td>
+        <td><div class="pv-anun">${o.capa ? `<img class="pv-capa" loading="lazy" src="${DB.anexoProvaUrl(o.capa)}" alt="">` : ''}<div style="min-width:0"><div class="pv-tit" title="${esc(o.titulo || '')}">${esc(o.titulo || '—')}</div><span class="pv-mot">${esc(o.motivo_label || 'sem motivo')}</span></div></div></td>
+        <td>${chip(o.status, o.situacao_label)}${o.afetou_reputacao === 'sim' ? ' <span class="pv-chip" style="--c:#ef4444"><i class="fas fa-star-half-stroke"></i>reputação</span>' : ''}</td>
+        <td>${dataBR(o.data_conclusao)}</td>
+        <td class="tbl-num" style="color:${o.status === 'prejuizo_confirmado' ? 'var(--red)' : 'inherit'}">${o.prejuizo != null ? BRL(o.prejuizo) : '—'}</td>
+        <td class="tbl-num" style="color:${o.valor_recuperado ? '#22c55e' : 'inherit'}">${o.valor_recuperado ? BRL(o.valor_recuperado) : '—'}</td>
+        <td><span class="pv-evid"><span title="Fotos"><i class="fas fa-image"></i> ${o.fotos}</span><span title="Vídeos"><i class="fas fa-video"></i> ${o.videos}</span><span title="Documentos"><i class="fas fa-file-lines"></i> ${o.documentos}</span></span></td>
+        <td onclick="event.stopPropagation()"><a class="pv-btn ss-press alvo-fitts" style="padding:6px 10px;min-height:36px;text-decoration:none" href="${DB.provaPdfUrl(o.id)}" title="Baixar o PDF deste pedido"><i class="fas fa-file-pdf"></i></a></td></tr>`).join('');
+  }
+
   // Sub-aba Análise IA: ocorrências abertas do filtro, a mais urgente primeiro; abre o painel direto no bloco da IA
   const probCor = (v) => (v >= 80 ? '#22c55e' : v >= 50 ? '#f59e0b' : '#ef4444');
   function renderIaLista() {
@@ -766,7 +850,7 @@
       <tr style="--ss-linha-cor:#a855f7;cursor:pointer" onclick="ProvasDev.abrirIa(${o.id})">
         <td><code>${esc(o.order_id)}</code>${btnCopiar(o.order_id)}${lojaTag(o.loja)}</td>
         <td><div class="pv-tit" style="max-width:260px" title="${esc(o.titulo || '')}">${esc(o.titulo || '—')}</div><span class="pv-mot">${esc(o.motivo_label || 'sem motivo')}</span></td>
-        <td>${chip(o.status)}</td><td>${prazoBadge(o.prazo)}</td><td>${ckBadge(o.checklist)}</td>
+        <td>${chip(o.status, o.situacao_label)}</td><td>${prazoBadge(o.prazo)}</td><td>${ckBadge(o.checklist)}</td>
         <td>${o.ia_prob != null ? `<b style="color:${probCor(o.ia_prob)}">${o.ia_prob}%</b><span class="pv-mot">${new Date(o.ia_em).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span>` : '<span class="pv-ajuda">nunca analisada</span>'}</td>
         <td><button class="pv-btn ss-press alvo-fitts" style="font-size:.78rem" onclick="event.stopPropagation();ProvasDev.abrirIa(${o.id})"><i class="fas fa-wand-magic-sparkles ss-sec"></i> ${o.ia_prob != null ? 'Ver análise' : 'Analisar'}</button></td></tr>`).join('');
   }
@@ -817,7 +901,15 @@
       </div>
       <div class="pv-bloco ss-pop" style="animation-delay:120ms"><h4><i class="fas fa-sack-dollar"></i> Controle financeiro e situação</h4>
         <div class="pv-g2">
-          ${campo('pvStatus', 'Status da ocorrência', `<select id="pvStatus" onchange="ProvasDev.statusMudou()">${Object.entries(ST).map(([k, v]) => `<option value="${k}" ${o.status === k ? 'selected' : ''}>${v.label} — ${v.sig}</option>`).join('')}</select>`)}
+          ${campo('pvStatus', 'Status da ocorrência', `<select id="pvStatus" onchange="ProvasDev.situacaoMudou(this)">${opcoesSituacao(o.situacao || o.status)}</select>
+            <div class="pv-novo-motivo pv-novo-sit" id="pvNovaSit" hidden><input id="pvNovaSitTxt" maxlength="30" placeholder="Nome do status (até 30 letras)"
+              oninput="document.getElementById('pvNovaSitN').textContent = this.value.length + '/30'"
+              onkeydown="if(event.key==='Enter'){event.preventDefault();ProvasDev.salvarSituacao()}else if(event.key==='Escape'){event.stopPropagation();ProvasDev.cancelarSituacao()}">
+              <span class="pv-ajuda" id="pvNovaSitN" style="align-self:center">0/30</span>
+              <select id="pvNovaSitBase" title="Com qual status ele funciona (regras de prejuízo, checklist e relatórios)">${Object.entries(ST).map(([k, v]) => `<option value="${k}">funciona como: ${v.label}</option>`).join('')}</select>
+              <button type="button" class="pv-btn pri ss-press" onclick="ProvasDev.salvarSituacao()"><i class="fas fa-check ss-sec"></i> Adicionar</button>
+              <button type="button" class="pv-btn ss-press alvo-amplo" onclick="ProvasDev.cancelarSituacao()" title="Cancelar"><i class="fas fa-xmark"></i></button></div>`,
+            'Status próprios funcionam como um dos 6 status base. Não achou? "+ Adicionar status…"')}
           ${campo('pvConclusao', 'Data de conclusão', `<input id="pvConclusao" type="date" value="${esc(o.data_conclusao || '')}">`, 'Preenchida sozinha ao concluir.')}
         </div>
         ${campo('pvReputacao', 'Afetou a reputação?', `<select id="pvReputacao" style="max-width:260px"><option value="" ${!o.afetou_reputacao ? 'selected' : ''}>Ainda não sei</option><option value="sim" ${o.afetou_reputacao === 'sim' ? 'selected' : ''}>Sim — afetou a reputação</option><option value="nao" ${o.afetou_reputacao === 'nao' ? 'selected' : ''}>Não afetou</option></select>`, 'Veja na reclamação do Mercado Livre se ela conta para a reputação.')}
@@ -837,11 +929,11 @@
   }
 
   function abrirDrawer(o) {
-    S.atual = o; S.fila = [];
+    S.atual = o; S.fila = []; S.sitAnterior = o.situacao || o.status;
     const d = document.getElementById('pvDrawer'), f = document.getElementById('pvFundo');
     d.innerHTML = `
       <div class="pv-dh"><i class="fas fa-folder-open" style="color:var(--primary)"></i><h3>${o.id ? `Pedido ${esc(o.order_id)} ${btnCopiar(o.order_id)}` : 'Nova ocorrência'}</h3>
-        ${o.id ? chip(o.status) : ''}<button class="pv-x" onclick="ProvasDev.fechar()" title="Fechar (Esc)"><i class="fas fa-xmark"></i></button></div>
+        ${o.id ? chip(o.status, o.situacao_label) : ''}<button class="pv-x" onclick="ProvasDev.fechar()" title="Fechar (Esc)"><i class="fas fa-xmark"></i></button></div>
       <div class="pv-db">${bannerResultadoMl(o)}<div class="pv-bloco" id="pvCkBox"></div>${o.id ? '<div class="pv-bloco pv-ia" id="pvIaBox"></div>' : ''}${formHtml(o)}</div>
       <div class="pv-df">
         <button class="pv-btn pri alvo-fitts ss-press" id="pvSalvar" onclick="ProvasDev.salvar()"><i class="fas fa-floppy-disk ss-sec"></i> Salvar</button>
@@ -871,7 +963,7 @@
   }
 
   function statusMudou() {
-    const st = document.getElementById('pvStatus').value;
+    const st = statusBase();
     document.getElementById('pvPrejWrap').style.opacity = st === 'prejuizo_confirmado' || EXIGE_CHECKLIST.includes(st) ? 1 : .55;
     document.getElementById('pvRecWrap').style.opacity = st === 'recuperado' ? 1 : .55;
     const c = document.getElementById('pvConclusao');
@@ -900,7 +992,7 @@
     const box = document.getElementById('pvCkBox'); if (!box) return;
     const ck = checklistForm();
     const ok = ck.itens.filter(([, o]) => o).length;
-    const st = (document.getElementById('pvStatus') || {}).value;
+    const st = statusBase();
     const vaiFinalizar = EXIGE_CHECKLIST.includes(st) && !(S.atual.id && EXIGE_CHECKLIST.includes(S.atual.status));
     box.innerHTML = `<h4><i class="fas fa-list-check"></i> Checklist de evidências <span style="margin-left:auto;text-transform:none;letter-spacing:0;color:${ck.faltando.length ? '#f59e0b' : '#22c55e'}">${ok}/${ck.itens.length}</span></h4>
       ${vaiFinalizar && ck.faltando.length ? `<div class="pv-alerta vm"><i class="fas fa-lock"></i><div>Para finalizar falta: <b>${ck.faltando.join(', ')}</b>.</div></div>` : ''}
@@ -1100,7 +1192,7 @@
       motivo: (v => (v && v !== '__novo__' ? v : null))(document.getElementById('pvMotivo').value), prazo_contestacao: UX.data(document.getElementById('pvPrazo').value) || null,
       o_que_houve: document.getElementById('pvOque').value, contra_prova: document.getElementById('pvContra').value,
       anotacoes_internas: document.getElementById('pvInterno').value,
-      video_link: document.getElementById('pvLink').value.trim(), status: document.getElementById('pvStatus').value,
+      video_link: document.getElementById('pvLink').value.trim(), status: statusBase(), situacao: document.getElementById('pvStatus').value,
       prejuizo: num('pvPrejuizo'), valor_recuperado: num('pvRecuperado'),
       data_conclusao: UX.data(document.getElementById('pvConclusao').value) || null,
       afetou_reputacao: document.getElementById('pvReputacao').value || '',
@@ -1128,7 +1220,8 @@
         if (doisPassos) { r = await DB.atualizarProva(r.id, { status: body.status }); if (r && r.error) throw new Error(r.error); }
         return r;
       })());
-      toast('', S.atual.id ? 'Ocorrência atualizada' : 'Ocorrência criada', `Pedido <b>${esc(salvo.order_id)}</b> · ${ST[salvo.status].label}${enviados ? ` · ${enviados} evidência(s) enviada(s)` : ''}`);
+      const nomeSit = (SITUACOES[salvo.situacao] && SITUACOES[salvo.situacao].label) || ST[salvo.status].label;
+      toast('', S.atual.id ? 'Ocorrência atualizada' : 'Ocorrência criada', `Pedido <b>${esc(salvo.order_id)}</b> · ${esc(nomeSit)}${enviados ? ` · ${enviados} evidência(s) enviada(s)` : ''}${FECHADOS.includes(salvo.status) ? ' · foi para a aba <b>Finalizados</b>' : ''}`);
       abrirDrawer(await DB.getProva(salvo.id));
       recarregar();
     } catch (e) {
@@ -1169,6 +1262,7 @@
         setTimeout(() => { btn.classList.remove('ok'); btn.innerHTML = '<i class="far fa-copy"></i>'; }, 1400); }
       toast('', 'Pedido copiado', esc(id));
     },
+    situacaoMudou, salvarSituacao, cancelarSituacao,
     checar, registrar, analisarIa, aplicarResultadoMl, carregarAnuncios, anotarErro, feedbacksDoItem, salvarFeedback, statusFeedback,
     buscarAnuncios() { clearTimeout(tBusca); tBusca = setTimeout(carregarAnuncios, 350); },
     excelAnuncios() { const p = params(); location.href = DB.anunciosExcelUrl({ de: p.de, ate: p.ate, store_id: p.store_id, q: val('pvAnBusca').trim(), todos: document.getElementById('pvAnTodos').checked ? '1' : '' }); }, motivoMudou, salvarMotivo, cancelarMotivo,
@@ -1186,7 +1280,8 @@
     marcarTodas(on) { S.itens.forEach((o) => (on ? S.sel.add(String(o.id)) : S.sel.delete(String(o.id)))); renderTabela(); },
     marcarFinalizadas() { S.itens.forEach((o) => o.status === 'prova_finalizada' && S.sel.add(String(o.id))); renderTabela(); },
     pdfSelecionadas() { if (S.sel.size) location.href = DB.provasPdfUrl({ ids: [...S.sel].join(',') }); },
-    pdfPeriodo() { location.href = DB.provasPdfUrl(params()); },
+    pdfPeriodo() { const p = params(); location.href = DB.provasPdfUrl({ ...p, fase: FECHADOS.includes(p.status) ? '' : 'abertas' }); },
+    pdfFinalizados() { const p = params(); location.href = DB.provasPdfUrl({ de: p.de, ate: p.ate, store_id: p.store_id, q: val('pvFinBusca').trim(), fase: 'finalizadas' }); },
     // Excel: na aba Provas leva os filtros da lista; nas outras, só período e loja
     excel() { const p = params(); location.href = DB.provasExcelUrl(S.aba === 'provas' ? p : { de: p.de, ate: p.ate, store_id: p.store_id }); },
     nova() { abrirDrawer({ status: 'em_analise', data_ocorrencia: hojeSP(), anexos: [] }); },

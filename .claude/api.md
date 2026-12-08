@@ -535,7 +535,7 @@ Lê só o banco. O detalhe está em `devolucao-provas.md`.
 
 | Rota | O que faz |
 |---|---|
-| `GET /` | Lista. Filtros: `de`, `ate`, `store_id`, `status`, `motivo`, `q` (pedido/SKU/anúncio/comprador/reclamação), `ids`, `pendencia` (incompletas/urgentes/aguardando/prejuizo_sem_contestacao). Cada item traz `checklist`, `prazo`, `motivo_label`, `reincidencia_comprador` e contagem de evidências. A resposta inclui `motivos` |
+| `GET /` | Lista. Filtros: `de`, `ate`, `store_id`, `status`, `motivo`, `q` (pedido/SKU/anúncio/comprador/reclamação), `ids`, `fase` (abertas/finalizadas), `pendencia` (incompletas/urgentes/aguardando/prejuizo_sem_contestacao). Cada item traz `checklist`, `prazo`, `motivo_label`, `reincidencia_comprador` e contagem de evidências. A resposta inclui `motivos` |
 | `GET /pendencias` | Contagem dos 5 cartões (inclui `encerradas_ml`), `prazos` e `sem_prova_com_prazo` |
 | `GET /indicadores` | KPIs, `indice_recuperacao`, `por_loja`/`por_produto` (com `indice`), `por_motivo`, `mensal`, `anuncios_devolucao`, `sem_prova` e `sucesso_contestacao` |
 | `GET /buscar-pedido/:num` | Autopreenche pelo pedido, pack ou envio. Traz SKU, comprador, prazo do ML, `prova_existente`, `reincidencia_comprador` e `devolucoes_anuncio_90d` |
@@ -546,6 +546,7 @@ Lê só o banco. O detalhe está em `devolucao-provas.md`.
 | `GET /feedbacks?item_id&status&abertos=1` | Erros anotados nos anúncios |
 | `POST /feedbacks` | `{item_id, categoria, descricao, order_id?, prova_id?, origem?}` → anota erro (com `prova_id` também vai para o histórico da prova) |
 | `PATCH /feedbacks/:id` | `{status, correcao?}` — `corrigido` exige a correção; fechar grava quem/quando |
+| `GET /situacoes` / `POST /situacoes` | Status personalizados `{chave: {label, status_base}}`; POST `{label (3–30), status_base}` |
 | `GET /motivos` | Lista de motivos ativos `{chave: label}` |
 | `GET /:id/ia` | Últimas 5 análises da IA + `configurada` (se há `ANTHROPIC_API_KEY`) |
 | `GET /relatorios` | Fase 4: `mensal` (12 meses), `comparativo` (mês atual × anterior, com `variacao_pct`) e `reincidencia` (`compradores`, `anuncios`). Filtros: período e loja |

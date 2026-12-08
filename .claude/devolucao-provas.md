@@ -285,3 +285,16 @@ Primeiro retrato da produção (90 dias, 08/12): Jogo 12 Xícaras Porcelana MLB7
 **Anotações internas** (v151, pedido do usuário 08/12/2026)
 - Campo `anotacoes_internas`, no bloco tracejado 🔒 do painel. É texto livre da equipe.
 - **Não vai para o PDF nem para a IA.** Entra na auditoria do histórico (cortado em 120 caracteres) e na aba Ocorrências do Excel.
+
+**Status personalizados — "situações"** (v152, pedido do usuário 08/12/2026)
+- Tabela `devolucao_situacoes`: nome de 3 a 30 caracteres e `status_base`, um dos 6 status base. É o status base que guia **todas as regras**: checklist, prejuízo/recuperado obrigatório, data de conclusão, contestação, relatórios e cópia para `returns.prejuizo`. A ocorrência guarda `situacao` (FK) e `status` (o base).
+- Vêm prontas as 6 base + as 4 do usuário: "Em análise aguardando" (→ em análise), "Abrir chamado para reverter" (→ prova finalizada), "Revertido, valor retomado" (→ recuperado; o texto original tinha 38 caracteres) e "Finalizado assumido prejuízo" (→ prejuízo confirmado).
+- **No painel**: o select de status vem agrupado pelo status base; "+ Adicionar status…" abre nome (contador 0/30) + "funciona como" (`POST /situacoes`, slug sem acento; nome repetido reaproveita o existente; cache de 60 s).
+- O histórico registra "nome antigo → nome novo". O PDF mostra "Nome (status base)".
+- **Selo de status** menor (máx. 150 px, com "…"); o hover mostra o nome completo e "funciona como" (dica acima do selo, `data-dica`).
+
+**Aba Finalizados** (08/12/2026, pedido do usuário)
+- Encerradas (devolução concluída, recuperado, prejuízo confirmado e os status próprios ligados a eles) **saem da aba Provas** (`fase=abertas`) e vão para a sub-aba **Finalizados** (`fase=finalizadas`).
+- Finalizados mostra o status final (nome personalizado), a data de conclusão, prejuízo/recuperado com totais, PDF por linha e "PDF dos finalizados".
+- O filtro de status da aba Provas, quando escolhe um status de encerramento, ainda mostra os encerrados.
+- Ao salvar como encerrada, o toast avisa "foi para a aba Finalizados".

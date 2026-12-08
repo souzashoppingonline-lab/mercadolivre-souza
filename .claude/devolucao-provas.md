@@ -267,3 +267,8 @@ O painel "Anotar erro de anúncio" tem categoria, descrição e pedido, e mostra
 - Para **registrar** um erro: `db_write_preview` com INSERT em `anuncio_feedbacks` (`origem = 'claude'`), aplicado só após aprovação. A tabela entrou em `MCP_WRITE_TABLES` e `tabelas_escrita`.
 
 Primeiro retrato da produção (90 dias, 08/12): Jogo 12 Xícaras Porcelana MLB7624610344 teve 36 devoluções (12%) e 21 cancelamentos por mediação; Torneira Gourmet MLB5244850583 teve 25 devoluções. O prejuízo em `returns.prejuizo` está quase todo zerado: a tela mostra o dinheiro real conforme as Provas forem fechadas.
+
+**Copiar nº do pedido** (08/12/2026, pedido do usuário)
+- Ícone 📋 ao lado de todo nº de pedido: lista de Provas, Prazos, Reclamações sem prova, Devoluções sem prova, Análise IA e o título do painel da ocorrência.
+- O clique copia para a área de transferência (com fallback para navegador antigo), mostra ✓ verde por 1,4 s e um toast.
+- O clique não abre a linha (`btnCopiar`, `ProvasDev.copiarPedido`).

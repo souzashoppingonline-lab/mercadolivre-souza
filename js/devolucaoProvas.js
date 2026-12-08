@@ -23,7 +23,10 @@
     prejuizo_confirmado: { label: 'Prejuízo confirmado', sig: 'Perda financeira consolidada',     cor: '#ef4444', ico: 'fa-circle-exclamation' },
   };
   const FECHADOS = ['devolucao_concluida', 'recuperado', 'prejuizo_confirmado'];
-  const AG_DEV = 'aguardando_devolucao', SEM_PEND = [...FECHADOS, AG_DEV];   // v153: aguardando devolução sai das Provas e das pendências
+  const AG_DEV = 'aguardando_devolucao', SEM_PEND = [...FECHADOS, AG_DEV];
+  // Aba "Prova / abrir chamado" = atendimento humano: só provas prontas. "Em análise" fica em Pendências e prazos (08/12/2026).
+  const ATEND = ['prova_finalizada', 'contestacao_aberta'];
+  const filtrandoProvas = (p) => !!(p.status || p.situacao || p.pendencia);   // v153: aguardando devolução sai das Provas e das pendências
   const EXIGE_CHECKLIST = ['prova_finalizada', 'contestacao_aberta'];
   // Motivos padronizados (mesma lista de provasRegras.MOTIVOS — a API devolve e sobrescreve em S.motivos)
   let MOTIVOS = { avaria_transporte: 'Avaria no transporte', embalagem_violada: 'Embalagem danificada / violada', produto_diferente: 'Produto diferente do anunciado',
@@ -429,7 +432,7 @@
           <small class="pv-ajuda" id="pvPendBuscaSub"></small>
         </div>
         <div class="pv-duas">
-          <div class="card ss-pop" style="padding:14px 16px"><h4 class="pv-h4"><i class="fas fa-hourglass-half"></i> Prazos das ocorrências abertas</h4><div id="pvPrazos"></div></div>
+          <div class="card ss-pop" style="padding:14px 16px"><h4 class="pv-h4"><i class="fas fa-hourglass-half"></i> Em análise — fazer as provas <small class="pv-ajuda">— faça as provas aqui; prova pronta vai para "Prova / abrir chamado"</small></h4><div id="pvPrazos"></div></div>
           <div class="card ss-pop" style="padding:14px 16px"><h4 class="pv-h4"><i class="fas fa-fire" style="color:var(--red)"></i> Reclamações com prazo e <u>sem prova</u></h4><div id="pvSemProvaPrazo"></div></div>
         </div>
       </section>
@@ -588,7 +591,9 @@
       const [lista, ind, pend, rel, fin, ag] = await Promise.all([DB.getProvas({ ...p, fase }), DB.getProvasIndicadores(per), DB.getProvasPendencias(), DB.getProvasRelatorios(per), DB.getProvas(pFin),
         DB.getProvas({ store_id: p.store_id, fase: AG_DEV })]);
       S.finalizados = fin.itens || []; S.aguardando = ag.itens || [];
-      S.itens = lista.itens || []; S.ind = ind; S.pend = pend;
+      S.abertas = lista.itens || [];
+      S.itens = filtrandoProvas(p) ? S.abertas : S.abertas.filter((o) => ATEND.includes(o.status));
+      S.ind = ind; S.pend = pend;
       if (lista.motivos) { MOTIVOS = lista.motivos; atualizarFiltroMotivo(); }
       if (lista.situacoes) { SITUACOES = lista.situacoes; atualizarFiltroStatus(); }
       const ids = new Set(S.itens.map((i) => String(i.id)));
@@ -852,11 +857,11 @@
     const q = semAcento(val('pvPendBusca').trim());
     const bate = (o) => !q || semAcento([o.order_id, o.claim_id, o.titulo, o.loja, o.situacao_label, o.motivo].filter(Boolean).join(' ')).includes(q);
     const pz = (p.prazos || []).filter(bate);
-    document.getElementById('pvPrazos').innerHTML = !pz.length ? `<div class="pv-ajuda">${q ? 'Nenhum pedido encontrado nesta lista.' : 'Nenhuma ocorrência aberta com prazo.'}</div>` : `<table class="pv-mini ss-linhas">
+    document.getElementById('pvPrazos').innerHTML = !pz.length ? `<div class="pv-ajuda">${q ? 'Nenhum pedido encontrado nesta lista.' : 'Nenhuma ocorrência em análise. ✅'}</div>` : `<table class="pv-mini ss-linhas">
       <thead><tr><th>Pedido</th><th>Status</th><th>Prazo</th><th>Checklist</th></tr></thead><tbody>
-      ${pz.map((o) => `<tr${notaAttr(o)} class="${['vencido', 'urgente'].includes(o.prazo.nivel) ? 'urgente' : ''}" style="cursor:pointer" onclick="ProvasDev.abrir(${o.id})">
+      ${pz.map((o) => `<tr${notaAttr(o)} class="${o.prazo && ['vencido', 'urgente'].includes(o.prazo.nivel) ? 'urgente' : ''}" style="cursor:pointer" onclick="ProvasDev.abrir(${o.id})">
         <td><code>${esc(o.order_id)}</code>${btnCopiar(o.order_id)}${notaIco(o)}${lojaTag(o.loja)}<span class="pv-mot trunc" style="max-width:200px">${esc(o.titulo || '')}</span></td><td>${chip(o.status, o.situacao_label)}</td>
-        <td>${prazoBadge(o.prazo)}<span class="pv-mot">${new Date(o.prazo.prazo).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span></td>
+        <td>${prazoBadge(o.prazo)}${o.prazo ? `<span class="pv-mot">${new Date(o.prazo.prazo).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span>` : '<span class="pv-mot">sem prazo</span>'}</td>
         <td>${ckBadge(o.checklist)}</td></tr>`).join('')}</tbody></table>`;
     const sp = (p.sem_prova_com_prazo || []).filter(bate);
     const sub = document.getElementById('pvPendBuscaSub');
@@ -893,9 +898,11 @@
 
   function renderTabela() {
     const corpo = document.getElementById('pvCorpo');
-    document.getElementById('pvSub').textContent = `· ${S.itens.length} no filtro${S.sel.size ? ` · ${S.sel.size} marcada(s)` : ''}`;
+    const soAtend = !filtrandoProvas(params());
+    document.getElementById('pvSub').textContent = `· ${S.itens.length} ${soAtend ? 'com prova pronta (atendimento humano)' : 'no filtro'}${S.sel.size ? ` · ${S.sel.size} marcada(s)` : ''}`;
     if (!S.itens.length) {
-      corpo.innerHTML = '<tr><td colspan="9" class="pv-vazio">Nenhuma ocorrência no filtro. Clique em <b>Nova ocorrência</b> para documentar uma devolução.</td></tr>';
+      corpo.innerHTML = soAtend ? '<tr><td colspan="9" class="pv-vazio">Nenhuma prova pronta para o atendimento humano. As ocorrências em análise ficam em <b>Pendências e prazos</b> — quando a prova estiver pronta (status "Prova finalizada"), ela aparece aqui.</td></tr>'
+        : '<tr><td colspan="9" class="pv-vazio">Nenhuma ocorrência no filtro. Clique em <b>Nova ocorrência</b> para documentar uma devolução.</td></tr>';
     } else {
       corpo.innerHTML = S.itens.map((o) => {
         const sel = S.sel.has(String(o.id));
@@ -969,7 +976,7 @@
   const probCor = (v) => (v >= 80 ? '#22c55e' : v >= 50 ? '#f59e0b' : '#ef4444');
   function renderIaLista() {
     const corpo = document.getElementById('pvIaCorpo'); if (!corpo) return;
-    const abertas = S.itens.filter((o) => !FECHADOS.includes(o.status))
+    const abertas = (S.abertas || S.itens).filter((o) => !FECHADOS.includes(o.status))
       .sort((a, b) => (a.prazo ? a.prazo.dias : 1e9) - (b.prazo ? b.prazo.dias : 1e9));
     document.getElementById('pvIaSub').textContent = `· ${abertas.length} no período`;
     corpo.innerHTML = !abertas.length ? '<tr><td colspan="7" class="pv-vazio">Nenhuma ocorrência aberta no período.</td></tr>' : abertas.map((o) => `
@@ -1422,12 +1429,14 @@
       }
       S.chamadoFinal = null;
       const destino = FECHADOS.includes(salvo.status) && !FECHADOS.includes(S.atual.status) ? ['finalizados', 'pvFinCorpo']
-        : salvo.status === AG_DEV && S.atual.status !== AG_DEV ? ['aguardando', 'pvAgCorpo'] : null;
+        : salvo.status === AG_DEV && S.atual.status !== AG_DEV ? ['aguardando', 'pvAgCorpo']
+        : ATEND.includes(salvo.status) && !ATEND.includes(S.atual.status) ? ['provas', 'pvCorpo'] : null;   // prova pronta → atendimento humano
       if (destino) {
         fechar();
-        const linha = document.querySelector(`#pvCorpo tr[onclick*="abrir(${salvo.id},"], #pvAgCorpo tr[onclick*="abrir(${salvo.id},"]`);
+        const linha = document.querySelector(`#pvCorpo tr[onclick*="abrir(${salvo.id},"], #pvAgCorpo tr[onclick*="abrir(${salvo.id},"], #pvPrazos tr[onclick*="abrir(${salvo.id})"]`);
         if (linha) { linha.classList.add('ss-sai'); await new Promise((ok) => setTimeout(ok, 400)); }
-        if (destino[0] === 'finalizados') S.finSeg = salvo.status;   // cai direto na aba do desfecho (Prejuízo / Revertido / Devolução recebida)
+        if (destino[0] === 'finalizados') S.finSeg = salvo.status;
+        if (destino[0] === 'provas') ['pvStatusF', 'pvPendF'].forEach((id) => { const f = document.getElementById(id); if (f) f.value = ''; });   // cai direto na aba do desfecho (Prejuízo / Revertido / Devolução recebida)
         subaba(destino[0]);
         await recarregar();
         const nova = document.querySelector(`#${destino[1]} tr[onclick*="abrir(${salvo.id},"]`);
@@ -1532,10 +1541,10 @@
     marcarTodas(on) { S.itens.forEach((o) => (on ? S.sel.add(String(o.id)) : S.sel.delete(String(o.id)))); renderTabela(); },
     marcarFinalizadas() { S.itens.forEach((o) => o.status === 'prova_finalizada' && S.sel.add(String(o.id))); renderTabela(); },
     pdfSelecionadas() { if (S.sel.size) location.href = DB.provasPdfUrl({ ids: [...S.sel].join(',') }); },
-    pdfPeriodo() { const p = params(); location.href = DB.provasPdfUrl({ ...p, fase: FECHADOS.includes(p.status) ? '' : 'abertas' }); },
+    pdfPeriodo() { const p = params(); location.href = DB.provasPdfUrl({ ...p, fase: SEM_PEND.includes(p.status) ? '' : filtrandoProvas(p) ? 'abertas' : 'atendimento' }); },
     pdfFinalizados() { const p = params(); location.href = DB.provasPdfUrl({ de: p.de, ate: p.ate, store_id: p.store_id, q: val('pvFinBusca').trim(), ...filtroStatus(val('pvFinStatusF')), fase: 'finalizadas' }); },
     // Excel: na aba Provas leva os filtros da lista; nas outras, só período e loja
-    excel() { const p = params(); location.href = DB.provasExcelUrl(S.aba === 'provas' ? p : { de: p.de, ate: p.ate, store_id: p.store_id }); },
+    excel() { const p = params(); location.href = DB.provasExcelUrl(S.aba === 'provas' ? { ...p, fase: SEM_PEND.includes(p.status) ? '' : filtrandoProvas(p) ? 'abertas' : 'atendimento' } : { de: p.de, ate: p.ate, store_id: p.store_id }); },
     nova() { abrirDrawer({ status: 'em_analise', data_ocorrencia: hojeSP(), anexos: [] }); },
     async abrir(id, ev) {
       if (ev && ev.target.closest('a,button,input')) return;

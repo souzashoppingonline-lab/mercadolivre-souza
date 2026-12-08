@@ -315,6 +315,8 @@ Primeiro retrato da produção (90 dias, 08/12): Jogo 12 Xícaras Porcelana MLB7
     - **Teve prejuízo** + valor → "Recebido com prejuízo" (prejuízo confirmado) → Finalizados / Prejuízo; entra no prejuízo da devolução.
   - **Não chegou** → abre o Finalizar já em Prejuízo assumido.
 
+**"Antes de finalizar, falta: Fotos anexadas" com fotos na tela** (corrigido 08/12/2026): as fotos novas ("novo", ainda na fila) só subiam depois do PATCH de status, e o servidor confere o checklist pelo que já foi enviado. Agora, em ocorrência existente, a fila sobe **antes** do PATCH; em ocorrência nova continua: cria em análise → sobe → finaliza.
+
 **Erro "Cannot read properties of null (reading 'id')" ao salvar** (corrigido 08/12/2026): `DB._post/_patch` devolviam `null` quando o servidor recusava, e o salvar quebrava sem dizer o motivo. `criarProva`/`atualizarProva` agora usam `DB._send`, que devolve `{ error, ...detalhes }` — a tela mostra o motivo real (pedido já documentado → abre a existente; valor faltando; checklist).
 
 **Filtro e relatório por status** (08/12/2026, pedido do usuário: "levantamento final do mês")

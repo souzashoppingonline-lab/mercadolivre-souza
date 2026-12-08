@@ -305,6 +305,7 @@ Primeiro retrato da produção (90 dias, 08/12): Jogo 12 Xícaras Porcelana MLB7
   - **Revertido — valor retomado** → recuperado (pede o valor recuperado).
   - **Devolução do produto** → novo status base **Aguardando devolução**.
 - Confirmar preenche status + valor e salva pelo fluxo normal; a ocorrência vai sozinha para Finalizados ou para Aguardando devolução.
+- Finalizados tem abas por desfecho (Todos / Prejuízo / Revertido — valor retomado / Devolução recebida, com contagem). Ao finalizar, a tela cai direto na aba do desfecho escolhido.
 - **Aguardando devolução** não é encerrado, mas sai da aba Provas, das pendências, dos prazos e dos alertas do Telegram (`SEM_PENDENCIA`). A sincronização do resultado do ML continua valendo para ele.
 - Sub-aba **Aguardando devolução**: todas (sem filtro de período), as mais antigas primeiro, "aguardando há N dias" (âmbar ≥ 7, vermelho ≥ 15, a partir de `aguardando_desde`).
   - **Recebi o produto** → "Produto recebido" (devolução concluída) e vai para Finalizados.

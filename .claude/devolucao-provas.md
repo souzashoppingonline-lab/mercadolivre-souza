@@ -301,10 +301,11 @@ Primeiro retrato da produção (90 dias, 08/12): Jogo 12 Xícaras Porcelana MLB7
 - Ao salvar como encerrada (status final definido naquele clique), o painel fecha, a linha sai da lista (`ss-sai`) e a tela vai **sozinha** para a aba Finalizados com a ocorrência destacada; o toast avisa "foi para a aba Finalizados". Daí em diante ela conta no relatório "Por status".
 
 **Botão Finalizar + aba Aguardando devolução** (v153, pedido do usuário 08/12/2026)
-- Rodapé do painel: botão verde **Finalizar** (some quando já está encerrada). Abre "Como terminou este chamado?" com 3 desfechos:
+- Rodapé do painel: botão verde **Finalizar** (some quando já está encerrada). Abre "Como terminou este chamado?" com 4 desfechos:
   - **Prejuízo assumido** → prejuízo confirmado (pede o valor; status final "Finalizado assumido prejuízo" ou outro do mesmo grupo).
   - **Revertido — valor retomado** → recuperado (pede o valor recuperado).
   - **Devolução do produto** → novo status base **Aguardando devolução**.
+  - **Abrir chamado — tentar reverter** → contestação aberta (exige o checklist completo, como sempre). Nº do chamado e anotação opcionais vão para o histórico; a tela vai para Provas filtrada em "Aguardando resultado".
 - Confirmar preenche status + valor e salva pelo fluxo normal; a ocorrência vai sozinha para Finalizados ou para Aguardando devolução.
 - Finalizados tem abas por desfecho (Todos / Prejuízo / Revertido — valor retomado / Devolução recebida, com contagem). Ao finalizar, a tela cai direto na aba do desfecho escolhido.
 - **Aguardando devolução** não é encerrado, mas sai da aba Provas, das pendências, dos prazos e dos alertas do Telegram (`SEM_PENDENCIA`). A sincronização do resultado do ML continua valendo para ele.

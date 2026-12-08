@@ -1004,3 +1004,7 @@ Detalhes em `devolucao-provas.md`.
 ### `devolucao_provas.intervencao_em` — v150
 
 Data da 1ª ação de uma pessoa na ocorrência. NULL + `criado_por='sistema'` = criada pelo sistema e ainda intocada; ela fica na lista "sem prova". A migration preenche o retroativo e cria o índice parcial `idx_devprovas_aguardando`.
+
+### `devolucao_provas.anotacoes_internas` — v151
+
+Texto interno da equipe. Fica fora do PDF e da IA.

@@ -218,6 +218,7 @@
       .pv-alerta.vm{background:rgba(239,68,68,.1);border:1px solid rgba(239,68,68,.4);color:#fca5a5}
       .pv-ml{border-color:color-mix(in srgb,var(--c) 55%,transparent);background:linear-gradient(180deg,color-mix(in srgb,var(--c) 9%,transparent),transparent 70%),var(--bg-card)}
       .pv-fb-st{background:color-mix(in srgb,var(--c) 14%,#0f1319);border:1px solid color-mix(in srgb,var(--c) 50%,transparent);color:var(--text-main);border-radius:8px;padding:6px 8px;font-size:.78rem;min-height:34px}
+      .pv-interno{border-style:dashed;border-color:rgba(148,163,184,.45);background:repeating-linear-gradient(135deg,rgba(148,163,184,.04) 0 10px,transparent 10px 20px),var(--bg-card)}
       .pv-ia{border-color:rgba(168,85,247,.45);background:linear-gradient(180deg,rgba(168,85,247,.07),transparent 60%),var(--bg-card)}
       .pv-ia-topo{display:flex;gap:14px;align-items:center;margin-bottom:12px}
       .pv-ia-gauge{width:84px;height:84px;border-radius:50%;flex-shrink:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
@@ -805,6 +806,9 @@
           <span class="pv-ajuda">Vai completo no PDF. Troque os trechos entre [colchetes].</span></div>
         ${campo('pvLink', 'Link do vídeo (Google Drive)', `<input id="pvLink" value="${esc(o.video_link || '')}" placeholder="https://drive.google.com/…" oninput="ProvasDev.checar()">`, 'Vira link + QR Code no PDF. Deixe o vídeo no Drive como "qualquer pessoa com o link".')}
       </div>
+      <div class="pv-bloco pv-interno ss-pop" style="animation-delay:60ms"><h4><i class="fas fa-lock"></i> Anotações internas <span style="font-weight:400;text-transform:none;letter-spacing:0">— só para a equipe, não vai para o PDF nem para a IA</span></h4>
+        ${campo('pvInterno', 'Anotações internas', `<textarea id="pvInterno" placeholder="Ex.: liguei para o comprador; aguardando foto do produto; conferir com o embalador do dia…">${esc(o.anotacoes_internas || '')}</textarea>`, 'Fica no histórico (auditoria) e no Excel interno.')}
+      </div>
       <div class="pv-bloco ss-pop" style="animation-delay:80ms"><h4><i class="fas fa-images"></i> Evidências <span style="font-weight:400;text-transform:none;letter-spacing:0">— fotos, vídeos, comprovantes e documentos, cada um com legenda</span></h4>
         <label class="pv-drop alvo-amplo" id="pvDrop"><input type="file" id="pvArquivos" multiple accept="image/*,video/*,application/pdf" hidden onchange="ProvasDev.adicionar(this.files); this.value=''">
           <i class="fas fa-cloud-arrow-up" style="font-size:1.6rem"></i><div style="margin-top:6px"><b>Clique ou arraste</b> fotos, vídeos e documentos (PDF)</div>
@@ -979,7 +983,7 @@
 
   const HIST_COR = { ia: '#a855f7', criada: '#22c55e', status: '#3b82f6', alteracao: '#64748b', anexo: '#a855f7', chamado: '#f59e0b', nota: '#94a3b8', excluida: '#ef4444' };
   const NOME_CAMPO = { titulo: 'título', motivo: 'motivo', contra_prova: 'contraprova', o_que_houve: 'descrição', video_link: 'link do vídeo', prejuizo: 'prejuízo',
-    valor_recuperado: 'recuperado', data_ocorrencia: 'data', data_conclusao: 'conclusão', prazo_contestacao: 'prazo', afetou_reputacao: 'reputação', store_id: 'loja', order_id: 'pedido', legenda: 'legenda' };
+    valor_recuperado: 'recuperado', anotacoes_internas: 'anotações internas', data_ocorrencia: 'data', data_conclusao: 'conclusão', prazo_contestacao: 'prazo', afetou_reputacao: 'reputação', store_id: 'loja', order_id: 'pedido', legenda: 'legenda' };
   async function carregarHistorico(id) {
     const ul = document.getElementById('pvHist'); if (!ul) return;
     try {
@@ -1095,6 +1099,7 @@
       titulo: document.getElementById('pvTitulo').value, data_ocorrencia: UX.data(document.getElementById('pvData').value) || hojeSP(),
       motivo: (v => (v && v !== '__novo__' ? v : null))(document.getElementById('pvMotivo').value), prazo_contestacao: UX.data(document.getElementById('pvPrazo').value) || null,
       o_que_houve: document.getElementById('pvOque').value, contra_prova: document.getElementById('pvContra').value,
+      anotacoes_internas: document.getElementById('pvInterno').value,
       video_link: document.getElementById('pvLink').value.trim(), status: document.getElementById('pvStatus').value,
       prejuizo: num('pvPrejuizo'), valor_recuperado: num('pvRecuperado'),
       data_conclusao: UX.data(document.getElementById('pvConclusao').value) || null,

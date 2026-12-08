@@ -281,3 +281,7 @@ Primeiro retrato da produção (90 dias, 08/12): Jogo 12 Xícaras Porcelana MLB7
 - Ocorrência criada à mão já nasce com `intervencao_em`.
 - Retroativo na v150: criada por pessoa recebe a data de criação; criada pelo sistema recebe a 1ª ação de pessoa no histórico.
 - Alertas de prazo no Telegram e a rotina de sexta continuam incluindo essas ocorrências, porque são urgentes do mesmo jeito.
+
+**Anotações internas** (v151, pedido do usuário 08/12/2026)
+- Campo `anotacoes_internas`, no bloco tracejado 🔒 do painel. É texto livre da equipe.
+- **Não vai para o PDF nem para a IA.** Entra na auditoria do histórico (cortado em 120 caracteres) e na aba Ocorrências do Excel.

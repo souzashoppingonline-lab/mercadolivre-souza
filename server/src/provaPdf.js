@@ -110,11 +110,13 @@ async function escreverOcorrencia(doc, p, anexos, { linkDe, validadeDias }) {
   if (embutir.length) grade(doc, p, embutir);
   else doc.font('Helvetica').fontSize(10).fill(COR.suave).text('Nenhuma fotografia anexada.', 40);
 
-  const videos = anexos.filter((a) => a.tipo === 'video');
+  // Com link do vídeo (Google Drive) o PDF usa SÓ ele — vídeos enviados ao sistema ficam de fora (pedido do usuário,
+  // 08/12/2026). Sem link do Drive, os vídeos enviados entram com link temporário + QR.
+  const videos = p.video_link ? [] : anexos.filter((a) => a.tipo === 'video');
   const docs = anexos.filter((a) => (a.tipo === 'documento' && !EMBUTIVEL.test(a.mime)) || semEmbutir.includes(a));
   secao(doc, p, 6, 'Vídeos e documentos (acesso por link ou QR Code)');
   if (!videos.length && !docs.length && !p.video_link) doc.font('Helvetica').fontSize(10).fill(COR.suave).text('Nenhum vídeo ou documento anexado.', 40);
-  if (p.video_link) await linkComQr(doc, p, 'Vídeo (link informado)', p.video_link);
+  if (p.video_link) await linkComQr(doc, p, 'Vídeo da ocorrência (Google Drive)', p.video_link);
   // Vídeo/documento enviado ao sistema: link temporário assinado (sem segredo configurado → só o nome, sem QR).
   const anexoComLink = async (rotulo, a) => {
     const url = linkDe(a.token);

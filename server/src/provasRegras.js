@@ -15,7 +15,8 @@ const FECHADOS = ['devolucao_concluida', 'recuperado', 'prejuizo_confirmado'];
 // Status que exigem o checklist de evidências completo (pedido do usuário: "antes de finalizar, verificar").
 const EXIGE_CHECKLIST = ['prova_finalizada', 'contestacao_aberta'];
 
-// Motivos padronizados (análise estatística — mesma lista do CHECK em migrate-v144.sql).
+// Motivos padronizados (análise estatística). Estes 10 são a BASE: desde a v146 a lista vive na tabela
+// devolucao_motivos (o usuário pode adicionar novos); este mapa é o fallback e a semente da migration.
 const MOTIVOS = {
   avaria_transporte: 'Avaria no transporte',
   embalagem_violada: 'Embalagem danificada / violada',
@@ -59,7 +60,8 @@ const comDatasTexto = (r) => r && ({ ...r, data_ocorrencia: dataLocal(r.data_oco
 const hojeSP = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
 
 // Normaliza o corpo do formulário. `anterior` = linha atual (edição) → datas automáticas só na transição de status.
-function normalizarProva(body = {}, anterior = null, hoje = hojeSP()) {
+// `motivos` = mapa chave → nome vindo do banco (devolucao_motivos); sem ele vale a base fixa.
+function normalizarProva(body = {}, anterior = null, hoje = hojeSP(), motivos = MOTIVOS) {
   const status = body.status || (anterior && anterior.status) || 'em_analise';
   if (!STATUS[status]) throw new ProvaInvalida(`status inválido: ${status}`);
   const orderId = texto(body.order_id ?? (anterior && anterior.order_id), 40);
@@ -92,7 +94,7 @@ function normalizarProva(body = {}, anterior = null, hoje = hojeSP()) {
   const rep = body.afetou_reputacao !== undefined ? body.afetou_reputacao : anterior && anterior.afetou_reputacao;
   if (rep && !['sim', 'nao'].includes(rep)) throw new ProvaInvalida('"afetou a reputação" deve ser sim, não ou em branco');
   const motivo = body.motivo !== undefined ? (body.motivo || null) : anterior ? anterior.motivo : null;
-  if (motivo && !MOTIVOS[motivo]) throw new ProvaInvalida(`motivo inválido: ${motivo}`);
+  if (motivo && !motivos[motivo]) throw new ProvaInvalida(`motivo inválido: ${motivo}`);
 
   // Prazo para contestar (manual). Aceita "AAAA-MM-DD", "AAAA-MM-DDTHH:MM" ou "dd/mm/aaaa"; só data → 23:59 de São Paulo.
   let prazo = body.prazo_contestacao !== undefined ? body.prazo_contestacao : anterior ? anterior.prazo_contestacao : null;
@@ -124,6 +126,15 @@ function normalizarProva(body = {}, anterior = null, hoje = hojeSP()) {
     motivo,
     prazo_contestacao: prazo,
   };
+}
+
+// Motivo novo digitado pelo usuário → nome limpo + chave (slug sem acento). Lança ProvaInvalida se não servir.
+function novoMotivo(nome) {
+  const label = String(nome || '').replace(/\s+/g, ' ').trim();
+  if (label.length < 3 || label.length > 60) throw new ProvaInvalida('o motivo precisa ter de 3 a 60 caracteres');
+  const chave = label.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40);
+  if (!chave) throw new ProvaInvalida('use letras ou números no nome do motivo');
+  return { chave, label: label[0].toUpperCase() + label.slice(1) };
 }
 
 // Checklist de evidências (pedido do usuário, 07/12/2026). `cont` = { fotos, videos } da ocorrência.
@@ -214,4 +225,4 @@ function tipoAnexo(mime, pedido) {
 }
 
 module.exports = { STATUS, FECHADOS, EXIGE_CHECKLIST, MOTIVOS, ProvaInvalida, normalizarProva, valorBR, tipoAnexo, hojeSP, dataLocal,
-  comDatasTexto, checklistProva, validarFinalizacao, situacaoPrazo, diferencas, variacao, LINK_DIAS, linkPublico, conferirLink };
+  comDatasTexto, novoMotivo, checklistProva, validarFinalizacao, situacaoPrazo, diferencas, variacao, LINK_DIAS, linkPublico, conferirLink };

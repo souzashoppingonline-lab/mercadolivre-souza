@@ -31,6 +31,9 @@
   const NIVEL = { vencido: { cor: '#ef4444', t: 'Vencido' }, urgente: { cor: '#ef4444', t: 'Urgente' }, atencao: { cor: '#f59e0b', t: 'Atenção' }, ok: { cor: '#64748b', t: 'No prazo' } };
   const diasTxt = (d) => (d < 0 ? `venceu há ${Math.abs(d) < 1 ? Math.round(Math.abs(d) * 24) + ' h' : Math.floor(Math.abs(d)) + ' d'}` : d < 1 ? `${Math.max(0, Math.round(d * 24))} h restantes` : `${Math.floor(d)} d restantes`);
   const prazoBadge = (pz) => (!pz ? '<span class="pv-ajuda">—</span>' : `<span class="pv-prazo ${pz.nivel === 'vencido' || pz.nivel === 'urgente' ? 'urg' : ''}" style="--c:${NIVEL[pz.nivel].cor}" title="Prazo ${new Date(pz.prazo).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}"><i class="fas fa-hourglass-half"></i>${diasTxt(pz.dias)}</span>`);
+  // Opções do select de motivo (lista do banco) + atalho para cadastrar um novo
+  const opcoesMotivo = (atual) => `<option value="">— escolha —</option>${Object.entries(MOTIVOS).map(([k, v]) => `<option value="${esc(k)}" ${atual === k ? 'selected' : ''}>${esc(v)}</option>`).join('')}
+    <option value="__novo__">+ Adicionar outro motivo…</option>`;
   // Loja em destaque nas listas de pedido (pedido do usuário: "tem que aparecer qual é a loja")
   const lojaTag = (l) => `<span class="pv-loja"><i class="fas fa-store"></i>${esc(l || 'loja ?')}</span>`;
   const ckBadge = (ck) => (!ck ? '' : `<span class="pv-ckb ${ck.completa ? 'ok' : ''}" title="${ck.completa ? 'Checklist completo' : 'Falta: ' + esc(ck.faltando.join(', '))}"><i class="fas ${ck.completa ? 'fa-circle-check' : 'fa-list-check'}"></i>${ck.ok}/${ck.total}</span>`);
@@ -130,9 +133,9 @@
       .pv-campo input:focus,.pv-campo select:focus,.pv-campo textarea:focus{outline:none;border-color:var(--primary)}
       .pv-ajuda{font-size:.72rem;color:var(--text-muted)}
       .pv-auto{font-size:.76rem;color:#60a5fa;margin-top:-4px;margin-bottom:8px}
-      .pv-drop{border:2px dashed var(--border);border-radius:12px;padding:18px;text-align:center;color:var(--text-muted);cursor:pointer;transition:border-color .2s,background .2s}
+      .pv-drop{display:block;border:2px dashed var(--border);border-radius:12px;padding:18px;text-align:center;color:var(--text-muted);cursor:pointer;transition:border-color .2s,background .2s}
       .pv-drop.on,.pv-drop:hover{border-color:var(--primary);background:rgba(230,194,0,.05)}
-      .pv-evs{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;margin-top:12px}
+      .pv-evs{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px;margin-top:12px}
       .pv-ev{border:1px solid var(--border);border-radius:10px;overflow:hidden;background:#0f1319;display:flex;flex-direction:column}
       .pv-ev .th{height:104px;background:#0b0e13 center/cover no-repeat;display:flex;align-items:center;justify-content:center;font-size:1.8rem;color:var(--text-muted);position:relative}
       .pv-ev .tp{position:absolute;left:6px;top:6px;font-size:.62rem;font-weight:800;text-transform:uppercase;background:rgba(0,0,0,.65);color:#fff;border-radius:5px;padding:2px 6px}
@@ -143,6 +146,9 @@
       .pv-ev .ac button,.pv-ev .ac a{flex:1;background:none;border:0;color:var(--text-muted);padding:7px;font-size:.75rem;cursor:pointer;text-align:center;text-decoration:none;min-height:34px}
       .pv-ev .ac button:hover,.pv-ev .ac a:hover{color:var(--text-main);background:rgba(255,255,255,.04)}
       .pv-ev .ac .doc{color:#60a5fa}
+      .pv-ev .ac a,.pv-ev .ac button{display:inline-flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap}
+      .pv-ev .ac .baixar{flex:2;color:var(--primary);font-weight:700}
+      .pv-ev .ac .baixar:hover{background:rgba(230,194,0,.1);color:var(--primary)}
       .pv-vazio{padding:40px;text-align:center;color:var(--text-muted)}
       /* Sub-abas do centro de controle */
       .pv-sub{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:16px;background:var(--bg-card);border:1px solid var(--border);border-radius:12px;padding:5px}
@@ -165,6 +171,9 @@
       @keyframes pvPulso{0%,100%{transform:scale(1)}45%{transform:scale(1.14,.9)}60%{transform:scale(.95,1.06)}}
       .pv-prazo{display:inline-flex;align-items:center;gap:5px;font-size:.74rem;font-weight:700;color:var(--c);white-space:nowrap}
       .pv-prazo.urg{background:color-mix(in srgb,var(--c) 15%,transparent);border-radius:999px;padding:3px 9px}
+      .pv-novo-motivo{display:flex;gap:6px;margin-top:6px}
+      .pv-novo-motivo[hidden]{display:none}
+      .pv-novo-motivo input{flex:1;min-width:0}
       .pv-ckb{display:inline-flex;align-items:center;gap:4px;font-size:.74rem;font-weight:700;color:#f59e0b;white-space:nowrap}
       .pv-ckb.ok{color:#22c55e}
       .pv-mot{font-size:.7rem;color:var(--text-muted);display:block;margin-top:2px}
@@ -261,8 +270,7 @@
         <div class="pv-barra">
           <select id="pvStatusF" onchange="ProvasDev.filtrar()"><option value="">Todos os status</option>
             ${Object.entries(ST).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('')}</select>
-          <select id="pvMotivoF" onchange="ProvasDev.filtrar()"><option value="">Todos os motivos</option>
-            ${Object.entries(MOTIVOS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select>
+          <select id="pvMotivoF" onchange="ProvasDev.filtrar()"><option value="">Todos os motivos</option></select>
           <select id="pvPendF" onchange="ProvasDev.filtrar()"><option value="">Todas</option><option value="incompletas">Provas incompletas</option>
             <option value="urgentes">Prazo próximo / vencido</option><option value="aguardando">Aguardando resultado</option><option value="prejuizo_sem_contestacao">Prejuízo sem contestação</option></select>
           <input type="search" id="pvBusca" placeholder="Pedido, SKU, anúncio, comprador…" style="min-width:180px;flex:1" oninput="ProvasDev.buscar()">
@@ -352,6 +360,38 @@
   const params = () => ({ de: S.filtros.de, ate: S.filtros.ate, store_id: val('pvLojaF'), status: val('pvStatusF'), motivo: val('pvMotivoF'),
     pendencia: val('pvPendF'), q: val('pvBusca').trim() });
 
+  function atualizarFiltroMotivo() {
+    const f = document.getElementById('pvMotivoF'); if (!f) return;
+    const v = f.value;
+    f.innerHTML = '<option value="">Todos os motivos</option>' + Object.entries(MOTIVOS).map(([k, l]) => `<option value="${esc(k)}">${esc(l)}</option>`).join('');
+    f.value = v;
+  }
+  function motivoMudou(sel) {
+    const box = document.getElementById('pvNovoMotivo');
+    if (sel.value !== '__novo__') { box.hidden = true; return; }
+    box.hidden = false; box.classList.remove('ss-pop'); void box.offsetWidth; box.classList.add('ss-pop');
+    document.getElementById('pvNovoMotivoTxt').focus();
+  }
+  function cancelarMotivo() {
+    document.getElementById('pvNovoMotivo').hidden = true;
+    document.getElementById('pvMotivo').value = (S.atual && S.atual.motivo) || '';
+  }
+  async function salvarMotivo() {
+    const input = document.getElementById('pvNovoMotivoTxt');
+    const nome = input.value.trim();
+    if (nome.length < 3) { input.focus(); return toast('aviso', 'Nome curto demais', 'Escreva o motivo com pelo menos 3 letras.'); }
+    try {
+      const r = await UX.aguardar(document.querySelector('#pvNovoMotivo .pri'), DB.criarMotivoProva(nome));
+      if (r && r.error) throw new Error(r.error);
+      MOTIVOS = r.motivos; atualizarFiltroMotivo();
+      const sel = document.getElementById('pvMotivo');
+      sel.innerHTML = opcoesMotivo(r.chave); sel.value = r.chave;
+      document.getElementById('pvNovoMotivo').hidden = true; input.value = '';
+      sel.classList.add('ss-pop');
+      toast('', r.existente ? 'Motivo já existia' : 'Motivo adicionado', `${esc(r.label)} — selecionado. Clique em Salvar.`);
+    } catch (e) { toast('erro', 'Não adicionou', esc(e.message)); }
+  }
+
   function subaba(k) {
     S.aba = k;
     document.querySelectorAll('.pv-sub button').forEach((b) => b.classList.toggle('on', b.dataset.sub === k));
@@ -370,7 +410,7 @@
       const per = { de: p.de, ate: p.ate, store_id: p.store_id };
       const [lista, ind, pend, rel] = await Promise.all([DB.getProvas(p), DB.getProvasIndicadores(per), DB.getProvasPendencias(), DB.getProvasRelatorios(per)]);
       S.itens = lista.itens || []; S.ind = ind; S.pend = pend;
-      if (lista.motivos) MOTIVOS = lista.motivos;
+      if (lista.motivos) { MOTIVOS = lista.motivos; atualizarFiltroMotivo(); }
       const ids = new Set(S.itens.map((i) => String(i.id)));
       [...S.sel].forEach((id) => { if (!ids.has(id)) S.sel.delete(id); });
       renderKpis(ind); renderGraficos(ind); renderTabela(); renderSexta(pend); renderPendencias(pend); renderControle(ind); renderPrejuizos(ind); renderRelatorios(rel);
@@ -609,7 +649,12 @@
         </div>
       </div>
       <div class="pv-bloco ss-pop" style="animation-delay:40ms"><h4><i class="fas fa-file-pen"></i> Descrição da ocorrência</h4>
-        ${campo('pvMotivo', 'Motivo (padronizado)', `<select id="pvMotivo"><option value="">— escolha —</option>${Object.entries(MOTIVOS).map(([k, v]) => `<option value="${k}" ${o.motivo === k ? 'selected' : ''}>${v}</option>`).join('')}</select>`, 'Usado nos relatórios de prejuízo por motivo.')}
+        ${campo('pvMotivo', 'Motivo (padronizado)', `<select id="pvMotivo" onchange="ProvasDev.motivoMudou(this)">${opcoesMotivo(o.motivo)}</select>
+          <div class="pv-novo-motivo" id="pvNovoMotivo" hidden><input id="pvNovoMotivoTxt" maxlength="60" placeholder="Nome do novo motivo (ex.: Cor diferente da foto)"
+            onkeydown="if(event.key==='Enter'){event.preventDefault();ProvasDev.salvarMotivo()}else if(event.key==='Escape'){event.stopPropagation();ProvasDev.cancelarMotivo()}">
+            <button type="button" class="pv-btn pri ss-press" onclick="ProvasDev.salvarMotivo()"><i class="fas fa-check ss-sec"></i> Adicionar</button>
+            <button type="button" class="pv-btn ss-press alvo-amplo" onclick="ProvasDev.cancelarMotivo()" title="Cancelar"><i class="fas fa-xmark"></i></button></div>`,
+          'Usado nos relatórios de prejuízo por motivo. Não achou? Escolha "+ Adicionar outro motivo".')}
         ${campo('pvOque', 'O que aconteceu e por que ocorreu a devolução?', `<textarea id="pvOque" placeholder="Ex.: comprador abriu reclamação dizendo que a embalagem chegou danificada (motivo do ML: …)">${esc(o.o_que_houve || '')}</textarea>`)}
         <div class="pv-campo"><label for="pvContra" style="display:flex;align-items:center;gap:8px">Texto da contraprova (argumentação para contestação)
           <select id="pvModelo" style="margin-left:auto;min-height:32px;padding:4px 8px;font-size:.75rem" onchange="ProvasDev.modelo(this)"><option value="">Usar modelo…</option>
@@ -621,7 +666,7 @@
       <div class="pv-bloco ss-pop" style="animation-delay:80ms"><h4><i class="fas fa-images"></i> Evidências <span style="font-weight:400;text-transform:none;letter-spacing:0">— fotos, vídeos, comprovantes e documentos, cada um com legenda</span></h4>
         <label class="pv-drop alvo-amplo" id="pvDrop"><input type="file" id="pvArquivos" multiple accept="image/*,video/*,application/pdf" hidden onchange="ProvasDev.adicionar(this.files); this.value=''">
           <i class="fas fa-cloud-arrow-up" style="font-size:1.6rem"></i><div style="margin-top:6px"><b>Clique ou arraste</b> fotos, vídeos e documentos (PDF)</div>
-          <div class="pv-ajuda">Fotos vão DENTRO do PDF · vídeos e documentos viram link temporário + QR Code · até 300 MB por arquivo · vídeos enviados são apagados após 3 meses (o do Drive fica no link acima)</div></label>
+          <div class="pv-ajuda">Fotos vão DENTRO do PDF · documentos viram link + QR Code · com link do Drive, o PDF usa só ele como vídeo · cada arquivo tem botão baixar · até 300 MB · vídeos enviados são apagados após 3 meses</div></label>
         <div class="pv-evs" id="pvEvs"></div>
       </div>
       <div class="pv-bloco ss-pop" style="animation-delay:120ms"><h4><i class="fas fa-sack-dollar"></i> Controle financeiro e situação</h4>
@@ -850,7 +895,7 @@
     return `<div class="pv-ev ss-pop"><div class="th" ${th}>${url ? '' : `<i class="fas ${ico}"></i>`}<span class="tp">${tipo}</span>${novo ? '<span class="nv">novo</span>' : ''}</div>
       <input placeholder="Legenda desta evidência" value="${esc(legenda || '')}" ${novo ? `oninput="ProvasDev.legendaFila(${idx}, this.value)"` : `onchange="ProvasDev.legendaSalva(${aid}, this.value)"`} title="${esc(nome || '')}">
       <div class="ac">${novo ? (tipo === 'foto' ? `<button onclick="ProvasDev.virarDoc(${idx})" title="Marcar como comprovante/documento">📄 doc</button>` : '') + `<button onclick="ProvasDev.tirarFila(${idx})"><i class="fas fa-xmark"></i> tirar</button>`
-        : `<a href="${DB.anexoProvaUrl(aid)}" target="_blank" rel="noopener"><i class="fas fa-up-right-from-square"></i> abrir</a>${link ? `<button class="doc alvo-amplo" onclick="ProvasDev.copiarLink('${esc(link)}')" title="Copiar link temporário (o mesmo do QR Code, vale ${(S.atual && S.atual.link_validade_dias) || 60} dias)"><i class="fas fa-link"></i></button>` : ''}<button class="alvo-amplo" onclick="ProvasDev.copiarLink('${esc(interno)}')" title="Copiar link interno (sempre funciona, com login)"><i class="fas fa-lock"></i></button><button class="alvo-amplo" onclick="ProvasDev.apagarAnexo(${aid})" title="Remover (fica guardada no histórico)"><i class="fas fa-trash"></i></button>`}</div></div>`;
+        : `<a class="baixar alvo-amplo" href="${DB.anexoProvaUrl(aid, true)}" download title="Baixar o arquivo original (para enviar ao atendente)"><i class="fas fa-download"></i> baixar</a><a class="alvo-amplo" href="${DB.anexoProvaUrl(aid)}" target="_blank" rel="noopener" title="Abrir em outra aba"><i class="fas fa-up-right-from-square"></i></a>${link ? `<button class="doc alvo-amplo" onclick="ProvasDev.copiarLink('${esc(link)}')" title="Copiar link temporário (o mesmo do QR Code, vale ${(S.atual && S.atual.link_validade_dias) || 60} dias)"><i class="fas fa-link"></i></button>` : ''}<button class="alvo-amplo" onclick="ProvasDev.copiarLink('${esc(interno)}')" title="Copiar link interno (sempre funciona, com login)"><i class="fas fa-lock"></i></button><button class="alvo-amplo" onclick="ProvasDev.apagarAnexo(${aid})" title="Remover (fica guardada no histórico)"><i class="fas fa-trash"></i></button>`}</div></div>`;
   }
   function renderEvidencias() {
     const box = document.getElementById('pvEvs'); if (!box) return;
@@ -866,7 +911,7 @@
     const body = {
       order_id: document.getElementById('pvPedido').value.trim(), store_id: document.getElementById('pvLoja').value || null,
       titulo: document.getElementById('pvTitulo').value, data_ocorrencia: UX.data(document.getElementById('pvData').value) || hojeSP(),
-      motivo: document.getElementById('pvMotivo').value || null, prazo_contestacao: UX.data(document.getElementById('pvPrazo').value) || null,
+      motivo: (v => (v && v !== '__novo__' ? v : null))(document.getElementById('pvMotivo').value), prazo_contestacao: UX.data(document.getElementById('pvPrazo').value) || null,
       o_que_houve: document.getElementById('pvOque').value, contra_prova: document.getElementById('pvContra').value,
       video_link: document.getElementById('pvLink').value.trim(), status: document.getElementById('pvStatus').value,
       prejuizo: num('pvPrejuizo'), valor_recuperado: num('pvRecuperado'),
@@ -930,7 +975,7 @@
     irStatus(st) { subaba('provas'); document.getElementById('pvStatusF').value = st; document.getElementById('pvPendF').value = ''; aplicarPeriodo('tudo'); recarregar(); },
     pdfProntas() { location.href = DB.provasPdfUrl({ status: 'prova_finalizada' }); },
     documentar(orderId) { abrirDrawer({ status: 'em_analise', data_ocorrencia: hojeSP(), anexos: [], order_id: orderId }); buscarPedido(); },
-    checar, registrar, analisarIa,
+    checar, registrar, analisarIa, motivoMudou, salvarMotivo, cancelarMotivo,
     async abrirIa(id) { await ProvasDev.abrir(id); setTimeout(() => { const b = document.getElementById('pvIaBox'); if (b) b.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 450); },
     usarTextoIa() {
       const t = document.getElementById('pvIaTexto').value, ta = document.getElementById('pvContra');

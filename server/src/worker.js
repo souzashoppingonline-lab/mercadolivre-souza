@@ -543,9 +543,12 @@ async function handleOrder({ resource, storeId, silent = false }) {
       // Envio ainda desconhecido (pacote ainda não criado no ML na hora da venda):
       // usa o tipo de envio do ANÚNCIO, já lido acima pro estoque — sem chamada extra.
       if (envioLabel === '—' && itemApi?.shipping?.logistic_type) envioLabel = fmtLogistica(itemApi.shipping.logistic_type);
-      const textoVenda = `🛒 <b>Nova venda!</b>\n🏪 ${loja}\n📦 ${item0.item?.title||'—'}\n${vendaInfo.linhaEnvio(envioLabel, { coletaCaminhao: vendaInfo.ehColetaUnifull({ label: envioLabel, loja, storeId }) })}\n${linhaQtd}${linhaEstoque}\n💰 ${val}${linhaPromo ? `\n${linhaPromo}` : ''}${linhasAnuncio}\n👤 ${order.buyer?.nickname||'—'}\n🕐 Venda: ${saleDateFmt}\n📨 Notificado: ${notifiedAtFmt}${rodapeRank}`;
+      // Comprador reincidente em devolução (pedido do usuário, 08/12/2026) — mesma regra da Embalagem.
+      const reinc = await require('./compradorReincidente').contar(pool, order.buyer?.nickname).catch(() => null);
+      const linhaReinc = reinc ? `\n${require('./compradorReincidente').linhaTelegram(reinc)}` : '';
+      const textoVenda = `🛒 <b>Nova venda!</b>\n🏪 ${loja}\n📦 ${item0.item?.title||'—'}\n${vendaInfo.linhaEnvio(envioLabel, { coletaCaminhao: vendaInfo.ehColetaUnifull({ label: envioLabel, loja, storeId }) })}\n${linhaQtd}${linhaEstoque}\n💰 ${val}${linhaPromo ? `\n${linhaPromo}` : ''}${linhasAnuncio}\n👤 ${order.buyer?.nickname||'—'}${linhaReinc}\n🕐 Venda: ${saleDateFmt}\n📨 Notificado: ${notifiedAtFmt}${rodapeRank}`;
       const fotoVenda = { imagem: await require('./telegramLog').imagemDoItem(item0.item?.id), itemId: item0.item?.id || null }; // só na Tela Telegram (itemId → foto abre o Raio-X, v189)
-      if (rankLinhas.length) await tgNotifyForce('tg_vendas', textoVenda, fotoVenda);
+      if (rankLinhas.length || reinc) await tgNotifyForce('tg_vendas', textoVenda, fotoVenda);   // reincidente fura o silêncio
       else await tgNotify('tg_vendas', textoVenda, fotoVenda);
       // Alerta em tempo real na tela do dashboard (som + push) — consumido por
       // js/layout.js (WS.on('nova_venda')). Mesma guarda anti-pedido-antigo do
@@ -4392,6 +4395,17 @@ async function checkCancelamentosML() {
 
 // ── Devoluções → Provas (v197.57): toda SEXTA às 09:00 lembra no Telegram (tg_devolucoes) de abrir chamado das
 // provas finalizadas. Roda todo dia às 9h e só envia na sexta (ehSextaSP). Ver provasAlerta.js / devolucao-provas.md.
+// Provas — "nenhuma reclamação esquecida" (08/12/2026): a cada 15 min cria ocorrência "Em análise" para toda
+// reclamação aberta sem prova e avisa no Telegram (tg_devolucoes) prazos < 48 h e < 12 h. 1ª rodada 2 min após subir.
+function iniciarVigiaReclamacoesProvas() {
+  const rodar = async () => {
+    const pa = require('./provasAlerta');
+    try { await pa.garantirOcorrencias({ pool }); } catch (e) { console.error('[provas-auto] erro:', e.message); }
+    try { await pa.alertaPrazos({ pool, tgNotify, tgNotifyForce }); } catch (e) { console.error('[provas-prazo] erro:', e.message); }
+  };
+  setTimeout(rodar, 2 * 60000);
+  setInterval(rodar, 15 * 60000);
+}
 // Vídeos das Provas: apagados do disco 3 meses após o envio (provasAlerta.limparVideosProvas). 03:40 diário.
 function agendarLimpezaVideosProvas() {
   scheduleAt(3, 40, () => require('./provasAlerta').limparVideosProvas({ pool, fsp })
@@ -4649,6 +4663,7 @@ agendarMemoriaMargem();
 agendarCanceladosDia();
 agendarSextaProvas();
 agendarLimpezaVideosProvas();
+iniciarVigiaReclamacoesProvas();
 scheduleEveryMinutes(15, checkCancelamentosML, 'cancelamentos-ml');   // v191
 scheduleEveryMinutes(30, checkPromocoes, 'promo-monitor');               // v193
 setTimeout(() => gravarMemoriaMargem(), 2 * 60 * 1000);

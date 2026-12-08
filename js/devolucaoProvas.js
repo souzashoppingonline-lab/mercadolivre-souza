@@ -368,7 +368,7 @@
   }
   function motivoMudou(sel) {
     const box = document.getElementById('pvNovoMotivo');
-    if (sel.value !== '__novo__') { box.hidden = true; return; }
+    if (sel.value !== '__novo__') { box.hidden = true; carregarModelosRec(); return; }
     box.hidden = false; box.classList.remove('ss-pop'); void box.offsetWidth; box.classList.add('ss-pop');
     document.getElementById('pvNovoMotivoTxt').focus();
   }
@@ -387,7 +387,7 @@
       const sel = document.getElementById('pvMotivo');
       sel.innerHTML = opcoesMotivo(r.chave); sel.value = r.chave;
       document.getElementById('pvNovoMotivo').hidden = true; input.value = '';
-      sel.classList.add('ss-pop');
+      sel.classList.add('ss-pop'); carregarModelosRec();
       toast('', r.existente ? 'Motivo já existia' : 'Motivo adicionado', `${esc(r.label)} — selecionado. Clique em Salvar.`);
     } catch (e) { toast('erro', 'Não adicionou', esc(e.message)); }
   }
@@ -658,7 +658,8 @@
         ${campo('pvOque', 'O que aconteceu e por que ocorreu a devolução?', `<textarea id="pvOque" placeholder="Ex.: comprador abriu reclamação dizendo que a embalagem chegou danificada (motivo do ML: …)">${esc(o.o_que_houve || '')}</textarea>`)}
         <div class="pv-campo"><label for="pvContra" style="display:flex;align-items:center;gap:8px">Texto da contraprova (argumentação para contestação)
           <select id="pvModelo" style="margin-left:auto;min-height:32px;padding:4px 8px;font-size:.75rem" onchange="ProvasDev.modelo(this)"><option value="">Usar modelo…</option>
-            <option value="transporte">Avaria no transporte (frágil)</option><option value="desistencia">Desistência (chegou bem)</option><option value="divergencia">Produto conforme o anúncio</option></select></label>
+            <optgroup label="Modelos base"><option value="transporte">Avaria no transporte (frágil)</option><option value="desistencia">Desistência (chegou bem)</option><option value="divergencia">Produto conforme o anúncio</option></optgroup>
+            <optgroup label="✅ Já recuperaram dinheiro" id="pvModelosRec"><option disabled>carregando…</option></optgroup></select></label>
           <textarea id="pvContra" style="min-height:170px">${esc(o.contra_prova || '')}</textarea>
           <span class="pv-ajuda">Vai completo no PDF. Troque os trechos entre [colchetes].</span></div>
         ${campo('pvLink', 'Link do vídeo (Google Drive)', `<input id="pvLink" value="${esc(o.video_link || '')}" placeholder="https://drive.google.com/…" oninput="ProvasDev.checar()">`, 'Vira link + QR Code no PDF. Deixe o vídeo no Drive como "qualquer pessoa com o link".')}
@@ -707,6 +708,7 @@
     requestAnimationFrame(() => { f.classList.add('on'); d.classList.add('on'); });
     renderEvidencias(); statusMudou(); checar();
     if (o.id) { carregarHistorico(o.id); carregarIa(o.id); }
+    carregarModelosRec();
     d.querySelectorAll('input,textarea,select').forEach((el) => el.addEventListener('input', () => { clearTimeout(S.tCk); S.tCk = setTimeout(checar, 150); }));
     const drop = document.getElementById('pvDrop');
     ['dragenter', 'dragover'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('on'); }));
@@ -858,8 +860,21 @@
     } catch (e) { auto.textContent = e.message || 'Pedido não encontrado — preencha loja e título à mão.'; }
   }
 
+  // Contraprovas de casos "Recuperado" (mesmo motivo primeiro) — viram modelo a 1 clique (08/12/2026)
+  async function carregarModelosRec() {
+    const g = document.getElementById('pvModelosRec'); if (!g) return;
+    const motivo = (document.getElementById('pvMotivo') || {}).value;
+    try {
+      const r = await DB.getProvaModelos({ motivo: motivo && motivo !== '__novo__' ? motivo : '', exceto: S.atual.id || '' });
+      S.modelosRec = Object.fromEntries((r.itens || []).map((m) => [`rec:${m.id}`, m]));
+      g.innerHTML = (r.itens || []).length ? r.itens.map((m) => `<option value="rec:${m.id}">${m.mesmo_motivo ? '★ ' : ''}${esc(m.motivo_label || 'sem motivo')} · ${BRL(m.valor_recuperado)} · pedido ${esc(m.order_id)}</option>`).join('')
+        : '<option disabled>nenhum caso recuperado ainda</option>';
+    } catch (_) { g.innerHTML = '<option disabled>não carregou</option>'; }
+  }
   function modelo(sel) {
-    const t = MODELOS[sel.value]; sel.value = '';
+    const rec = S.modelosRec && S.modelosRec[sel.value];
+    const t = rec ? rec.contra_prova : MODELOS[sel.value]; sel.value = '';
+    if (rec) toast('', 'Modelo de caso recuperado', `Pedido ${esc(rec.order_id)} · ${BRL(rec.valor_recuperado)} — troque os dados pelos deste pedido.`);
     if (!t) return;
     const ta = document.getElementById('pvContra');
     ta.value = ta.value.trim() ? `${ta.value.trim()}\n\n${t}` : t;

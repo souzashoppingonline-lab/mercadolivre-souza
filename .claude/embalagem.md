@@ -418,3 +418,18 @@ Pedido do usuário. O campo "Estoque atual" já existia na grade de detalhes do 
 ## Relatório de erros (v65)
 
 Toda falha ao salvar o vídeo de conferência (`POST /finalizar`) é registrada em `embalagem_errors` por `logEmbalagemError` (nunca lança): upload/disco (`uploadVideo` embrulha o multer e captura `LIMIT_FILE_SIZE`/erro de disco), arquivo ausente, `shipping_id` faltando, ou falha no INSERT em `packing_videos`. O arquivo em disco (a gravação real) NÃO é apagado numa falha de banco — o `file_path` é logado pra recuperação manual. Aba **"Erros"** na página (`GET /embalagem/erros?days`) lista tipo, pedido(s), loja, embalador e data/hora; badge vermelho no topo mostra a contagem. Ao falhar um salvamento, o front mostra a mensagem apontando pra aba e atualiza o badge.
+
+### Comprador reincidente — falado e destacado (08/12/2026)
+
+Usa o mesmo `devolucao_comprador`. A regra saiu de `checkDevolucaoComprador` para `server/src/compradorReincidente.js`, compartilhada com o aviso de venda no Telegram.
+
+**1º bipe**
+- Faixa `.emb-reinc-banner` vermelha no topo, com ícone pulsando (squash leve).
+- `playBipReincidente()`: 4 bipes graves alternados de 520 e 780 Hz, antes de qualquer outro som.
+- A fala abre com `FRASE_REINCIDENTE` na voz feminina alternativa, sem ser cancelada pela leitura do título.
+
+**2º bipe**
+- Os mesmos 4 bipes.
+- "Produto embalado com sucesso." seguido de `FRASE_REINCIDENTE_FIM`.
+
+Funciona com a voz ligada. Os bipes tocam sempre.

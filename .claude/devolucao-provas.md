@@ -17,7 +17,7 @@ Não é só um arquivo de fotos.
 | 4 | Painel financeiro e relatórios | **feito**: sub-aba Relatórios com comparativo, mês a mês, reincidência e Excel |
 | 5 | IA para análise e contraprova | **feito**: sub-aba Análise IA + bloco no painel (`provasIa.js`, migrate-v145) |
 | 6 | Integração com pedidos do ML | feito via banco (autopreenchimento + prazo da reclamação) |
-| 7 | Alertas e automações | parcial: lembrete de sexta 9h e retenção de vídeos. Falta alerta de prazo no Telegram |
+| 7 | Alertas e automações | parcial: sexta 9h, retenção de vídeos, **ocorrência automática de toda reclamação aberta + alerta de prazo 48 h/12 h** (08/12). Falta rotina de sexta completa no Telegram, backup fora do servidor e tela de Configurações |
 
 ## Onde fica
 
@@ -188,3 +188,24 @@ Comparativo mensal:
 - **Sexta 9h** (`tg_devolucoes`): provas finalizadas esperando chamado, contestações abertas e casos em análise.
 - **Na tela**: a Rotina de sexta fica âmbar na sexta. O badge da aba conta incompletas + urgentes (com e sem prova).
 - **Falta (fase 7)**: alerta de prazo vencendo no Telegram e rotina de sexta completa no Telegram.
+
+## Automações de 08/12/2026 (pedido do usuário)
+
+**"Nenhuma reclamação esquecida"** (`provasAlerta.garantirOcorrencias`, worker a cada 15 min, 1ª rodada 2 min após subir)
+- Toda reclamação `opened` em `returns` sem ocorrência vira ocorrência **Em análise** com `criado_por = 'sistema'`.
+- Já vem com pedido, loja, anúncio, SKU, comprador, título, data e "Motivo informado pelo comprador…". O prazo vem da reclamação.
+- O histórico registra "Criada automaticamente pela reclamação X".
+- Pedido que **já teve** ocorrência (mesmo excluída) **não** é recriado: respeita a exclusão do usuário.
+
+**Alerta de prazo** (`provasAlerta.alertaPrazos`, mesmo ciclo, tópico `tg_devolucoes`)
+- Ocorrência aberta com prazo efetivo em menos de 48 h → 1 mensagem agrupada. Cada linha traz loja, pedido, título, quanto falta e os itens do checklist que faltam.
+- Menos de 12 h → "Última chamada", que **fura o silêncio** (`tgNotifyForce`).
+- Dedup por `alerta_48h_em` e `alerta_12h_em` (v147). A coluna só é marcada se a mensagem saiu de verdade. `tgNotifyForce` passou a devolver o id da mensagem, como o `tgNotify`.
+- Prazo vencido há mais de 24 h não alerta mais.
+
+**Contraprovas que funcionaram** (`GET /modelos`)
+- Os textos de ocorrências **Recuperado** (com mais de 40 caracteres) aparecem no "Usar modelo…" do painel, no grupo "✅ Já recuperaram dinheiro".
+- Ordem: os do mesmo motivo primeiro (★), depois os de maior valor recuperado.
+- A **IA** recebe até 3 deles, do mesmo motivo, como referência de argumento e tom. O prompt (regra 8) e o texto deixam claro que os fatos são de outros pedidos e não podem ser trazidos.
+
+**Comprador reincidente na venda e na Embalagem**: regra única em `server/src/compradorReincidente.js`, ver `business-rules.md` e `embalagem.md`.

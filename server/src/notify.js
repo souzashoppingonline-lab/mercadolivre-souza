@@ -42,7 +42,8 @@ async function tgNotifyForce(topic, text, extra = {}) {
     });
     const j = await r.json().catch(() => ({}));
     if (j.ok) await registrarMensagem({ topico: topic, texto: text, imagem: extra.imagem, itemId: extra.itemId });
-  } catch (e) { console.error('[notify] tgNotifyForce error:', e.message); }
+    return j?.result?.message_id || null;   // igual ao tgNotify: quem precisa saber se saiu (ex.: alerta de prazo das Provas) confere
+  } catch (e) { console.error('[notify] tgNotifyForce error:', e.message); return null; }
 }
 
 // extra.imagem: foto pra Tela Telegram (TV) — o Telegram recebe só o texto.

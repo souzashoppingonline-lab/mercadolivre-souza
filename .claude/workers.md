@@ -217,3 +217,8 @@ Todo envio passa por `resendClient.sendEmail` (resumo diário/top vendas 06:10, 
 
 - `agendarSextaProvas`: roda todo dia às 09:00 e só envia na sexta (`tg_devolucoes`). Manda as provas finalizadas esperando chamado e a contagem de contestações abertas e de casos em análise.
 - `agendarLimpezaVideosProvas`: roda às 03:40 todo dia. Apaga do disco os vídeos enviados às Provas há mais de 90 dias. A linha fica marcada (`expurgado_em`) e o histórico registra a exclusão.
+
+- `iniciarVigiaReclamacoesProvas` (08/12/2026): roda a cada 15 min, com a 1ª rodada 2 min após subir.
+  - `provasAlerta.garantirOcorrencias`: cria ocorrência "Em análise" para toda reclamação aberta sem prova.
+  - `provasAlerta.alertaPrazos`: avisa em `tg_devolucoes` os prazos com menos de 48 h e menos de 12 h (o de 12 h fura o silêncio), com dedup em `alerta_48h_em`/`alerta_12h_em`.
+- Aviso de venda (`tg_vendas`): ganhou a linha de comprador reincidente (`compradorReincidente.js`). Com ela, a mensagem sai por `tgNotifyForce`.

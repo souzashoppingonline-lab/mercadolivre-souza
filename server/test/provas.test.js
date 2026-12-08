@@ -225,3 +225,32 @@ test('provas: PDF com link do Google Drive usa só ele (vídeo enviado fica de f
   assert.ok(!comDrive.includes('e'.repeat(32)), 'vídeo enviado não entra quando há link do Drive');
   assert.ok((await gerar(null)).includes('e'.repeat(32)), 'sem Drive, o vídeo enviado entra com link temporário');
 });
+
+// ── 08/12/2026: nenhuma reclamação esquecida, comprador reincidente, contraprovas que funcionaram ──
+test('provas: mensagem de prazo (48 h e 12 h) mostra loja, pedido, tempo e o que falta', () => {
+  const { mensagemPrazo } = require('../src/provasAlerta');
+  const m48 = mensagemPrazo([{ loja: 'UNIFULL', order_id: '200001', titulo: 'Xícara <vidro>', horas: 30, faltando: ['Fotos anexadas'] },
+    { loja: 'TOP', order_id: '200002', titulo: 'Kit', horas: 5, faltando: [] }], '48h');
+  assert.match(m48, /menos de 48 h/); assert.match(m48, /UNIFULL · pedido <code>200001<\/code>/);
+  assert.match(m48, /faltam 1 d 6 h/); assert.match(m48, /falta: Fotos anexadas/); assert.match(m48, /prova completa ✅/);
+  assert.match(m48, /Xícara &lt;vidro&gt;/, 'escapa HTML do título');
+  assert.match(mensagemPrazo([{ order_id: '1', horas: -3, faltando: [] }], '12h'), /Última chamada[\s\S]*venceu há 3 h/);
+});
+
+test('provas: comprador reincidente — linha do Telegram e regra (2+ em 90 dias)', async () => {
+  const c = require('../src/compradorReincidente');
+  assert.equal(c.linhaTelegram(null), '');
+  assert.match(c.linhaTelegram({ devolucoes: 3, dias: 90 }), /Comprador reincidente: 3 devoluções em 90 dias/);
+  const pool = (n) => ({ query: async () => ({ rows: [{ n }] }) });
+  assert.equal(await c.contar(pool(1), 'X'), null);
+  assert.deepEqual(await c.contar(pool(2), 'X'), { devolucoes: 2, dias: 90 });
+  assert.equal(await c.contar(pool(5), null), null);
+});
+
+test('provas IA: contraprovas recuperadas entram como referência, marcadas como de OUTROS pedidos', () => {
+  const { texto } = provasIa.montarFatos(provaCheia, [], { exemplos: [{ contra_prova: 'Texto que funcionou', valor_recuperado: 80 }] });
+  assert.match(texto, /OUTROS pedidos — só referência/);
+  assert.match(texto, /Exemplo 1 \(recuperado R\$\s?80,00\)\nTexto que funcionou/);
+  assert.match(provasIa.SISTEMA, /Nunca traga os fatos/);
+  assert.doesNotMatch(provasIa.montarFatos(provaCheia, [], {}).texto, /Contraprovas que já recuperaram/);
+});

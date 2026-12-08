@@ -1,5 +1,5 @@
 -- mcp-postgres · 02 — permissões (idempotente: ZERA e refaz). Rodar como superusuário:
---   sudo -u postgres psql -d ml_dashboard -v ON_ERROR_STOP=1 -v tabelas_escrita='items,sku_costs,shopee_item_cost,orders,tasks' -f 02-permissoes.sql
+--   sudo -u postgres psql -d ml_dashboard -v ON_ERROR_STOP=1 -v tabelas_escrita='items,sku_costs,shopee_item_cost,orders,tasks,anuncio_feedbacks' -f 02-permissoes.sql
 -- RODAR DE NOVO quando o backend criar tabela nova (tabela nova NÃO fica visível sozinha, de propósito).
 --
 -- claude_readonly: SELECT em tudo do schema public, MENOS credenciais.

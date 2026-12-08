@@ -989,3 +989,14 @@ Colunas novas:
 - `ml_reputacao_em`: última consulta.
 
 Detalhes em `devolucao-provas.md`.
+
+### `anuncio_feedbacks` + função `relatorio_anuncios` + visão `vw_anuncio_problemas` — v149
+
+**`anuncio_feedbacks`**: erros anotados por anúncio.
+- Identificação: `item_id`, `store_id`, `sku`, `titulo`.
+- Conteúdo: `categoria` (CHECK com 11), `descricao`, `origem` (equipe/devolucao/claude/sistema), `order_id`, `prova_id`.
+- Andamento: `status` (pendente/em_correcao/corrigido/descartado), `correcao`, `criado_por`, `resolvido_por`, `resolvido_em`, timestamps.
+
+**`relatorio_anuncios(p_de date, p_ate date, p_store bigint)`**: função SQL STABLE, relatório por anúncio. É a fonte única da sub-aba Anúncios e do MCP. Colunas descritas em `devolucao-provas.md`.
+
+**`vw_anuncio_problemas`**: últimos 90 dias, só com `pontos > 0`.

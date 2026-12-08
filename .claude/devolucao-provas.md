@@ -235,3 +235,35 @@ No fim vem a contagem de contestações aguardando e de casos em análise, mais 
 - Preenche `afetou_reputacao` **só quando está em branco** e registra no histórico.
 - A resposta crua fica em `ml_reputacao_bruto`.
 - ⚠️ **O formato da resposta ainda não foi confirmado contra a API real**: a leitura é tolerante (booleano ou "affected"/"not_affected"), e o que ela não entender fica em branco. Conferir `ml_reputacao_bruto` em produção na primeira semana.
+
+## Sub-aba Anúncios + feedback de erros para o Claude Code (v149, 08/12/2026)
+
+O pedido do usuário foi "tabela para dar feedbacks de erros de anúncio — pedidos, vendas, devolução — para o Claude Code; relatórios completos de devolução, cancelamentos e prejuízos". Ele escolheu **os dois juntos** (relatório automático + anotações da equipe), numa **sub-aba em Devoluções**.
+
+**Fonte única**: a função SQL `relatorio_anuncios(de, ate, loja)`. Ela é usada pela tela (`GET /anuncios`, `/anuncios/excel`) e pelo Claude via MCP (`anuncios_com_problema`). A visão `vw_anuncio_problemas` dá os últimos 90 dias, só com problema. Por anúncio:
+- vendas, unidades e faturamento;
+- cancelados por `orders.raw_data.cancel_detail.group`: comprador (`buyer`), mediação, envio (`shipment`) e outros; mais valor e %;
+- devoluções por `returns.date`, **sem** `cancel_purchase`/`cancel_sale` (essas já contam como cancelamento); mais abertas, %, motivo mais comum e valor devolvido;
+- prejuízo (`returns.prejuizo`), recuperado (Provas concluídas no período) e provas abertas;
+- erros anotados e pendentes;
+- `pontos` = devoluções×3 + cancel. comprador + (mediação+envio)×2 + pendentes×5;
+- `diagnostico`: devolução ≥ 10% com 2 ou mais; comprador cancela ≥ 15% com 3 ou mais; 2 ou mais mediações; 2 ou mais falhas de envio; erro anotado pendente.
+
+**Tela**: busca por MLB/SKU/título e "mostrar anúncios sem problema". Seis KPIs: anúncios com problema, cancelamentos (comprador·mediação·envio), valor cancelado, devoluções, prejuízo/recuperado e erros pendentes. Também:
+- tabela por anúncio com diagnóstico e o botão 🐞;
+- lista "Erros anotados", com status trocado na linha (corrigido pede o que foi feito);
+- Excel com 2 abas: Anúncios e Erros anotados.
+
+O painel "Anotar erro de anúncio" tem categoria, descrição e pedido, e mostra o histórico das anotações daquele anúncio. Também abre pelo botão **"Erro no anúncio"** da ocorrência; aí a origem fica `devolucao`, liga `prova_id` e registra no histórico da prova.
+
+**Anotações** (`anuncio_feedbacks`, regras em `server/src/anuncioFeedback.js`):
+- **Categorias**: foto, descrição, medida, cor/variação, título, preço, estoque, embalagem, envio, qualidade, outro.
+- **Origem**: equipe, devolução, claude, sistema.
+- **Status**: pendente → em correção → corrigido (exige a correção) ou descartado.
+- Nunca é apagada.
+
+**Claude Code** (MCP v1.4.0):
+- Ferramentas `anuncios_com_problema` e `anuncio_feedbacks`.
+- Para **registrar** um erro: `db_write_preview` com INSERT em `anuncio_feedbacks` (`origem = 'claude'`), aplicado só após aprovação. A tabela entrou em `MCP_WRITE_TABLES` e `tabelas_escrita`.
+
+Primeiro retrato da produção (90 dias, 08/12): Jogo 12 Xícaras Porcelana MLB7624610344 teve 36 devoluções (12%) e 21 cancelamentos por mediação; Torneira Gourmet MLB5244850583 teve 25 devoluções. O prejuízo em `returns.prejuizo` está quase todo zerado: a tela mostra o dinheiro real conforme as Provas forem fechadas.

@@ -58,3 +58,16 @@ O chat comum (claude.ai/app) não usa `.mcp.json` nem Network secrets (isso é s
 ## Pendente
 
 - Usuário cadastrar o token: Network secret no ambiente da nuvem e `MCP_PG_TOKEN` no Windows; testar numa sessão nova.
+
+## v1.4.0 — anúncios com problema e erros anotados (08/12/2026)
+
+**Ferramentas novas** (`src/tools/anuncios.js`):
+- `anuncios_com_problema`: lê a função `relatorio_anuncios` do dashboard (migrate-v149), a mesma conta da tela Devoluções → Provas / Recuperação → Anúncios.
+- `anuncio_feedbacks`: lista os erros anotados.
+
+**Escrita**: `anuncio_feedbacks` entrou nas tabelas de correção, então o Claude registra um erro com `db_write_preview` → aprovação → `db_write_apply`. Para valer na VPS:
+1. Rodar `02-permissoes.sql` com `tabelas_escrita='items,sku_costs,shopee_item_cost,orders,tasks,anuncio_feedbacks'`. Isso também dá SELECT na tabela e na visão novas.
+2. Atualizar `MCP_WRITE_TABLES` no `/etc/mcp-postgres/env`.
+3. Rodar `instalar.sh`.
+
+**Execução da função**: `relatorio_anuncios` é SECURITY INVOKER. O role `claude_readonly` só lê as tabelas que já tem SELECT, e EXECUTE vem de PUBLIC (padrão do Postgres).

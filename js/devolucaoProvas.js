@@ -212,6 +212,7 @@
       .pv-alerta.am{background:rgba(245,158,11,.1);border:1px solid rgba(245,158,11,.4);color:#fbbf24}
       .pv-alerta.vm{background:rgba(239,68,68,.1);border:1px solid rgba(239,68,68,.4);color:#fca5a5}
       .pv-ml{border-color:color-mix(in srgb,var(--c) 55%,transparent);background:linear-gradient(180deg,color-mix(in srgb,var(--c) 9%,transparent),transparent 70%),var(--bg-card)}
+      .pv-fb-st{background:color-mix(in srgb,var(--c) 14%,#0f1319);border:1px solid color-mix(in srgb,var(--c) 50%,transparent);color:var(--text-main);border-radius:8px;padding:6px 8px;font-size:.78rem;min-height:34px}
       .pv-ia{border-color:rgba(168,85,247,.45);background:linear-gradient(180deg,rgba(168,85,247,.07),transparent 60%),var(--bg-card)}
       .pv-ia-topo{display:flex;gap:14px;align-items:center;margin-bottom:12px}
       .pv-ia-gauge{width:84px;height:84px;border-radius:50%;flex-shrink:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
@@ -235,7 +236,7 @@
   // As de fases futuras aparecem marcadas ("fase 4/5/7") e explicam o que vem — implementação em fases, pedido do usuário.
   const SUBABAS = [
     ['geral', 'fa-gauge-high', 'Visão geral'], ['provas', 'fa-folder-open', 'Provas'], ['ia', 'fa-wand-magic-sparkles', 'Análise IA'],
-    ['prejuizos', 'fa-sack-dollar', 'Prejuízos'], ['relatorios', 'fa-chart-column', 'Relatórios'], ['pendencias', 'fa-hourglass-half', 'Pendências e prazos'],
+    ['prejuizos', 'fa-sack-dollar', 'Prejuízos'], ['anuncios', 'fa-rectangle-list', 'Anúncios'], ['relatorios', 'fa-chart-column', 'Relatórios'], ['pendencias', 'fa-hourglass-half', 'Pendências e prazos'],
     ['config', 'fa-gear', 'Configurações', 7],
   ];
   function montar() {
@@ -298,6 +299,28 @@
           <div class="card ss-pop" style="padding:14px 16px"><h4 class="pv-h4"><i class="fas fa-box"></i> Índice de recuperação por produto</h4><div id="pvIndProduto"></div></div>
         </div>
         <div class="card ss-pop" style="padding:14px 16px"><h4 class="pv-h4"><i class="fas fa-tags"></i> Prejuízo por motivo</h4><div id="pvPorMotivo"></div></div>
+      </section>
+
+      <section class="pv-sec" data-sec="anuncios" hidden>
+        <div class="pv-barra">
+          <input type="search" id="pvAnBusca" placeholder="Anúncio (MLB), SKU ou título…" style="min-width:220px;flex:1" oninput="ProvasDev.buscarAnuncios()">
+          <label class="pv-ajuda" style="display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" id="pvAnTodos" onchange="ProvasDev.carregarAnuncios()"> mostrar anúncios sem problema</label>
+          <button class="pv-btn alvo-fitts ss-press" onclick="ProvasDev.excelAnuncios()"><i class="fas fa-file-excel"></i> Excel</button>
+          <button class="pv-btn pri alvo-fitts ss-press" onclick="ProvasDev.anotarErro()"><i class="fas fa-plus ss-sec"></i> Anotar erro de anúncio</button>
+        </div>
+        <div class="pv-alerta am" style="margin-bottom:12px"><i class="fas fa-robot"></i><div>Esta tabela e as anotações de erro também ficam disponíveis para o <b>Claude Code</b> (MCP): ele lê os anúncios com problema e os erros anotados, e pode sugerir e registrar correções com a sua aprovação.</div></div>
+        <div class="pv-kpis" id="pvAnKpis"></div>
+        <div class="card" style="margin-bottom:14px">
+          <div class="card-header"><h3><i class="fas fa-rectangle-list"></i> Anúncios — vendas, cancelamentos, devoluções e prejuízo <small class="pv-ajuda" id="pvAnSub"></small></h3></div>
+          <div class="table-responsive"><table class="data-table ss-linhas" id="pvAnTab">
+            <thead><tr><th>Anúncio</th><th class="tbl-num">Vendas</th><th class="tbl-num">Cancelados</th><th class="tbl-num">Devoluções</th><th>Motivo mais comum</th><th class="tbl-num">Prejuízo</th><th>Diagnóstico</th><th>Erros</th><th style="width:70px"></th></tr></thead>
+            <tbody id="pvAnCorpo"><tr><td colspan="9" class="pv-vazio">Carregando…</td></tr></tbody></table></div>
+        </div>
+        <div class="card">
+          <div class="card-header"><h3><i class="fas fa-bug"></i> Erros anotados nos anúncios <small class="pv-ajuda" id="pvFbSub"></small></h3></div>
+          <div class="table-responsive"><table class="data-table ss-linhas"><thead><tr><th>Anúncio</th><th>Categoria</th><th>Erro encontrado</th><th>Origem</th><th>Status</th><th>Correção</th></tr></thead>
+            <tbody id="pvFbCorpo"></tbody></table></div>
+        </div>
       </section>
 
       <section class="pv-sec" data-sec="pendencias" hidden>
@@ -401,6 +424,7 @@
     const barra = document.getElementById('pvBarraFiltros');
     barra.style.display = ['ia', 'config'].includes(k) ? 'none' : '';
     barra.classList.toggle('so-nova', k === 'pendencias');   // pendências não dependem do período
+    if (k === 'anuncios' && document.getElementById('pvAnCorpo')) carregarAnuncios();
     window.scrollTo({ top: 0, behavior: 'smooth' });
     history.replaceState(null, '', `#provas${k === 'geral' ? '' : '/' + k}`);
   }
@@ -415,6 +439,7 @@
       const ids = new Set(S.itens.map((i) => String(i.id)));
       [...S.sel].forEach((id) => { if (!ids.has(id)) S.sel.delete(id); });
       renderKpis(ind); renderGraficos(ind); renderTabela(); renderSexta(pend); renderPendencias(pend); renderControle(ind); renderPrejuizos(ind); renderRelatorios(rel);
+      if (S.aba === 'anuncios') carregarAnuncios();
       atualizarBadge(pend);
     } catch (e) {
       document.getElementById('pvCorpo').innerHTML = `<tr><td colspan="9" class="pv-vazio">Erro ao carregar: ${esc(e.message)}</td></tr>`;
@@ -497,6 +522,115 @@
     const max = Math.max(...pm.map((m) => m.ocorrencias), 1);
     document.getElementById('pvPorMotivo').innerHTML = !pm.length ? '<div class="pv-ajuda">Sem ocorrências no período.</div>' : pm.map((m) => `<div class="pv-bar" style="grid-template-columns:minmax(0,1fr) minmax(60px,160px) auto">
       <span class="nm">${esc(m.label)}</span><span class="tr"><i style="width:${Math.max(3, m.ocorrencias / max * 100)}%;background:#f59e0b"></i></span><span class="vl">${m.ocorrencias} · ${BRL(m.prejuizo)}</span></div>`).join('');
+  }
+
+  // ── Anúncios (v149): vendas × cancelamentos × devoluções × prejuízo por anúncio + erros anotados ─────
+  const FB_COR = { pendente: '#f59e0b', em_correcao: '#3b82f6', corrigido: '#22c55e', descartado: '#64748b' };
+  const ORIGEM_TXT = { equipe: 'Equipe', devolucao: 'Devolução', claude: '🤖 Claude', sistema: 'Sistema' };
+  async function carregarAnuncios() {
+    const corpo = document.getElementById('pvAnCorpo'); if (!corpo) return;
+    const p = params();
+    try {
+      const [r, f] = await Promise.all([
+        DB.getAnunciosProblemas({ de: p.de, ate: p.ate, store_id: p.store_id, q: val('pvAnBusca').trim(), todos: document.getElementById('pvAnTodos').checked ? '1' : '' }),
+        DB.getAnuncioFeedbacks({}),
+      ]);
+      S.anCats = r.categorias || {}; S.fbStatus = r.status_feedback || {};
+      renderAnuncios(r); renderFeedbacks(f.itens || []);
+    } catch (e) { corpo.innerHTML = `<tr><td colspan="9" class="pv-vazio">Erro: ${esc(e.message)}</td></tr>`; }
+  }
+  function renderAnuncios(r) {
+    const z = r.resumo || {};
+    const k = (l, v, sub, c) => `<div class="pv-kpi ss-pop"${c ? ` style="--c:${c}"` : ''}><div class="l">${l}</div><div class="v">${v}</div>${sub ? `<div class="s">${sub}</div>` : ''}</div>`;
+    document.getElementById('pvAnKpis').innerHTML = [
+      k('Anúncios com problema', z.com_diagnostico || 0, `${z.anuncios || 0} com algum sinal no período`, '#f59e0b'),
+      k('Cancelamentos', (z.cancelados || 0).toLocaleString('pt-BR'), `comprador ${z.cancel_comprador || 0} · mediação ${z.cancel_mediacao || 0} · envio ${z.cancel_envio || 0}`, '#a855f7'),
+      k('Valor cancelado', BRL(z.valor_cancelado), 'venda que não aconteceu'),
+      k('Devoluções', (z.devolucoes || 0).toLocaleString('pt-BR'), 'reclamações/devoluções do ML', 'var(--red)'),
+      k('Prejuízo', BRL(z.prejuizo), `recuperado ${BRL(z.recuperado)}`, 'var(--red)'),
+      k('Erros pendentes', z.feedbacks_pendentes || 0, `${z.feedbacks_corrigidos || 0} já corrigidos`, z.feedbacks_pendentes ? '#f59e0b' : '#22c55e'),
+    ].join('');
+    const it = r.itens || [];
+    document.getElementById('pvAnSub').textContent = `· ${it.length} anúncio(s) · ${dataBR(r.periodo.de)} a ${dataBR(r.periodo.ate)}`;
+    const pct = (v) => (v == null ? '' : `<span class="pv-mot">${String(v).replace('.', ',')}%</span>`);
+    document.getElementById('pvAnCorpo').innerHTML = !it.length ? '<tr><td colspan="9" class="pv-vazio">Nenhum anúncio com problema no período. ✅</td></tr>' : it.map((a) => `
+      <tr style="--ss-linha-cor:${a.diagnostico ? 'var(--red)' : 'var(--primary)'}">
+        <td><div class="pv-tit" style="max-width:280px" title="${esc(a.titulo || '')}">${esc(a.titulo || a.item_id)}</div><span class="pv-mot"><code>${esc(a.item_id)}</code>${a.sku ? ` · SKU ${esc(a.sku)}` : ''}</span>${lojaTag(a.loja)}</td>
+        <td class="tbl-num">${a.vendas}<span class="pv-mot">${BRL(a.faturamento)}</span></td>
+        <td class="tbl-num"><b style="color:${a.cancelados ? '#a855f7' : 'inherit'}">${a.cancelados}</b>${pct(a.cancel_pct)}${a.cancelados ? `<span class="pv-mot" title="comprador · mediação · envio · outros">${a.cancel_comprador}·${a.cancel_mediacao}·${a.cancel_envio}·${a.cancel_outros}</span>` : ''}</td>
+        <td class="tbl-num"><b style="color:${a.devolucoes ? 'var(--red)' : 'inherit'}">${a.devolucoes}</b>${pct(a.devolucao_pct)}${a.devolucoes_abertas ? `<span class="pv-mot" style="color:#f59e0b">${a.devolucoes_abertas} aberta(s)</span>` : ''}</td>
+        <td style="max-width:180px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${esc(a.motivo_devolucao || '')}">${esc(a.motivo_devolucao || '—')}</td>
+        <td class="tbl-num" style="color:${Number(a.prejuizo) ? 'var(--red)' : 'inherit'}">${BRL(a.prejuizo)}${Number(a.recuperado) ? `<span class="pv-mot" style="color:#22c55e">+${BRL(a.recuperado)}</span>` : ''}</td>
+        <td style="max-width:260px;font-size:.78rem">${a.diagnostico ? esc(a.diagnostico) : '<span class="pv-ajuda">—</span>'}</td>
+        <td>${a.feedbacks_pendentes ? `<span class="pv-chip" style="--c:#f59e0b">${a.feedbacks_pendentes} pendente(s)</span>` : a.feedbacks ? `<span class="pv-ajuda">${a.feedbacks} resolvido(s)</span>` : ''}</td>
+        <td><button class="pv-btn ss-press alvo-fitts" style="font-size:.76rem;padding:5px 10px" onclick="ProvasDev.anotarErro('${esc(a.item_id)}')" title="Anotar erro neste anúncio / ver anotações"><i class="fas fa-bug ss-sec"></i></button></td></tr>`).join('');
+  }
+  function renderFeedbacks(lista) {
+    const ab = lista.filter((f) => ['pendente', 'em_correcao'].includes(f.status)).length;
+    document.getElementById('pvFbSub').textContent = `· ${ab} aberto(s) de ${lista.length}`;
+    document.getElementById('pvFbCorpo').innerHTML = !lista.length ? '<tr><td colspan="6" class="pv-vazio">Nenhum erro anotado ainda. Use "Anotar erro de anúncio".</td></tr>' : lista.map((f) => `
+      <tr style="--ss-linha-cor:${FB_COR[f.status]}">
+        <td><div class="pv-tit" style="max-width:220px" title="${esc(f.titulo || '')}">${esc(f.titulo || f.item_id)}</div><span class="pv-mot"><code>${esc(f.item_id)}</code>${f.order_id ? ` · pedido ${esc(f.order_id)}` : ''}</span></td>
+        <td>${esc((S.anCats || {})[f.categoria] || f.categoria)}</td>
+        <td style="max-width:320px;font-size:.82rem;white-space:pre-wrap">${esc(f.descricao)}<span class="pv-mot">${new Date(f.created_at).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })}${f.criado_por ? ` · ${esc(f.criado_por)}` : ''}</span></td>
+        <td>${ORIGEM_TXT[f.origem] || esc(f.origem)}</td>
+        <td><select class="pv-fb-st" style="--c:${FB_COR[f.status]}" onchange="ProvasDev.statusFeedback(${f.id}, this)">${Object.entries(S.fbStatus || {}).map(([k2, v]) => `<option value="${k2}" ${f.status === k2 ? 'selected' : ''}>${v}</option>`).join('')}</select></td>
+        <td style="max-width:240px;font-size:.8rem">${f.correcao ? esc(f.correcao) : '<span class="pv-ajuda">—</span>'}${f.resolvido_por ? `<span class="pv-mot">${esc(f.resolvido_por)}</span>` : ''}</td></tr>`).join('');
+  }
+  // Painel lateral de anotação (mesmo drawer das ocorrências): formulário + anotações anteriores do anúncio
+  async function anotarErro(itemId = '', extra = {}) {
+    const d = document.getElementById('pvDrawer'), f = document.getElementById('pvFundo');
+    if (!S.anCats || !Object.keys(S.anCats).length) { try { const r = await DB.getAnuncioFeedbacks({ item_id: '___' }); S.anCats = r.categorias; S.fbStatus = r.status; } catch (_) {} }
+    S.atual = { anexos: [] }; S.fila = [];
+    d.innerHTML = `<div class="pv-dh"><i class="fas fa-bug" style="color:var(--primary)"></i><h3>Anotar erro de anúncio</h3><button class="pv-x" onclick="ProvasDev.fechar()" title="Fechar (Esc)"><i class="fas fa-xmark"></i></button></div>
+      <div class="pv-db"><div class="pv-bloco ss-pop">
+        ${campo('pvFbItem', 'Código do anúncio', `<input id="pvFbItem" value="${esc(itemId)}" placeholder="MLB1234567890" onchange="ProvasDev.feedbacksDoItem(this.value)">`)}
+        ${campo('pvFbCat', 'O que está errado', `<select id="pvFbCat">${Object.entries(S.anCats || {}).map(([k2, v]) => `<option value="${k2}">${esc(v)}</option>`).join('')}</select>`)}
+        ${campo('pvFbDesc', 'Descreva o erro', `<textarea id="pvFbDesc" placeholder="Ex.: a foto principal mostra 2 xícaras, mas o kit tem 1; compradores devolvem achando que veio faltando."></textarea>`, 'Fica disponível para o Claude Code sugerir a correção.')}
+        ${campo('pvFbPedido', 'Pedido que revelou o erro (opcional)', `<input id="pvFbPedido" value="${esc(extra.order_id || '')}" placeholder="2000…">`)}
+      </div>
+      <div class="pv-bloco ss-pop" style="animation-delay:60ms"><h4><i class="fas fa-clock-rotate-left"></i> Anotações deste anúncio</h4><div id="pvFbDoItem" class="pv-ajuda">Informe o anúncio.</div></div></div>
+      <div class="pv-df"><button class="pv-btn pri alvo-fitts ss-press" id="pvFbSalvar" onclick="ProvasDev.salvarFeedback()"><i class="fas fa-floppy-disk ss-sec"></i> Salvar anotação</button></div>`;
+    S.fbExtra = extra;
+    f.hidden = false; d.hidden = false;
+    requestAnimationFrame(() => { f.classList.add('on'); d.classList.add('on'); });
+    if (itemId) feedbacksDoItem(itemId);
+    setTimeout(() => document.getElementById(itemId ? 'pvFbDesc' : 'pvFbItem').focus({ preventScroll: true }), 380);
+  }
+  async function feedbacksDoItem(itemId) {
+    const box = document.getElementById('pvFbDoItem'); if (!box || !itemId.trim()) return;
+    try {
+      const r = await DB.getAnuncioFeedbacks({ item_id: itemId.trim() });
+      box.innerHTML = !(r.itens || []).length ? 'Nenhuma anotação ainda para este anúncio.' : `<ul class="pv-hist">${r.itens.map((x) => `<li style="--c:${FB_COR[x.status]}">
+        <div><b>${esc((S.anCats || {})[x.categoria] || x.categoria)}</b> — ${esc(x.descricao)}</div>
+        ${x.correcao ? `<div class="dif">Correção: ${esc(x.correcao)}</div>` : ''}
+        <div class="q">${esc((S.fbStatus || {})[x.status] || x.status)} · ${ORIGEM_TXT[x.origem] || x.origem} · ${new Date(x.created_at).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}</div></li>`).join('')}</ul>`;
+    } catch (e) { box.textContent = 'Erro: ' + e.message; }
+  }
+  async function salvarFeedback() {
+    const body = { item_id: val('pvFbItem').trim(), categoria: val('pvFbCat'), descricao: val('pvFbDesc').trim(), order_id: val('pvFbPedido').trim(),
+      origem: (S.fbExtra && S.fbExtra.prova_id) ? 'devolucao' : 'equipe', prova_id: S.fbExtra && S.fbExtra.prova_id };
+    try {
+      const r = await UX.aguardar(document.getElementById('pvFbSalvar'), DB.criarAnuncioFeedback(body));
+      if (r && r.error) throw new Error(r.error);
+      toast('', 'Erro anotado', `${esc(r.item_id)} — ${esc((S.anCats || {})[r.categoria] || r.categoria)}`);
+      document.getElementById('pvFbDesc').value = ''; feedbacksDoItem(r.item_id);
+      if (S.aba === 'anuncios') carregarAnuncios();
+    } catch (e) { toast('erro', 'Não anotou', esc(e.message)); }
+  }
+  async function statusFeedback(id, sel) {
+    const status = sel.value;
+    let correcao;
+    if (status === 'corrigido') {
+      correcao = prompt('O que foi corrigido no anúncio?');
+      if (!correcao || !correcao.trim()) { carregarAnuncios(); return toast('aviso', 'Faltou a correção', 'Para marcar como corrigido, conte o que foi feito.'); }
+    }
+    try {
+      const r = await DB.atualizarAnuncioFeedback(id, { status, ...(correcao ? { correcao } : {}) });
+      if (r && r.error) throw new Error(r.error);
+      toast('', 'Anotação atualizada', esc((S.fbStatus || {})[status] || status));
+      carregarAnuncios();
+    } catch (e) { toast('erro', 'Não atualizou', esc(e.message)); carregarAnuncios(); }
   }
 
   // Relatórios (fase 4): comparativo mês atual × anterior, mês a mês e reincidência
@@ -703,6 +837,7 @@
       <div class="pv-df">
         <button class="pv-btn pri alvo-fitts ss-press" id="pvSalvar" onclick="ProvasDev.salvar()"><i class="fas fa-floppy-disk ss-sec"></i> Salvar</button>
         ${o.id ? `<a class="pv-btn alvo-fitts ss-press" href="${DB.provaPdfUrl(o.id)}"><i class="fas fa-file-pdf"></i> Baixar PDF</a>` : ''}
+        ${o.id && o.item_id ? `<button class="pv-btn alvo-fitts ss-press" onclick="ProvasDev.anotarErro('${esc(o.item_id)}', { prova_id: '${o.id}', order_id: '${esc(o.order_id)}' })" title="Registrar um erro do anúncio revelado por esta devolução"><i class="fas fa-bug"></i> Erro no anúncio</button>` : ''}
         <span style="flex:1"></span>
         ${o.id ? `<button class="pv-btn perigo ss-press" onclick="ProvasDev.excluir()"><i class="fas fa-trash"></i> Excluir</button>` : ''}
       </div>`;
@@ -1017,7 +1152,9 @@
     irStatus(st) { subaba('provas'); document.getElementById('pvStatusF').value = st; document.getElementById('pvPendF').value = ''; aplicarPeriodo('tudo'); recarregar(); },
     pdfProntas() { location.href = DB.provasPdfUrl({ status: 'prova_finalizada' }); },
     documentar(orderId) { abrirDrawer({ status: 'em_analise', data_ocorrencia: hojeSP(), anexos: [], order_id: orderId }); buscarPedido(); },
-    checar, registrar, analisarIa, aplicarResultadoMl, motivoMudou, salvarMotivo, cancelarMotivo,
+    checar, registrar, analisarIa, aplicarResultadoMl, carregarAnuncios, anotarErro, feedbacksDoItem, salvarFeedback, statusFeedback,
+    buscarAnuncios() { clearTimeout(tBusca); tBusca = setTimeout(carregarAnuncios, 350); },
+    excelAnuncios() { const p = params(); location.href = DB.anunciosExcelUrl({ de: p.de, ate: p.ate, store_id: p.store_id, q: val('pvAnBusca').trim(), todos: document.getElementById('pvAnTodos').checked ? '1' : '' }); }, motivoMudou, salvarMotivo, cancelarMotivo,
     async abrirIa(id) { await ProvasDev.abrir(id); setTimeout(() => { const b = document.getElementById('pvIaBox'); if (b) b.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 450); },
     usarTextoIa() {
       const t = document.getElementById('pvIaTexto').value, ta = document.getElementById('pvContra');

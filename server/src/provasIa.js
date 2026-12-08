@@ -58,7 +58,7 @@ const brl = (v) => (v == null || v === '' ? '(não informado)' : Number(v).toLoc
 
 // Monta o texto com os fatos registrados. `ctx` = { reclamacao: {motivo, status, valor, data}, historicoMl: [desc], reincidencia }
 function montarFatos(p, anexos = [], ctx = {}) {
-  const ck = checklistProva(p, { fotos: anexos.filter((a) => a.tipo === 'foto').length, videos: anexos.filter((a) => a.tipo === 'video').length });
+  const ck = checklistProva(p, { fotos: anexos.filter((a) => a.tipo === 'foto').length, videos: anexos.filter((a) => a.tipo === 'video').length, documentos: anexos.filter((a) => a.tipo === 'documento').length });
   const r = ctx.reclamacao || {};
   const linhas = [
     '## Ocorrência',
@@ -124,7 +124,7 @@ function posProcessar(r, checklist) {
     dados_insuficientes: !!r.dados_insuficientes,
     alertas: [],
   };
-  // Probabilidade: 0–100 e, com item obrigatório faltando, no máximo a fração do checklist cumprida (6 obrigatórios).
+  // Probabilidade: 0–100 e, com item obrigatório faltando, no máximo a fração do checklist cumprida (5 obrigatórios; evidência e vídeo são opcionais).
   let prob = Math.round(Number(r.probabilidade_documentacao_completa));
   if (!Number.isFinite(prob)) prob = 0;
   prob = Math.max(0, Math.min(100, prob));

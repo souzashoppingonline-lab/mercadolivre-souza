@@ -615,6 +615,7 @@ const DB = {
   async apagarProva(id)                  { return this._delete(`/devolucao-provas/${id}`); },
   async enviarAnexosProva(id, formData)  { return this._postForm(`/devolucao-provas/${id}/anexos`, formData, 600000); },
   async legendaAnexoProva(aid, legenda)  { return this._patch(`/devolucao-provas/anexos/${aid}`, { legenda }); },
+  async tipoAnexoProva(aid, tipo)        { return this._send('PATCH', `/devolucao-provas/anexos/${aid}`, { tipo }); },
   async apagarAnexoProva(aid)            { return this._delete(`/devolucao-provas/anexos/${aid}`); },
   anexoProvaUrl(aid, download)           { return `${this.BASE}/devolucao-provas/anexos/${aid}/arquivo${download ? '?download=1' : ''}`; },
   provaPdfUrl(id)                        { return `${this.BASE}/devolucao-provas/${id}/pdf`; },

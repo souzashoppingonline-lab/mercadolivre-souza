@@ -166,15 +166,17 @@ function novaSituacao(nome, statusBase) {
   return { chave, label: label[0].toUpperCase() + label.slice(1), status_base: statusBase };
 }
 
-// Checklist de evidências (pedido do usuário, 07/12/2026). `cont` = { fotos, videos } da ocorrência.
-// Vídeo é "quando disponível" → não bloqueia; os outros 6 são obrigatórios para finalizar.
+// Checklist de evidências (pedido do usuário, 07/12/2026). `cont` = { fotos, videos, documentos } da ocorrência.
+// Vídeo e evidências anexadas são OPCIONAIS (08/12/2026: "pode ser qualquer arquivo e é opcional; se não tiver pode salvar
+// do mesmo jeito") — aparecem no checklist mas não bloqueiam; os outros 5 são obrigatórios para finalizar.
+// A chave segue 'fotos' (compatibilidade); vale qualquer arquivo: foto, vídeo ou documento.
 function checklistProva(p = {}, cont = {}) {
   const tem = (v) => v != null && String(v).trim() !== '';
   const itens = [
     { chave: 'pedido', label: 'Número do pedido', ok: tem(p.order_id), obrigatorio: true },
     { chave: 'produto', label: 'Identificação do produto', ok: tem(p.titulo) || tem(p.item_id) || tem(p.sku), obrigatorio: true },
     { chave: 'descricao', label: 'Descrição da ocorrência', ok: tem(p.o_que_houve), obrigatorio: true },
-    { chave: 'fotos', label: 'Fotos anexadas', ok: Number(cont.fotos || 0) > 0, obrigatorio: true },
+    { chave: 'fotos', label: 'Evidências anexadas (qualquer arquivo)', ok: Number(cont.fotos || 0) + Number(cont.videos || 0) + Number(cont.documentos || 0) > 0, obrigatorio: false },
     { chave: 'video', label: 'Vídeo (quando disponível)', ok: tem(p.video_link) || Number(cont.videos || 0) > 0, obrigatorio: false },
     { chave: 'contraprova', label: 'Contraprova preenchida', ok: tem(p.contra_prova), obrigatorio: true },
     { chave: 'valor', label: 'Valor financeiro registrado', ok: p.prejuizo != null && p.prejuizo !== '' && Number(p.prejuizo) >= 0, obrigatorio: true },

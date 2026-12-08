@@ -1388,7 +1388,7 @@
           fd.append('tipos', JSON.stringify(S.fila.map((x) => x.tipo)));
           for (const x of S.fila) fd.append('arquivos', x.tipo === 'foto' ? await prepararFoto(x.file) : x.file);
           const up = await DB.enviarAnexosProva(r.id, fd);
-          if (up && up.error) throw new Error('Ocorrência salva, mas as evidências falharam: ' + up.error);
+          if (!up || up.error) throw new Error('Ocorrência salva, mas as evidências falharam: ' + ((up && up.error) || DB.lastError || 'erro no envio'));
           S.fila.forEach((x) => x.url && URL.revokeObjectURL(x.url)); S.fila = [];
         }
         if (doisPassos) { r = await DB.atualizarProva(r.id, { status: body.status }); if (r && r.error) throw new Error(r.error); }

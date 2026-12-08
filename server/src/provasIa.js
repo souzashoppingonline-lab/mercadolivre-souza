@@ -63,7 +63,7 @@ function montarFatos(p, anexos = [], ctx = {}) {
     '## Ocorrência',
     `Pedido: ${txt(p.order_id)} · Loja: ${txt(p.loja)} · Anúncio: ${txt(p.item_id)} · SKU: ${txt(p.sku)}`,
     `Título do anúncio: ${txt(p.titulo)}`,
-    `Motivo padronizado (registrado pelo vendedor): ${p.motivo ? MOTIVOS[p.motivo] : '(não informado)'}`,
+    `Motivo padronizado (registrado pelo vendedor): ${p.motivo ? (p.motivo_label || MOTIVOS[p.motivo] || p.motivo) : '(não informado)'}`,
     `Status: ${(STATUS[p.status] || {}).label || p.status} · Data da ocorrência: ${txt(p.data_ocorrencia)}`,
     `Prejuízo registrado: ${brl(p.prejuizo)} · Valor recuperado: ${brl(p.valor_recuperado)}`,
     `Link de vídeo informado: ${p.video_link ? 'sim' : 'não'}`,

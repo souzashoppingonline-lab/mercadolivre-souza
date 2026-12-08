@@ -11,7 +11,7 @@ const fsp = require('fs/promises');
 const crypto = require('crypto');
 const multer = require('multer');
 const pool = require('../db/pool');
-const { STATUS, FECHADOS, EXIGE_CHECKLIST, MOTIVOS, ProvaInvalida, normalizarProva, tipoAnexo, comDatasTexto, checklistProva,
+const { STATUS, FECHADOS, EXIGE_CHECKLIST, MOTIVOS, ProvaInvalida, normalizarProva, novoMotivo, tipoAnexo, comDatasTexto, checklistProva,
   validarFinalizacao, situacaoPrazo, diferencas, variacao, LINK_DIAS, linkPublico, conferirLink } = require('../provasRegras');
 const { gerarPdfProvas } = require('../provaPdf');
 
@@ -65,7 +65,7 @@ function filtro(q) {
   // Seleção manual (checkbox na lista → PDF em lote só das marcadas)
   const ids = String(q.ids || '').split(',').map((x) => x.trim()).filter((x) => /^\d+$/.test(x)).slice(0, 200);
   if (ids.length) { p.push(ids); w.push(`pv.id = ANY($${p.length}::bigint[])`); }
-  if (MOTIVOS[q.motivo]) { p.push(q.motivo); w.push(`pv.motivo = $${p.length}`); }
+  if (/^[a-z0-9_]{1,40}$/.test(q.motivo || '')) { p.push(q.motivo); w.push(`pv.motivo = $${p.length}`); }
   if (q.q && String(q.q).trim()) {
     p.push(`%${String(q.q).trim()}%`);
     w.push(`(pv.order_id ILIKE $${p.length} OR pv.titulo ILIKE $${p.length} OR pv.claim_id ILIKE $${p.length} OR pv.sku ILIKE $${p.length}
@@ -83,12 +83,27 @@ function filtro(q) {
 // Link temporário das evidências (null se o servidor não tiver segredo configurado — a tela avisa).
 const linkDe = (req) => (token) => { try { return linkPublico(baseUrl(req), token); } catch (_) { return null; } };
 
+// Motivos padronizados (tabela devolucao_motivos, v146 — o usuário pode adicionar). Cache de 60 s em memória,
+// limpo ao cadastrar. Sem a tabela (migration ainda não rodou) cai na base fixa de provasRegras.
+let cacheMotivos = null;
+async function carregarMotivos() {
+  if (cacheMotivos && cacheMotivos.ate > Date.now()) return cacheMotivos.mapa;
+  try {
+    const { rows } = await pool.query(`SELECT chave, label FROM devolucao_motivos WHERE ativo ORDER BY ordem, label`);
+    cacheMotivos = { mapa: Object.fromEntries(rows.map((r) => [r.chave, r.label])), ate: Date.now() + 60000 };
+    return cacheMotivos.mapa;
+  } catch (e) {
+    if (e.code === '42P01') return MOTIVOS;
+    throw e;
+  }
+}
+
 // Linha da lista/detalhe → datas em texto + checklist + situação do prazo (só conta prazo de caso ainda aberto).
-function enriquecer(r) {
+function enriquecer(r, motivos = MOTIVOS) {
   const p = comDatasTexto(r);
   p.checklist = checklistProva(p, { fotos: Number(r.fotos || 0), videos: Number(r.videos || 0) });
   p.prazo = FECHADOS.includes(p.status) ? null : situacaoPrazo(r.prazo_efetivo);
-  p.motivo_label = p.motivo ? MOTIVOS[p.motivo] : null;
+  p.motivo_label = p.motivo ? (motivos[p.motivo] || p.motivo) : null;
   return p;
 }
 
@@ -98,6 +113,28 @@ function registrar(client, provaId, tipo, descricao, { dados = null, chamado = n
     `INSERT INTO devolucao_prova_historico (prova_id, tipo, descricao, chamado_numero, dados, usuario) VALUES ($1,$2,$3,$4,$5,$6)`,
     [provaId, tipo, descricao || null, chamado, dados ? JSON.stringify(dados) : null, usuario]);
 }
+
+// ── Motivos padronizados (v146): listar e cadastrar novo ─────────────────────────────────────────────
+router.get('/motivos', async (req, res) => {
+  try { res.json({ motivos: await carregarMotivos() }); } catch (e) { erro(res, 'GET /motivos', e); }
+});
+router.post('/motivos', async (req, res) => {
+  try {
+    const m = novoMotivo(req.body && req.body.label);
+    const { rows: ja } = await pool.query(`SELECT chave, label, ativo FROM devolucao_motivos WHERE chave = $1 OR lower(label) = lower($2)`, [m.chave, m.label]);
+    if (ja.length) {
+      if (!ja[0].ativo) await pool.query(`UPDATE devolucao_motivos SET ativo = true WHERE chave = $1`, [ja[0].chave]);
+      cacheMotivos = null;
+      return res.json({ chave: ja[0].chave, label: ja[0].label, existente: true, motivos: await carregarMotivos() });
+    }
+    await pool.query(`INSERT INTO devolucao_motivos (chave, label, ordem, criado_por) VALUES ($1, $2, 100, $3)`, [m.chave, m.label, usuarioDe(req)]);
+    cacheMotivos = null;
+    res.json({ ...m, motivos: await carregarMotivos() });
+  } catch (e) {
+    if (e.code === '42P01') return res.status(503).json({ error: 'rode a migration (node src/db/migrate.js) para cadastrar motivos' });
+    erro(res, 'POST /motivos', e);
+  }
+});
 
 // ── Autopreencher pelo nº do pedido (aceita o pack/"pedido de venda" e o nº do envio) ─────────────────
 // Também devolve: ocorrência já existente (evita duplicidade), reincidência do comprador e prazo da reclamação.
@@ -149,10 +186,11 @@ router.get('/', async (req, res) => {
   try {
     const { where, params } = filtro(req.query);
     const { rows } = await pool.query(`${SELECT_LISTA} ${where} ORDER BY pv.data_ocorrencia DESC, pv.id DESC LIMIT 500`, params);
-    let itens = rows.map(enriquecer);
+    const motivos = await carregarMotivos();
+    let itens = rows.map((r) => enriquecer(r, motivos));
     if (req.query.pendencia === 'incompletas') itens = itens.filter((p) => !p.checklist.completa);
     if (req.query.pendencia === 'urgentes') itens.sort((a, b) => (a.prazo ? a.prazo.dias : 1e9) - (b.prazo ? b.prazo.dias : 1e9));
-    res.json({ itens, status: STATUS, motivos: MOTIVOS });
+    res.json({ itens, status: STATUS, motivos });
   } catch (e) { erro(res, 'GET /', e); }
 });
 
@@ -175,7 +213,8 @@ router.get('/pendencias', async (req, res) => {
                        AND NOT EXISTS (SELECT 1 FROM devolucao_provas pv WHERE pv.order_id = r.order_id AND pv.apagado_em IS NULL)) x
                    WHERE prazo_ml IS NOT NULL ORDER BY prazo_ml LIMIT 50`),
     ]);
-    const lista = abertas.rows.map(enriquecer);
+    const motivos = await carregarMotivos();
+    const lista = abertas.rows.map((r) => enriquecer(r, motivos));
     const incompletas = lista.filter((p) => !p.checklist.completa);
     const urgentes = lista.filter((p) => p.prazo && ['vencido', 'urgente'].includes(p.prazo.nivel));
     const semProvaComPrazo = semProva.rows.map((r) => ({ ...r, prazo: situacaoPrazo(r.prazo_ml) }));
@@ -199,6 +238,7 @@ const INDICE = `round(100.0 * COALESCE(sum(pv.valor_recuperado), 0)
 router.get('/indicadores', async (req, res) => {
   try {
     const { where, params } = filtro({ ...req.query, status: '', q: '', pendencia: '' });
+    const motivos = await carregarMotivos();
     const base = `FROM devolucao_provas pv LEFT JOIN stores s ON s.id = pv.store_id ${where}`;
     const totalDevParams = [];
     const wDev = [];
@@ -271,7 +311,7 @@ router.get('/indicadores', async (req, res) => {
       indice_recuperacao: t.indice_recuperacao == null ? null : Number(t.indice_recuperacao),
       por_status: Object.fromEntries(porStatus.rows.map((r) => [r.status, r.qtd])),
       por_loja: porLoja.rows, por_produto: porProduto.rows, mensal: mensal.rows,
-      por_motivo: porMotivo.rows.map((r) => ({ ...r, label: MOTIVOS[r.motivo] || 'Sem motivo informado' })),
+      por_motivo: porMotivo.rows.map((r) => ({ ...r, label: r.motivo === 'sem_motivo' ? 'Sem motivo informado' : (motivos[r.motivo] || r.motivo) })),
       anuncios_devolucao: anuncios.rows, sem_prova: pendentes.rows,
       sucesso_contestacao: { recuperadas: qtd('recuperado'), perdidas: qtd('prejuizo_confirmado'),
         taxa_pct: qtd('recuperado') + qtd('prejuizo_confirmado') ? Math.round(qtd('recuperado') / (qtd('recuperado') + qtd('prejuizo_confirmado')) * 1000) / 10 : null },
@@ -353,7 +393,8 @@ router.get('/excel', async (req, res) => {
     const XLSX = require('xlsx');
     const { where, params } = filtro(req.query);
     const { rows } = await pool.query(`${SELECT_LISTA} ${where} ORDER BY pv.data_ocorrencia DESC, pv.id DESC LIMIT 5000`, params);
-    let itens = rows.map(enriquecer);
+    const motivos = await carregarMotivos();
+    let itens = rows.map((r) => enriquecer(r, motivos));
     if (req.query.pendencia === 'incompletas') itens = itens.filter((p) => !p.checklist.completa);
     const n = (v) => (v == null || v === '' ? null : Number(v));
     const dataBR = (d) => (d ? `${String(d).slice(8, 10)}/${String(d).slice(5, 7)}/${String(d).slice(0, 4)}` : '');
@@ -417,7 +458,8 @@ async function carregarCompletas(where, params) {
   if (!provas.length) return [];
   const { rows: anexos } = await pool.query(
     `SELECT * FROM devolucao_prova_anexos WHERE prova_id = ANY($1::bigint[]) AND apagado_em IS NULL ORDER BY ordem, id`, [provas.map((p) => p.id)]);
-  return provas.map((p) => ({ ...comDatasTexto(p), motivo_label: p.motivo ? MOTIVOS[p.motivo] : null,
+  const motivos = await carregarMotivos();
+  return provas.map((p) => ({ ...comDatasTexto(p), motivo_label: p.motivo ? (motivos[p.motivo] || p.motivo) : null,
     anexos: anexos.filter((a) => String(a.prova_id) === String(p.id)) }));
 }
 function enviarPdf(res, nome) {
@@ -451,7 +493,7 @@ router.get('/:id(\\d+)', async (req, res) => {
   try {
     const { rows } = await pool.query(`${SELECT_LISTA} WHERE pv.id = $1 AND pv.apagado_em IS NULL`, [req.params.id]);
     if (!rows.length) return res.status(404).json({ error: 'ocorrência não encontrada' });
-    const o = enriquecer(rows[0]);
+    const o = enriquecer(rows[0], await carregarMotivos());
     const { rows: anexos } = await pool.query(
       `SELECT id, prova_id, tipo, mime, nome_original, file_size, sha256, legenda, ordem, token, enviado_por, created_at
          FROM devolucao_prova_anexos WHERE prova_id = $1 AND apagado_em IS NULL ORDER BY ordem, id`, [req.params.id]);
@@ -482,7 +524,7 @@ router.post('/:id(\\d+)/ia', async (req, res) => {
     if (!llm.isConfigured()) return res.status(503).json({ error: 'IA não configurada — defina ANTHROPIC_API_KEY no .env do servidor e reinicie.' });
     const { rows } = await pool.query(`${SELECT_LISTA} WHERE pv.id = $1 AND pv.apagado_em IS NULL`, [req.params.id]);
     if (!rows.length) return res.status(404).json({ error: 'ocorrência não encontrada' });
-    const p = comDatasTexto(rows[0]);
+    const p = enriquecer(rows[0], await carregarMotivos());
     const [{ rows: anexos }, { rows: recl }, { rows: hist }] = await Promise.all([
       pool.query(`SELECT tipo, mime, file_path, legenda FROM devolucao_prova_anexos WHERE prova_id = $1 AND apagado_em IS NULL ORDER BY ordem, id`, [p.id]),
       pool.query(`SELECT COALESCE(cr.detail, r.reason) AS motivo, r.status, r.amount AS valor,
@@ -573,7 +615,7 @@ const resumoAuditoria = (dif) => Object.fromEntries(Object.entries(dif).map(([k,
 router.post('/', async (req, res) => {
   const client = await pool.connect();
   try {
-    const dados = await completarDoPedido(client, normalizarProva(req.body || {}));
+    const dados = await completarDoPedido(client, normalizarProva(req.body || {}, null, undefined, await carregarMotivos()));
     validarFinalizacao(dados, null, { fotos: 0, videos: 0 });
     const { rows: ja } = await client.query(`SELECT id FROM devolucao_provas WHERE order_id = $1 AND apagado_em IS NULL LIMIT 1`, [dados.order_id]);
     if (ja.length) return res.status(409).json({ error: `já existe uma ocorrência para o pedido ${dados.order_id}`, prova_existente: ja[0].id });
@@ -596,7 +638,7 @@ router.patch('/:id(\\d+)', async (req, res) => {
     const { rows: atual } = await client.query(`SELECT * FROM devolucao_provas WHERE id = $1 AND apagado_em IS NULL`, [req.params.id]);
     if (!atual.length) return res.status(404).json({ error: 'ocorrência não encontrada' });
     const ant = atual[0];
-    let dados = normalizarProva(req.body || {}, ant);
+    let dados = normalizarProva(req.body || {}, ant, undefined, await carregarMotivos());
     if (dados.order_id !== ant.order_id) dados = await completarDoPedido(client, dados);
     else dados = { ...dados, return_id: ant.return_id, claim_id: ant.claim_id, item_id: ant.item_id, sku: ant.sku, comprador: ant.comprador };
     const { rows: [cont] } = await client.query(

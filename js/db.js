@@ -580,6 +580,7 @@ const DB = {
   async getProvasRelatorios(params={})   { return this._get('/devolucao-provas/relatorios', params); },
   provasExcelUrl(params={})              { const q = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== '' && v != null)); return `${this.BASE}/devolucao-provas/excel?${q}`; },
   async getProvaHistorico(id)            { return this._get(`/devolucao-provas/${id}/historico`); },
+  async criarMotivoProva(label)          { return this._post('/devolucao-provas/motivos', { label }); },
   async getProvaIa(id)                   { return this._get(`/devolucao-provas/${id}/ia`); },
   async analisarProvaIa(id)              { return this._post(`/devolucao-provas/${id}/ia`, {}); },
   async registrarProvaHistorico(id, body){ return this._post(`/devolucao-provas/${id}/historico`, body); },

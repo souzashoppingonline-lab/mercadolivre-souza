@@ -139,6 +139,12 @@ Comparativo mensal:
 - Excluir ocorrência ou evidência é **exclusão lógica** (`apagado_em`/`apagado_por`).
 - Some da tela, do PDF e o link para de abrir, mas a linha, o histórico e o arquivo ficam.
 
+**Vídeo no PDF**
+- Com **link do Google Drive** preenchido, o PDF usa **só ele** como vídeo; os vídeos enviados ao sistema ficam de fora (pedido do usuário, 08/12).
+- Sem link do Drive, os vídeos enviados entram com link temporário e QR Code.
+
+**Baixar evidência**: cada foto, vídeo ou documento tem o botão **baixar** (arquivo original, `?download=1`), para enviar ao atendente.
+
 **Retenção de vídeo**
 - Vídeo **enviado** é apagado do disco 3 meses após o envio (`limparVideosProvas`, 03:40).
 - A linha fica marcada com `expurgado_em` e `apagado_por='retencao-3-meses'`, e o histórico registra a exclusão.
@@ -152,7 +158,11 @@ Comparativo mensal:
 
 **Índice de recuperação** = recuperado ÷ (recuperado + prejuízo confirmado).
 
-**Motivos padronizados** (`MOTIVOS`, mesmo CHECK no banco):
+**Motivos padronizados**: tabela `devolucao_motivos` (v146), com FK em `devolucao_provas.motivo`.
+- Quando nenhum serve, o usuário cadastra um novo no próprio formulário ("+ Adicionar outro motivo…" → `POST /motivos`).
+- A chave é um slug sem acento (`provasRegras.novoMotivo`). Nome repetido reaproveita o que já existe.
+- A lista fica em cache de 60 s, limpo ao cadastrar.
+- A base é a lista `MOTIVOS`, usada também como fallback se a migration não rodou:
 - avaria_transporte, embalagem_violada, produto_diferente, defeito, faltando_peca;
 - arrependimento, nao_recebido, devolvido_errado, uso_indevido, outro.
 

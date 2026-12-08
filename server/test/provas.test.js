@@ -75,7 +75,8 @@ test('provas: PDF com foto incorporada, QR Code e várias ocorrências', async (
   const txt = pdf.toString('latin1');
   assert.ok(pdf.subarray(0, 5).toString() === '%PDF-');
   assert.ok((txt.match(/\/Subtype \/Image/g) || []).length >= 3, 'fotos + QR codes incorporados');
-  assert.ok(txt.includes('https://site.test/api/publico/prova/' + 'c'.repeat(32)), 'link do vídeo clicável');
+  assert.ok(txt.includes('https://exemplo.com/v'), 'link do Drive clicável');
+  assert.ok(txt.includes('https://site.test/api/publico/prova/' + 'd'.repeat(32)), 'documento com link temporário');
   assert.ok((txt.match(/\/Type \/Page\b/g) || []).length >= 3, 'cada ocorrência em página nova (+ textos longos)');
 });
 
@@ -197,4 +198,30 @@ test('provas IA: esquema compatível com structured outputs (additionalPropertie
   };
   visitar(provasIa.SCHEMA);
   assert.match(provasIa.SISTEMA, /Não invente/); assert.match(provasIa.SISTEMA, /Nunca garanta/);
+});
+
+test('provas: motivo novo cadastrado pelo usuário (slug sem acento) e validação pela lista do banco', () => {
+  const { novoMotivo } = require('../src/provasRegras');
+  assert.deepEqual(novoMotivo('  cor   diferente da foto '), { chave: 'cor_diferente_da_foto', label: 'Cor diferente da foto' });
+  assert.deepEqual(novoMotivo('Embalagem sem etiqueta de FRÁGIL'), { chave: 'embalagem_sem_etiqueta_de_fragil', label: 'Embalagem sem etiqueta de FRÁGIL' });
+  assert.throws(() => novoMotivo('ab'), /3 a 60/);
+  assert.throws(() => novoMotivo('!!!'), /letras ou números/);
+  const doBanco = { cor_diferente_da_foto: 'Cor diferente da foto' };
+  assert.equal(normalizarProva({ order_id: '1', motivo: 'cor_diferente_da_foto' }, null, '2026-12-08', doBanco).motivo, 'cor_diferente_da_foto');
+  assert.throws(() => normalizarProva({ order_id: '1', motivo: 'cor_diferente_da_foto' }, null, '2026-12-08'), /motivo inválido/, 'sem a lista do banco, só a base fixa');
+});
+
+test('provas: PDF com link do Google Drive usa só ele (vídeo enviado fica de fora)', async () => {
+  const gerar = async (videoLink) => {
+    const out = new PassThrough(); const partes = []; out.on('data', (d) => partes.push(d));
+    const fim = new Promise((r) => out.on('end', r));
+    await gerarPdfProvas(out, [{ id: 1, order_id: '1', status: 'em_analise', data_ocorrencia: '2026-12-08', video_link: videoLink,
+      anexos: [{ tipo: 'video', mime: 'video/mp4', file_path: '/v.mp4', token: 'e'.repeat(32), legenda: 'interno' }] }],
+    { linkDe: (t) => `https://x/api/publico/prova/${t}`, validadeDias: 60 });
+    await fim; return Buffer.concat(partes).toString('latin1');
+  };
+  const comDrive = await gerar('https://drive.google.com/file/d/abc/view');
+  assert.ok(comDrive.includes('drive.google.com'));
+  assert.ok(!comDrive.includes('e'.repeat(32)), 'vídeo enviado não entra quando há link do Drive');
+  assert.ok((await gerar(null)).includes('e'.repeat(32)), 'sem Drive, o vídeo enviado entra com link temporário');
 });

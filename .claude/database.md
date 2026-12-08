@@ -965,3 +965,13 @@ Mesmo padrão de cache-por-categoria de `category_attributes_cache` (v25), mas S
 - `fotos_enviadas`, `modelo`, `usuario`, `created_at`.
 
 A mesma migration troca o CHECK de `devolucao_prova_historico.tipo` para aceitar `'ia'`.
+
+### `devolucao_motivos` — v146: motivos editáveis das Provas
+
+`migrate-v146.sql`. Colunas:
+- `chave` PK (slug);
+- `label` UNIQUE;
+- `ordem`: os 10 originais vêm primeiro (1–9, "Outro" = 999); os novos têm ordem 100;
+- `ativo`, `criado_por`, `created_at`.
+
+A migration troca o CHECK de `devolucao_provas.motivo` (v144) pela FK `devolucao_provas_motivo_fk` (ON UPDATE CASCADE). Os 10 motivos da base entram como semente.

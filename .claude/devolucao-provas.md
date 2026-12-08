@@ -315,6 +315,8 @@ Primeiro retrato da produção (90 dias, 08/12): Jogo 12 Xícaras Porcelana MLB7
     - **Teve prejuízo** + valor → "Recebido com prejuízo" (prejuízo confirmado) → Finalizados / Prejuízo; entra no prejuízo da devolução.
   - **Não chegou** → abre o Finalizar já em Prejuízo assumido.
 
+**Erro "Cannot read properties of null (reading 'id')" ao salvar** (corrigido 08/12/2026): `DB._post/_patch` devolviam `null` quando o servidor recusava, e o salvar quebrava sem dizer o motivo. `criarProva`/`atualizarProva` agora usam `DB._send`, que devolve `{ error, ...detalhes }` — a tela mostra o motivo real (pedido já documentado → abre a existente; valor faltando; checklist).
+
 **Filtro e relatório por status** (08/12/2026, pedido do usuário: "levantamento final do mês")
 - Filtro de status nas abas **Provas** e **Finalizados** (este só com status finais). Um grupo por status base: "X — todos" (manda `status`) + cada status personalizado (`situacao=<chave>`). Ao criar um status novo o filtro se atualiza.
 - **Relatórios → "Por status"**: no período escolhido (ex.: "Este mês"), cada status (inclusive os personalizados) com "funciona como", ocorrências, % do total, prejuízo confirmado e recuperado, mais a linha Total. Clicar na linha abre a lista filtrada (Provas ou Finalizados).

@@ -30,6 +30,22 @@ const DB = {
     }
   },
 
+  // POST/PATCH que devolve o corpo do erro ({ error, ...detalhes }) em vez de null — a tela mostra o motivo real
+  // (ex.: 409 "pedido já documentado" com prova_existente). Usado no salvar das Provas (08/12/2026).
+  async _send(method, path, body) {
+    try {
+      const res = await fetch(new URL(`${this.BASE}${path}`, location.origin).toString(), {
+        method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+      });
+      const corpo = await res.json().catch(() => ({}));
+      if (!res.ok) return { ...corpo, error: corpo?.error || `HTTP ${res.status}` };
+      return corpo;
+    } catch (e) {
+      console.error(`[DB] ${method} error`, path, e);
+      return { error: e.message || 'sem conexão com o servidor' };
+    }
+  },
+
   async _patch(path, body) {
     try {
       const res = await fetch(new URL(`${this.BASE}${path}`, location.origin).toString(), {
@@ -594,8 +610,8 @@ const DB = {
   async getProvasIndicadores(params={})  { return this._get('/devolucao-provas/indicadores', params); },
   async buscarPedidoProva(num)           { return this._get(`/devolucao-provas/buscar-pedido/${encodeURIComponent(num)}`); },
   async getProva(id)                     { return this._get(`/devolucao-provas/${id}`); },
-  async criarProva(body)                 { return this._post('/devolucao-provas', body); },
-  async atualizarProva(id, body)         { return this._patch(`/devolucao-provas/${id}`, body); },
+  async criarProva(body)                 { return this._send('POST', '/devolucao-provas', body); },
+  async atualizarProva(id, body)         { return this._send('PATCH', `/devolucao-provas/${id}`, body); },
   async apagarProva(id)                  { return this._delete(`/devolucao-provas/${id}`); },
   async enviarAnexosProva(id, formData)  { return this._postForm(`/devolucao-provas/${id}/anexos`, formData, 600000); },
   async legendaAnexoProva(aid, legenda)  { return this._patch(`/devolucao-provas/anexos/${aid}`, { legenda }); },

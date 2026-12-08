@@ -14,7 +14,7 @@ Não é só um arquivo de fotos.
 | 1 | Cadastro + armazenamento seguro | **feito** |
 | 2 | PDF com fotos + filtros por período | **feito** |
 | 3 | Status e prejuízos | **feito** |
-| 4 | Painel financeiro e relatórios | parcial: KPIs, índice, gráficos. Falta Excel, comparativo mês a mês e reincidência |
+| 4 | Painel financeiro e relatórios | **feito**: sub-aba Relatórios com comparativo, mês a mês, reincidência e Excel |
 | 5 | IA para análise e contraprova | pendente |
 | 6 | Integração com pedidos do ML | feito via banco (autopreenchimento + prazo da reclamação) |
 | 7 | Alertas e automações | parcial: lembrete de sexta 9h e retenção de vídeos. Falta alerta de prazo no Telegram |
@@ -41,7 +41,8 @@ Nada chama a API do ML. O prazo da reclamação é lido de `returns.raw_data`, q
 | **Provas** | Lista com checkbox (PDF em lote), filtros de status/motivo/pendência e busca (pedido, SKU, anúncio, comprador, reclamação). Colunas: prazo (dias restantes), checklist x/7, R$, evidências e PDF por linha |
 | **Prejuízos** | Prejuízo, recuperado, saldo e **índice de recuperação** (geral, por loja e por produto) + prejuízo por motivo |
 | **Pendências e prazos** | Os 4 cartões, prazos das ocorrências abertas (da mais urgente) e reclamações abertas com prazo **sem prova** |
-| Análise IA, Relatórios, Configurações | Marcadas "fase 5/4/7". Explicam o que vem |
+| **Relatórios** | Comparativo mês atual × anterior (6 cartões com ▲/▼ em verde ou vermelho conforme o lado bom); mês a mês de 12 meses (devoluções ML, ocorrências, % documentado, contestações, prejuízo, recuperado, saldo, índice); compradores reincidentes (2+ devoluções no período); anúncios com devolução repetida; botão **Excel** |
+| Análise IA, Configurações | Marcadas "fase 5/7". Explicam o que vem |
 
 O cadastro abre num painel lateral com estes blocos:
 - checklist ao vivo;
@@ -50,6 +51,22 @@ O cadastro abre num painel lateral com estes blocos:
 - evidências;
 - financeiro/situação;
 - histórico e chamados.
+
+## Excel (fase 4)
+
+`GET /excel` gera uma planilha com 7 abas:
+- **Ocorrências**: todos os campos, incluindo checklist, prazo, links e textos;
+- **Por loja**, **Por produto** e **Por motivo**: com o índice de recuperação, calculados sobre as mesmas ocorrências exportadas;
+- **Mês a mês**;
+- **Compradores reincidentes**;
+- **Anúncios reincidentes**.
+
+Na sub-aba Provas o Excel leva os filtros da lista. Nas outras, leva só período e loja. Arquivo: `provas_devolucao_<de>_a_<ate>.xlsx`.
+
+Comparativo mensal:
+- O dinheiro entra no mês da conclusão, igual aos indicadores.
+- As contagens entram no mês do fato: ocorrência pela data, contestação por `contestacao_em`, devolução por `returns.date`.
+- A variação % sobre base zero mostra "novo" (`provasRegras.variacao`).
 
 ## Regras (detalhe em `business-rules.md`)
 

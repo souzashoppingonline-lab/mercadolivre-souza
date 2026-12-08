@@ -5,7 +5,7 @@ const os = require('os');
 const path = require('path');
 const { PassThrough } = require('stream');
 const { normalizarProva, valorBR, tipoAnexo, dataLocal, ProvaInvalida, checklistProva, validarFinalizacao, situacaoPrazo, diferencas,
-  linkPublico, conferirLink } = require('../src/provasRegras');
+  linkPublico, conferirLink, variacao } = require('../src/provasRegras');
 const { mensagemSextaProvas, ehSextaSP } = require('../src/provasAlerta');
 const { gerarPdfProvas } = require('../src/provaPdf');
 
@@ -135,4 +135,11 @@ test('provas: link temporário assinado (válido, adulterado, vencido)', () => {
   assert.equal(conferirLink('b'.repeat(32), e, s, agora, chave), 'invalido', 'assinatura de outro arquivo não serve');
   assert.equal(conferirLink(token, e, s, agora + 61 * 86400000, chave), 'expirado');
   assert.equal(conferirLink(token, undefined, undefined, agora, chave), 'invalido');
+});
+
+test('provas: variação % do comparativo mensal', () => {
+  assert.equal(variacao(7, 11), -36.4);
+  assert.equal(variacao(150, 100), 50);
+  assert.equal(variacao(5, 0), null, 'base zero → "novo"');
+  assert.equal(variacao(0, 0), null);
 });

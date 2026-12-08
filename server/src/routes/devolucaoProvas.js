@@ -1,7 +1,7 @@
 // Devoluções → aba "Provas / Recuperação" (v197.57, pedido do usuário 07/12/2026: "estamos perdendo muito dinheiro em devolução").
 // Monta, item a item, a contestação de cada devolução: contraprova, o que houve, evidências (fotos/vídeos/documentos
 // com legenda), status e o dinheiro (prejuízo confirmado / recuperado) + indicadores e PDF para enviar ao ML.
-// Montado em /api/devolucao-provas (login) e /api/publico/prova (link/QR do PDF, sem login — token + assinatura com validade).
+// Fase 4: /relatorios (mês a mês + reincidência) e /excel. Montado em /api/devolucao-provas (login) e /api/publico/prova (link/QR do PDF, sem login — token + assinatura com validade).
 // Tabelas devolucao_provas / devolucao_prova_anexos (migrate-v144.sql). Regras puras em ../provasRegras.js,
 // PDF em ../provaPdf.js. Só banco — nada chama a API do ML. Ver .claude/devolucao-provas.md.
 const express = require('express');
@@ -12,7 +12,7 @@ const crypto = require('crypto');
 const multer = require('multer');
 const pool = require('../db/pool');
 const { STATUS, FECHADOS, EXIGE_CHECKLIST, MOTIVOS, ProvaInvalida, normalizarProva, tipoAnexo, comDatasTexto, checklistProva,
-  validarFinalizacao, situacaoPrazo, diferencas, LINK_DIAS, linkPublico, conferirLink } = require('../provasRegras');
+  validarFinalizacao, situacaoPrazo, diferencas, variacao, LINK_DIAS, linkPublico, conferirLink } = require('../provasRegras');
 const { gerarPdfProvas } = require('../provaPdf');
 
 const router = express.Router();
@@ -275,6 +275,136 @@ router.get('/indicadores', async (req, res) => {
     });
   } catch (e) { erro(res, 'GET /indicadores', e); }
 });
+
+// ── Relatórios (fase 4): comparativo mês a mês + reincidência ────────────────────────────────────────
+// Mês a mês (12 meses terminando no mês do "até"): devoluções do ML, ocorrências, contestações abertas, prejuízo,
+// recuperado, saldo e índice. Dinheiro pelo mês de CONCLUSÃO (mesma regra dos indicadores); contagens pelo mês do fato.
+async function comparativoMensal(ate, storeId) {
+  const { rows } = await pool.query(
+    `WITH m AS (SELECT generate_series(date_trunc('month', COALESCE($1::date, CURRENT_DATE)) - interval '11 months',
+                                       date_trunc('month', COALESCE($1::date, CURRENT_DATE)), interval '1 month')::date AS ini),
+          pv AS (SELECT * FROM devolucao_provas WHERE apagado_em IS NULL AND ($2::bigint IS NULL OR store_id = $2::bigint))
+     SELECT to_char(m.ini, 'YYYY-MM') AS mes,
+            (SELECT count(*)::int FROM returns r WHERE ($2::bigint IS NULL OR r.store_id = $2::bigint)
+               AND r.date >= m.ini::timestamp AT TIME ZONE 'America/Sao_Paulo'
+               AND r.date < (m.ini + interval '1 month')::timestamp AT TIME ZONE 'America/Sao_Paulo') AS devolucoes,
+            (SELECT count(*)::int FROM pv WHERE date_trunc('month', pv.data_ocorrencia) = m.ini) AS ocorrencias,
+            (SELECT count(*)::int FROM pv WHERE date_trunc('month', pv.contestacao_em) = m.ini) AS contestacoes,
+            (SELECT COALESCE(sum(prejuizo), 0) FROM pv WHERE status = 'prejuizo_confirmado'
+               AND date_trunc('month', COALESCE(pv.data_conclusao, pv.data_ocorrencia)) = m.ini) AS prejuizo,
+            (SELECT COALESCE(sum(valor_recuperado), 0) FROM pv
+               WHERE date_trunc('month', COALESCE(pv.data_conclusao, pv.data_ocorrencia)) = m.ini) AS recuperado
+       FROM m ORDER BY m.ini`,
+    [DATA.test(ate || '') ? ate : null, /^\d+$/.test(storeId || '') ? storeId : null]);
+  return rows.map((r) => {
+    const prej = Number(r.prejuizo), rec = Number(r.recuperado);
+    return { ...r, prejuizo: prej, recuperado: rec, saldo: Math.round((prej - rec) * 100) / 100,
+      indice: prej + rec > 0 ? Math.round(rec / (prej + rec) * 1000) / 10 : null };
+  });
+}
+
+// Reincidência no período: compradores com 2+ devoluções e anúncios com devolução repetida (base = returns, documentadas ou não).
+async function reincidencia(q) {
+  const p = [DATA.test(q.de || '') ? q.de : null, DATA.test(q.ate || '') ? q.ate : null, /^\d+$/.test(q.store_id || '') ? q.store_id : null];
+  const per = `($1::date IS NULL OR r.date >= ($1::date)::timestamp AT TIME ZONE 'America/Sao_Paulo')
+           AND ($2::date IS NULL OR r.date < ($2::date + 1)::timestamp AT TIME ZONE 'America/Sao_Paulo')
+           AND ($3::bigint IS NULL OR r.store_id = $3::bigint)`;
+  const [compr, anun] = await Promise.all([
+    pool.query(`SELECT COALESCE(r.buyer_nickname, o.buyer_nickname) AS comprador, count(*)::int AS devolucoes,
+                       count(DISTINCT o.item_id)::int AS anuncios, COALESCE(sum(r.amount), 0) AS valor, COALESCE(sum(r.prejuizo), 0) AS prejuizo,
+                       max(s.nickname) AS loja, to_char(max(r.date) AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM-DD') AS ultima,
+                       array_agg(r.order_id ORDER BY r.date DESC) AS pedidos
+                  FROM returns r LEFT JOIN orders o ON o.ml_id = r.order_id LEFT JOIN stores s ON s.id = r.store_id
+                 WHERE COALESCE(r.buyer_nickname, o.buyer_nickname) IS NOT NULL AND ${per}
+                 GROUP BY 1 HAVING count(*) >= 2 ORDER BY 2 DESC, 5 DESC LIMIT 30`, p),
+    pool.query(`SELECT o.item_id, max(COALESCE(o.title, r.title)) AS titulo, max(s.nickname) AS loja,
+                       max(o.raw_data->'order_items'->0->'item'->>'seller_sku') AS sku, count(*)::int AS devolucoes,
+                       count(DISTINCT COALESCE(r.buyer_nickname, o.buyer_nickname))::int AS compradores,
+                       COALESCE(sum(r.prejuizo), 0) AS prejuizo,
+                       mode() WITHIN GROUP (ORDER BY COALESCE(cr.detail, r.reason)) AS motivo_comum
+                  FROM returns r JOIN orders o ON o.ml_id = r.order_id LEFT JOIN stores s ON s.id = r.store_id
+                  LEFT JOIN claim_reasons cr ON cr.id = r.reason
+                 WHERE o.item_id IS NOT NULL AND ${per}
+                 GROUP BY o.item_id HAVING count(*) >= 2 ORDER BY 5 DESC, 7 DESC LIMIT 30`, p),
+  ]);
+  return { compradores: compr.rows.map((r) => ({ ...r, pedidos: (r.pedidos || []).slice(0, 5) })), anuncios: anun.rows };
+}
+
+router.get('/relatorios', async (req, res) => {
+  try {
+    const [mensal, reinc] = await Promise.all([comparativoMensal(req.query.ate, req.query.store_id), reincidencia(req.query)]);
+    const atual = mensal[mensal.length - 1], anterior = mensal[mensal.length - 2];
+    const campos = ['devolucoes', 'ocorrencias', 'contestacoes', 'prejuizo', 'recuperado', 'saldo'];
+    res.json({
+      mensal,
+      comparativo: { mes_atual: atual.mes, mes_anterior: anterior.mes,
+        itens: Object.fromEntries(campos.map((c) => [c, { atual: atual[c], anterior: anterior[c], variacao_pct: variacao(atual[c], anterior[c]) }])) },
+      reincidencia: reinc,
+    });
+  } catch (e) { erro(res, 'GET /relatorios', e); }
+});
+
+// ── Exportação Excel (fase 4): ocorrências do filtro + resumos (loja, produto, motivo, mês a mês, reincidência) ──
+router.get('/excel', async (req, res) => {
+  try {
+    const XLSX = require('xlsx');
+    const { where, params } = filtro(req.query);
+    const { rows } = await pool.query(`${SELECT_LISTA} ${where} ORDER BY pv.data_ocorrencia DESC, pv.id DESC LIMIT 5000`, params);
+    let itens = rows.map(enriquecer);
+    if (req.query.pendencia === 'incompletas') itens = itens.filter((p) => !p.checklist.completa);
+    const n = (v) => (v == null || v === '' ? null : Number(v));
+    const dataBR = (d) => (d ? `${String(d).slice(8, 10)}/${String(d).slice(5, 7)}/${String(d).slice(0, 4)}` : '');
+    const ocorr = itens.map((p) => ({
+      'Pedido': p.order_id, 'Loja': p.loja || '', 'Anúncio': p.item_id || '', 'SKU': p.sku || '', 'Título': p.titulo || '',
+      'Comprador': p.comprador || '', 'Reclamação': p.claim_id || '', 'Motivo': p.motivo_label || '', 'Status': (STATUS[p.status] || {}).label || p.status,
+      'Data da ocorrência': dataBR(p.data_ocorrencia), 'Contestação aberta em': dataBR(p.contestacao_em), 'Data de conclusão': dataBR(p.data_conclusao),
+      'Prazo': p.prazo ? new Date(p.prazo.prazo).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : '',
+      'Dias restantes': p.prazo ? p.prazo.dias : null, 'Prejuízo (R$)': n(p.prejuizo), 'Recuperado (R$)': n(p.valor_recuperado),
+      'Afetou reputação': p.afetou_reputacao === 'sim' ? 'Sim' : p.afetou_reputacao === 'nao' ? 'Não' : '',
+      'Checklist': `${p.checklist.ok}/${p.checklist.total}`, 'Falta': p.checklist.faltando.join(', '),
+      'Fotos': Number(p.fotos), 'Vídeos': Number(p.videos), 'Documentos': Number(p.documentos), 'Link do vídeo': p.video_link || '',
+      'Comprador reincidente': Number(p.reincidencia_comprador) || 0, 'Analisado por': p.analisado_por || '', 'Criado por': p.criado_por || '',
+      'O que houve': p.o_que_houve || '', 'Contraprova': p.contra_prova || '',
+    }));
+    // Resumos agregados das MESMAS ocorrências exportadas (bate com a aba Ocorrências)
+    const agrupar = (chave) => {
+      const m = new Map();
+      for (const p of itens) {
+        const k = chave(p) || '(vazio)';
+        const a = m.get(k) || { ocorr: 0, prej: 0, rec: 0 };
+        a.ocorr += 1; if (p.status === 'prejuizo_confirmado') a.prej += Number(p.prejuizo || 0); a.rec += Number(p.valor_recuperado || 0);
+        m.set(k, a);
+      }
+      return [...m.entries()].sort((x, y) => y[1].prej - x[1].prej).map(([k, a]) => ({ Grupo: k, 'Ocorrências': a.ocorr,
+        'Prejuízo (R$)': Math.round(a.prej * 100) / 100, 'Recuperado (R$)': Math.round(a.rec * 100) / 100,
+        'Índice de recuperação (%)': a.prej + a.rec > 0 ? Math.round(a.rec / (a.prej + a.rec) * 1000) / 10 : null }));
+    };
+    const [mensal, reinc] = await Promise.all([comparativoMensal(req.query.ate, req.query.store_id), reincidencia(req.query)]);
+    const wb = XLSX.utils.book_new();
+    const aba = (dados, nome, larguras) => {
+      const ws = XLSX.utils.json_to_sheet(dados.length ? dados : [{ '': 'Sem dados no filtro' }]);
+      if (larguras) ws['!cols'] = larguras.map((w) => ({ wch: w }));
+      XLSX.utils.book_append_sheet(wb, ws, nome);
+    };
+    aba(ocorr, 'Ocorrências', [18, 20, 15, 14, 40, 16, 14, 26, 20, 12, 12, 12, 18, 8, 12, 12, 10, 9, 40, 6, 6, 6, 30, 10, 14, 14, 60, 60]);
+    aba(agrupar((p) => p.loja).map(({ Grupo, ...r }) => ({ Loja: Grupo, ...r })), 'Por loja', [24, 12, 14, 14, 22]);
+    aba(agrupar((p) => p.titulo).map(({ Grupo, ...r }) => ({ Produto: Grupo, ...r })), 'Por produto', [50, 12, 14, 14, 22]);
+    aba(agrupar((p) => p.motivo_label).map(({ Grupo, ...r }) => ({ Motivo: Grupo, ...r })), 'Por motivo', [32, 12, 14, 14, 22]);
+    aba(mensal.map((m) => ({ 'Mês': `${m.mes.slice(5)}/${m.mes.slice(0, 4)}`, 'Devoluções ML': m.devolucoes, 'Ocorrências': m.ocorrencias,
+      'Contestações': m.contestacoes, 'Prejuízo (R$)': m.prejuizo, 'Recuperado (R$)': m.recuperado, 'Saldo (R$)': m.saldo,
+      'Índice de recuperação (%)': m.indice })), 'Mês a mês', [10, 14, 12, 13, 14, 15, 12, 22]);
+    aba(reinc.compradores.map((c) => ({ Comprador: c.comprador, 'Devoluções': c.devolucoes, 'Anúncios': c.anuncios, 'Valor (R$)': Number(c.valor),
+      'Prejuízo (R$)': Number(c.prejuizo), Loja: c.loja || '', 'Última': c.ultima, 'Pedidos': c.pedidos.join(', ') })), 'Compradores reincidentes', [22, 11, 9, 12, 13, 22, 11, 60]);
+    aba(reinc.anuncios.map((a) => ({ 'Anúncio': a.item_id, SKU: a.sku || '', 'Título': a.titulo, Loja: a.loja || '', 'Devoluções': a.devolucoes,
+      'Compradores': a.compradores, 'Prejuízo (R$)': Number(a.prejuizo), 'Motivo mais comum': a.motivo_comum || '' })), 'Anúncios reincidentes', [16, 14, 50, 22, 11, 12, 13, 40]);
+    const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+    const de = DATA.test(req.query.de || '') ? req.query.de : 'inicio', ate = DATA.test(req.query.ate || '') ? req.query.ate : hojeSPData();
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', `attachment; filename="provas_devolucao_${de}_a_${ate}.xlsx"`);
+    res.send(buf);
+  } catch (e) { erro(res, 'GET /excel', e); }
+});
+const hojeSPData = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
 
 // ── PDF de várias ocorrências (filtro de período/loja/status): cada uma começa em página nova ─────────
 async function carregarCompletas(where, params) {

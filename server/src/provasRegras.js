@@ -176,6 +176,9 @@ function diferencas(antes = {}, depois = {}, campos) {
   return out;
 }
 
+// Variação % entre dois números (comparativo mensal). Base zero → null (a tela mostra "novo", não "∞%").
+const variacao = (atual, anterior) => (Number(anterior) ? Math.round((Number(atual) - Number(anterior)) / Math.abs(Number(anterior)) * 1000) / 10 : null);
+
 // Link temporário assinado das evidências (QR Code do PDF / "copiar link"): token do arquivo + validade + HMAC.
 const crypto = require('crypto');
 const LINK_DIAS = 60;   // cobre a mediação do ML com folga
@@ -211,4 +214,4 @@ function tipoAnexo(mime, pedido) {
 }
 
 module.exports = { STATUS, FECHADOS, EXIGE_CHECKLIST, MOTIVOS, ProvaInvalida, normalizarProva, valorBR, tipoAnexo, hojeSP, dataLocal,
-  comDatasTexto, checklistProva, validarFinalizacao, situacaoPrazo, diferencas, LINK_DIAS, linkPublico, conferirLink };
+  comDatasTexto, checklistProva, validarFinalizacao, situacaoPrazo, diferencas, variacao, LINK_DIAS, linkPublico, conferirLink };

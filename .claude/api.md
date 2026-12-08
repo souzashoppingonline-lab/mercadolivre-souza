@@ -540,6 +540,8 @@ Lê só o banco. O detalhe está em `devolucao-provas.md`.
 | `GET /indicadores` | KPIs, `indice_recuperacao`, `por_loja`/`por_produto` (com `indice`), `por_motivo`, `mensal`, `anuncios_devolucao`, `sem_prova` e `sucesso_contestacao` |
 | `GET /buscar-pedido/:num` | Autopreenche pelo pedido, pack ou envio. Traz SKU, comprador, prazo do ML, `prova_existente`, `reincidencia_comprador` e `devolucoes_anuncio_90d` |
 | `GET /:id` | Uma ocorrência. Cada anexo traz `link_publico` (temporário) e `link_interno` |
+| `GET /relatorios` | Fase 4: `mensal` (12 meses), `comparativo` (mês atual × anterior, com `variacao_pct`) e `reincidencia` (`compradores`, `anuncios`). Filtros: período e loja |
+| `GET /excel` | Fase 4: planilha `.xlsx` com 7 abas. Mesmos filtros da lista |
 | `GET /:id/historico` | Histórico da ocorrência |
 | `GET /pdf` | PDF em lote, com os mesmos filtros da lista |
 | `GET /:id/pdf` | PDF de uma ocorrência. O arquivo se chama `<pedido>.pdf` |

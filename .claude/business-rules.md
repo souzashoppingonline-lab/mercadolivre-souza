@@ -719,3 +719,15 @@ Pedido do usuário: **toda alteração de estoque** no Telegram vem com vendas d
 - **Vermelho**: algum chip vermelho de saúde (worker sem sinal, token ML vencido, sem venda > 4 h no horário comercial, servidor no limite) **ou** pergunta do ML sem resposta há **mais de 25 min** **ou** sem venda há **mais de 35 min** das **6h às 23h** (v197.56, pedido do usuário; era 8h–22h) (pedidos do usuário, 07/12/2026; o chip "Última venda" segue 🟡 2 h / 🔴 4 h).
 - **Âmbar**: chip amarelo ou pergunta/chat esperando há mais de 15 min.
 - **Azul**: tudo em dia. Recalcula a cada atualização do painel (1 min). Detalhes em `frontend.md` (Tela Telegram).
+
+## Devoluções → Provas / Recuperação (v197.57)
+
+Regras completas em `devolucao-provas.md`. Resumo:
+- Um pedido tem uma ocorrência ativa.
+- Checklist de 7 itens: 6 obrigatórios para entrar em "Prova finalizada" ou "Contestação aberta" (o vídeo é opcional).
+- Prazo: o manual, senão o da reclamação no ML. Urgente ≤ 2 dias, atenção ≤ 5 dias.
+- Prejuízo confirmado é copiado para `returns.prejuizo`.
+- Índice de recuperação = recuperado ÷ (recuperado + prejuízo).
+- Exclusão sempre lógica.
+- Vídeo enviado é apagado após 3 meses (o oficial fica no Google Drive).
+- Lembrete toda sexta às 9h.

@@ -76,6 +76,7 @@ Variáveis de ambiente, dependências e configuração do processo HTTP: `.claud
 | Filas BullMQ, handlers de webhook, jobs agendados, bot Telegram | `.claude/workers.md` |
 | Agenda Trello (Kanban), TaskEngine, geração automática de cartões | `.claude/task-engine.md` |
 | Embalagem (bipagem de etiqueta, vídeo de conferência) | `.claude/embalagem.md` |
+| Devoluções → Provas / Recuperação (controle de perdas, PDF de contestação, prazos) | `.claude/devolucao-provas.md` |
 | WMS / FinanceEcom (visão, bipagem de kit, saídas Full — em conversa) | `.claude/wms.md` |
 | Extrato Bancário (OFX): importar extrato, categorias, mês a mês, IA | `.claude/extrato-ofx.md` |
 | Análise Tributária: Simples por empresa, vendas por estado, crédito de ICMS por fornecedor, fases planejadas | `.claude/analise-tributaria.md` |

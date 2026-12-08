@@ -1184,3 +1184,8 @@ O usuário pediu toast em todo lançamento do Financeiro. Já existiam 2 cópias
 - **3 travas independentes** (permissão no banco, parser do Postgres, transação READ ONLY/timeout/cursor): qualquer uma sozinha já barra a escrita indevida — testado.
 - **Tabela nova invisível por padrão** (sem default privileges): segurança > conveniência; rodar `02-permissoes.sql` de novo.
 - **Conector do chat do Claude por endereço secreto** (07/12, escolha do usuário) em vez de OAuth: o conector personalizado do claude.ai não manda cabeçalho; 2º token só para ele (revogável sem afetar o Claude Code), segredo fora dos logs do nginx.
+
+- **Provas de devolução: arquivos no VPS + link temporário assinado** (07/12, escolha do usuário) em vez do Supabase Storage. No plano grátis do Supabase cada arquivo tem limite de 50 MB e o total é 1 GB, e os vídeos estouram. O link do QR (HMAC + validade de 60 dias) não depende de login. Um link interno com login sempre funciona.
+- **Provas: exclusão lógica + histórico só de INSERT** (auditoria, "evita perda de informações"). A exceção é o vídeo enviado, apagado do disco após 3 meses por espaço, porque o oficial fica no Google Drive.
+- **Provas: checklist bloqueia só a transição para finalizada/contestação**, não a edição de prova já finalizada. Assim não trava correção de texto depois do chamado aberto.
+- **Provas: implementação em fases** (sequência do usuário). As sub-abas das fases futuras aparecem marcadas ("fase N") para mostrar o plano, sem funcionalidade pela metade.

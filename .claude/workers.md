@@ -212,3 +212,8 @@ Todo envio passa por `resendClient.sendEmail` (resumo diário/top vendas 06:10, 
 - Custo: ~3–6 GETs por loja/dia (50 anúncios por página) — rodada de 2 h ≈ 30 chamadas no total.
 
 **v197.55 — `health.checkMcpBloqueios` (setInterval 1 min)**: lê `/acessos` do MCP PostgreSQL local e avisa no Telegram (`tg_saude`, `tgNotifyForce`) 1× por IP bloqueado por token errado. Detalhes em `mcp-postgres.md`.
+
+## Devoluções → Provas (v197.57, `provasAlerta.js`)
+
+- `agendarSextaProvas`: roda todo dia às 09:00 e só envia na sexta (`tg_devolucoes`). Manda as provas finalizadas esperando chamado e a contagem de contestações abertas e de casos em análise.
+- `agendarLimpezaVideosProvas`: roda às 03:40 todo dia. Apaga do disco os vídeos enviados às Provas há mais de 90 dias. A linha fica marcada (`expurgado_em`) e o histórico registra a exclusão.

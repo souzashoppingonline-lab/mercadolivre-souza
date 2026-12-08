@@ -97,6 +97,10 @@ app.use('/api/financeiro/saldo-contas', require('./routes/saldoContas'));
 const devolucaoVideos = require('./routes/devolucaoVideos');
 app.use('/api/devolucao-videos', devolucaoVideos.router);
 app.use('/api/publico/video', devolucaoVideos.publicRouter);
+// Devoluções → Provas (v197.57): contestação item a item + PDF; link/QR público das evidências. Ver .claude/devolucao-provas.md.
+const devolucaoProvas = require('./routes/devolucaoProvas');
+app.use('/api/devolucao-provas', devolucaoProvas.router);
+app.use('/api/publico/prova', devolucaoProvas.publicRouter);
 // Tela Telegram (TV): mensagens copiadas do Telegram — com login ou link da TV (token). Ver .claude/frontend.md.
 const telegramTela = require('./routes/telegramTela');
 app.use('/api/telegram-tela', telegramTela.router);

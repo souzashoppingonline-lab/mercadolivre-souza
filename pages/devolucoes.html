@@ -103,6 +103,10 @@
     .dev-mini-table tr:last-child td { border-bottom: none; }
     .dev-mini-table .taxa-alta { color: var(--red); font-weight: 700; }
     .dev-mini-table .taxa-baixa { color: var(--green); }
+    .pv-tabs{display:flex;gap:6px;margin-bottom:16px;border-bottom:1px solid var(--border);overflow-x:auto}
+    .pv-tab{background:none;border:0;border-bottom:3px solid transparent;color:var(--text-muted);padding:10px 16px;font-weight:700;font-size:.9rem;cursor:pointer;min-height:44px;display:flex;align-items:center;gap:8px;white-space:nowrap;transition:color .2s}
+    .pv-tab.on{color:var(--text-main);border-bottom-color:var(--primary)}
+    .pv-tab .n{background:var(--red);color:#fff;border-radius:999px;font-size:.7rem;padding:1px 7px}
   </style>
 </head>
 <body>
@@ -111,6 +115,13 @@
   <main class="main-content">
     <div id="app-topbar"></div>
     <div class="content-area">
+
+      <!-- Abas: Devoluções (lista do ML) | Provas / Recuperação (controle de perdas — js/devolucaoProvas.js) -->
+      <div class="pv-tabs" role="tablist">
+        <button class="pv-tab on ss-press" role="tab" id="tabDev" onclick="trocarAbaDev('devolucoes')"><i class="fas fa-rotate-left"></i> Devoluções</button>
+        <button class="pv-tab ss-press" role="tab" id="tabProvas" onclick="trocarAbaDev('provas')"><i class="fas fa-shield-halved"></i> Provas / Recuperação <span class="n" id="pvBadge" hidden></span></button>
+      </div>
+      <div id="abaDevolucoes">
 
       <div class="filters-row" style="margin-bottom:16px">
         <div class="search-box" style="flex:1;max-width:400px">
@@ -249,6 +260,8 @@
           </table>
         </div>
       </div>
+      </div><!-- /abaDevolucoes -->
+      <div id="abaProvas" hidden></div>
     </div>
   </main>
 </div>
@@ -303,6 +316,9 @@
 <script src="../js/layout.js"></script>
 <script src="../js/sidebar.js"></script>
 <script src="../js/videoOverlay.js"></script>
+<script src="../js/toast.js"></script>
+<script src="../js/ux.js"></script>
+<script src="../js/devolucaoProvas.js"></script>
 <script>
 const fmt  = v => new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(v||0);
 const fmtD = d => d ? new Date(d).toLocaleDateString('pt-BR') : '—';
@@ -1323,6 +1339,19 @@ WS.on('devolucoes_sync_done', p => {
 });
 WS.on('_connected', () => { const el=document.getElementById('wsStatus'); if(el) el.innerHTML='<i class="fas fa-circle" style="color:var(--green);font-size:8px"></i> ao vivo'; });
 load();
+
+// Abas Devoluções | Provas / Recuperação — lembra a última aba (#provas) para voltar nela.
+function trocarAbaDev(aba) {
+  const provas = aba === 'provas';
+  document.getElementById('abaDevolucoes').hidden = provas;
+  document.getElementById('abaProvas').hidden = !provas;
+  document.getElementById('tabDev').classList.toggle('on', !provas);
+  document.getElementById('tabProvas').classList.toggle('on', provas);
+  history.replaceState(null, '', provas ? '#provas' : location.pathname + location.search);
+  if (provas) ProvasDev.iniciar();
+}
+if (location.hash.startsWith('#provas')) trocarAbaDev('provas');
+else ProvasDev.contarPendencias();
 </script>
 </body>
 </html>

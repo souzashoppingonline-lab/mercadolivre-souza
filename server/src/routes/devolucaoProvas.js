@@ -1,7 +1,7 @@
 // Devoluções → aba "Provas / Recuperação" (v197.57, pedido do usuário 07/12/2026: "estamos perdendo muito dinheiro em devolução").
 // Monta, item a item, a contestação de cada devolução: contraprova, o que houve, evidências (fotos/vídeos/documentos
 // com legenda), status e o dinheiro (prejuízo confirmado / recuperado) + indicadores e PDF para enviar ao ML.
-// Fase 4: /relatorios (mês a mês + reincidência) e /excel. Montado em /api/devolucao-provas (login) e /api/publico/prova (link/QR do PDF, sem login — token + assinatura com validade).
+// Fase 5: /:id/ia (Análise IA, provasIa.js). Fase 4: /relatorios (mês a mês + reincidência) e /excel. Montado em /api/devolucao-provas (login) e /api/publico/prova (link/QR do PDF, sem login — token + assinatura com validade).
 // Tabelas devolucao_provas / devolucao_prova_anexos (migrate-v144.sql). Regras puras em ../provasRegras.js,
 // PDF em ../provaPdf.js. Só banco — nada chama a API do ML. Ver .claude/devolucao-provas.md.
 const express = require('express');
@@ -133,8 +133,11 @@ const SELECT_LISTA = `
   SELECT pv.*, s.nickname AS loja, ${PRAZO_EFETIVO} AS prazo_efetivo,
          COALESCE(a.fotos, 0) AS fotos, COALESCE(a.videos, 0) AS videos, COALESCE(a.documentos, 0) AS documentos, a.capa,
          (SELECT count(*)::int FROM returns rr JOIN orders oo ON oo.ml_id = rr.order_id
-           WHERE pv.comprador IS NOT NULL AND oo.buyer_nickname = pv.comprador AND rr.order_id <> pv.order_id) AS reincidencia_comprador
+           WHERE pv.comprador IS NOT NULL AND oo.buyer_nickname = pv.comprador AND rr.order_id <> pv.order_id) AS reincidencia_comprador,
+         ia.prob AS ia_prob, ia.created_at AS ia_em
     FROM devolucao_provas pv
+    LEFT JOIN LATERAL (SELECT (resultado->>'probabilidade_documentacao_completa')::int AS prob, created_at FROM devolucao_prova_ia
+                        WHERE prova_id = pv.id ORDER BY created_at DESC LIMIT 1) ia ON true
     LEFT JOIN stores s ON s.id = pv.store_id
     LEFT JOIN LATERAL (
       SELECT count(*) FILTER (WHERE tipo = 'foto') AS fotos, count(*) FILTER (WHERE tipo = 'video') AS videos,
@@ -459,6 +462,56 @@ router.get('/:id(\\d+)', async (req, res) => {
     o.link_validade_dias = LINK_DIAS;
     res.json(o);
   } catch (e) { erro(res, 'GET /:id', e); }
+});
+
+// ── Análise IA (fase 5) ─────────────────────────────────────────────────────────────────────────────
+// POST /:id/ia → chama a IA com os fatos registrados + até 4 fotos; o código confere a resposta (provasIa.posProcessar)
+// e guarda cada análise em devolucao_prova_ia. GET /:id/ia → últimas análises. Sem ANTHROPIC_API_KEY → 503 claro.
+router.get('/:id(\\d+)/ia', async (req, res) => {
+  try {
+    const { rows } = await pool.query(
+      `SELECT id, resultado, checklist, fotos_enviadas, modelo, usuario, created_at FROM devolucao_prova_ia
+        WHERE prova_id = $1 ORDER BY created_at DESC LIMIT 5`, [req.params.id]);
+    res.json({ itens: rows, configurada: require('../ai/llm').isConfigured() });
+  } catch (e) { erro(res, 'GET /:id/ia', e); }
+});
+router.post('/:id(\\d+)/ia', async (req, res) => {
+  const llm = require('../ai/llm');
+  const provasIa = require('../provasIa');
+  try {
+    if (!llm.isConfigured()) return res.status(503).json({ error: 'IA não configurada — defina ANTHROPIC_API_KEY no .env do servidor e reinicie.' });
+    const { rows } = await pool.query(`${SELECT_LISTA} WHERE pv.id = $1 AND pv.apagado_em IS NULL`, [req.params.id]);
+    if (!rows.length) return res.status(404).json({ error: 'ocorrência não encontrada' });
+    const p = comDatasTexto(rows[0]);
+    const [{ rows: anexos }, { rows: recl }, { rows: hist }] = await Promise.all([
+      pool.query(`SELECT tipo, mime, file_path, legenda FROM devolucao_prova_anexos WHERE prova_id = $1 AND apagado_em IS NULL ORDER BY ordem, id`, [p.id]),
+      pool.query(`SELECT COALESCE(cr.detail, r.reason) AS motivo, r.status, r.amount AS valor,
+                         to_char(r.date AT TIME ZONE 'America/Sao_Paulo', 'DD/MM/YYYY') AS data
+                    FROM returns r LEFT JOIN claim_reasons cr ON cr.id = r.reason
+                   WHERE ($1::text IS NOT NULL AND r.claim_id = $1) OR r.order_id = $2 ORDER BY r.date DESC NULLS LAST LIMIT 1`, [p.claim_id, p.order_id]),
+      p.claim_id ? pool.query(`SELECT to_char(created_at AT TIME ZONE 'America/Sao_Paulo', 'DD/MM HH24:MI') || ' — ' || COALESCE(description, event_type) AS d
+                                  FROM claim_history WHERE claim_id = $1 ORDER BY created_at LIMIT 15`, [p.claim_id]) : { rows: [] },
+    ]);
+    const { conteudo, checklist, fotosEnviadas } = provasIa.montarConteudo(p, anexos,
+      { reclamacao: recl[0], historicoMl: hist.map((h) => h.d), reincidencia: Number(p.reincidencia_comprador) || 0 });
+    const texto = await llm.complete({
+      system: provasIa.SISTEMA, user: conteudo, maxTokens: 8000, model: provasIa.MODELO, feature: 'devolucao_provas',
+      extra: { output_config: { effort: 'medium', format: { type: 'json_schema', schema: provasIa.SCHEMA } } },
+    });
+    let bruto;
+    try { bruto = JSON.parse(texto); } catch (_) { throw new Error('A IA devolveu uma resposta incompleta. Tente de novo.'); }
+    const resultado = provasIa.posProcessar(bruto, checklist);
+    const usuario = usuarioDe(req);
+    const { rows: [salvo] } = await pool.query(
+      `INSERT INTO devolucao_prova_ia (prova_id, resultado, checklist, fotos_enviadas, modelo, usuario) VALUES ($1,$2,$3,$4,$5,$6)
+       RETURNING id, resultado, checklist, fotos_enviadas, modelo, usuario, created_at`,
+      [p.id, JSON.stringify(resultado), JSON.stringify(checklist), fotosEnviadas, provasIa.MODELO, usuario]);
+    await registrar(pool, p.id, 'ia', `Análise da IA: documentação ${resultado.probabilidade_documentacao_completa}% completa`, { usuario });
+    res.json(salvo);
+  } catch (e) {
+    if (e.code === 'AI_NOT_CONFIGURED') return res.status(503).json({ error: e.message });
+    erro(res, 'POST /:id/ia', e);
+  }
 });
 
 // Histórico do pedido: auditoria + chamados, do mais novo ao mais antigo.

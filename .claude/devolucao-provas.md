@@ -15,7 +15,7 @@ Não é só um arquivo de fotos.
 | 2 | PDF com fotos + filtros por período | **feito** |
 | 3 | Status e prejuízos | **feito** |
 | 4 | Painel financeiro e relatórios | **feito**: sub-aba Relatórios com comparativo, mês a mês, reincidência e Excel |
-| 5 | IA para análise e contraprova | pendente |
+| 5 | IA para análise e contraprova | **feito**: sub-aba Análise IA + bloco no painel (`provasIa.js`, migrate-v145) |
 | 6 | Integração com pedidos do ML | feito via banco (autopreenchimento + prazo da reclamação) |
 | 7 | Alertas e automações | parcial: lembrete de sexta 9h e retenção de vídeos. Falta alerta de prazo no Telegram |
 
@@ -29,7 +29,8 @@ Não é só um arquivo de fotos.
 | Regras puras | `server/src/provasRegras.js` (testado em `test/provas.test.js`) |
 | PDF | `server/src/provaPdf.js` (pdfkit + qrcode) |
 | Jobs | `server/src/provasAlerta.js`: sexta 9h e limpeza de vídeos 03:40, agendados no `worker.js` |
-| Tabelas | `devolucao_provas`, `devolucao_prova_anexos`, `devolucao_prova_historico` (`migrate-v144.sql`, ver `database.md`) |
+| Tabelas | `devolucao_provas`, `devolucao_prova_anexos`, `devolucao_prova_historico` (`migrate-v144.sql`) e `devolucao_prova_ia` (`migrate-v145.sql`), ver `database.md` |
+| IA | `server/src/provasIa.js`: fatos, esquema, prompt e conferência da resposta |
 
 Nada chama a API do ML. O prazo da reclamação é lido de `returns.raw_data`, que o sync de claims já grava.
 
@@ -42,7 +43,8 @@ Nada chama a API do ML. O prazo da reclamação é lido de `returns.raw_data`, q
 | **Prejuízos** | Prejuízo, recuperado, saldo e **índice de recuperação** (geral, por loja e por produto) + prejuízo por motivo |
 | **Pendências e prazos** | Os 4 cartões, prazos das ocorrências abertas (da mais urgente) e reclamações abertas com prazo **sem prova** |
 | **Relatórios** | Comparativo mês atual × anterior (6 cartões com ▲/▼ em verde ou vermelho conforme o lado bom); mês a mês de 12 meses (devoluções ML, ocorrências, % documentado, contestações, prejuízo, recuperado, saldo, índice); compradores reincidentes (2+ devoluções no período); anúncios com devolução repetida; botão **Excel** |
-| Análise IA, Configurações | Marcadas "fase 5/7". Explicam o que vem |
+| **Análise IA** | Ocorrências abertas do período (a mais urgente primeiro), com a última % e o botão Analisar/Ver análise, que abre o painel no bloco da IA |
+| Configurações | Marcada "fase 7". Explica o que vem |
 
 O cadastro abre num painel lateral com estes blocos:
 - checklist ao vivo;
@@ -51,6 +53,44 @@ O cadastro abre num painel lateral com estes blocos:
 - evidências;
 - financeiro/situação;
 - histórico e chamados.
+
+## Análise IA (fase 5)
+
+`POST /:id/ia` lê a ocorrência gravada e devolve 5 coisas:
+- argumentação para a contestação;
+- evidências que faltam;
+- inconsistências no relato do comprador, cada uma com a base (o fato que mostra a contradição);
+- texto profissional para o ML;
+- % de a **documentação** estar completa.
+
+**Como a resposta é montada** (`server/src/provasIa.js`)
+- **Modelo**: `claude-opus-5-5`, trocável por `PROVAS_IA_MODEL`, com `effort: medium`.
+- **JSON garantido** por structured outputs (`output_config.format` com o `SCHEMA`).
+- **Chamada** pelo cliente compartilhado `ai/llm.js`. O custo vai para `ai_usage_log` com `feature = 'devolucao_provas'`. Sem `ANTHROPIC_API_KEY` → 503 e aviso no painel.
+- **O que a IA recebe**:
+  - os campos da ocorrência e o motivo/situação da reclamação no ML (`returns` + `claim_reasons`);
+  - o `claim_history` da reclamação;
+  - a reincidência do comprador;
+  - as evidências (tipo e legenda) e o checklist;
+  - até **4 fotos** JPEG/PNG de até 3,5 MB.
+
+**Regra do usuário: "não inventar fatos nem garantir vitória"**
+1. O prompt (`SISTEMA`) proíbe inventar e prometer. Inconsistência só vale com base citada. A % é de documentação, não de ganhar.
+2. O código confere a resposta (`posProcessar`):
+   - % entre 0 e 100;
+   - **teto = fração dos obrigatórios do checklist cumprida** quando falta algo, e mostra o alerta "limitado a X%";
+   - os itens que faltam no checklist sempre entram em "evidências que faltam";
+   - regex `PROMESSA` (garantir, com certeza, vamos ganhar…) gera o alerta vermelho "Revise antes de enviar".
+
+**Onde fica guardada**
+- Cada análise vai para `devolucao_prova_ia`; não sobrescreve as anteriores.
+- O histórico ganha uma linha do tipo `ia`.
+- A lista mostra a última % (`ia_prob`/`ia_em`).
+
+**No painel**
+- Um medidor com a %.
+- "Copiar texto" e "Usar como contraprova", que preenche o campo; a pessoa revisa e salva.
+- A IA lê o que está **gravado**: com evidências na fila, pede para salvar antes.
 
 ## Excel (fase 4)
 

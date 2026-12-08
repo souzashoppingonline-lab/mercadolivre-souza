@@ -540,6 +540,7 @@ Lê só o banco. O detalhe está em `devolucao-provas.md`.
 | `GET /indicadores` | KPIs, `indice_recuperacao`, `por_loja`/`por_produto` (com `indice`), `por_motivo`, `mensal`, `anuncios_devolucao`, `sem_prova` e `sucesso_contestacao` |
 | `GET /buscar-pedido/:num` | Autopreenche pelo pedido, pack ou envio. Traz SKU, comprador, prazo do ML, `prova_existente`, `reincidencia_comprador` e `devolucoes_anuncio_90d` |
 | `GET /:id` | Uma ocorrência. Cada anexo traz `link_publico` (temporário) e `link_interno` |
+| `GET /:id/ia` | Últimas 5 análises da IA + `configurada` (se há `ANTHROPIC_API_KEY`) |
 | `GET /relatorios` | Fase 4: `mensal` (12 meses), `comparativo` (mês atual × anterior, com `variacao_pct`) e `reincidencia` (`compradores`, `anuncios`). Filtros: período e loja |
 | `GET /excel` | Fase 4: planilha `.xlsx` com 7 abas. Mesmos filtros da lista |
 | `GET /:id/historico` | Histórico da ocorrência |
@@ -554,6 +555,7 @@ Lê só o banco. O detalhe está em `devolucao-provas.md`.
 | `POST /` | Cria. Pedido já documentado → 409 `{prova_existente}`. Finalizar com checklist incompleto → 400 |
 | `PATCH /:id` | Atualiza. Grava a auditoria e mantém `analisado_por` |
 | `DELETE /:id` | Exclusão lógica |
+| `POST /:id/ia` | Fase 5: gera a análise da IA (Opus 5.5, structured outputs, até 4 fotos) e guarda em `devolucao_prova_ia`. Sem chave → 503 |
 | `POST /:id/historico` | Registra `{tipo:'chamado'\|'nota', chamado_numero, descricao}` |
 | `POST /:id/anexos` | multipart `arquivos` + `legendas`/`tipos` em JSON. Até 20 arquivos de 300 MB |
 | `PATCH /anexos/:aid` | Troca a legenda |

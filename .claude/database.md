@@ -1000,3 +1000,7 @@ Detalhes em `devolucao-provas.md`.
 **`relatorio_anuncios(p_de date, p_ate date, p_store bigint)`**: função SQL STABLE, relatório por anúncio. É a fonte única da sub-aba Anúncios e do MCP. Colunas descritas em `devolucao-provas.md`.
 
 **`vw_anuncio_problemas`**: últimos 90 dias, só com `pontos > 0`.
+
+### `devolucao_provas.intervencao_em` — v150
+
+Data da 1ª ação de uma pessoa na ocorrência. NULL + `criado_por='sistema'` = criada pelo sistema e ainda intocada; ela fica na lista "sem prova". A migration preenche o retroativo e cria o índice parcial `idx_devprovas_aguardando`.

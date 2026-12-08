@@ -279,7 +279,7 @@
             ${Object.entries(ST).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('')}</select>
           <select id="pvMotivoF" onchange="ProvasDev.filtrar()"><option value="">Todos os motivos</option></select>
           <select id="pvPendF" onchange="ProvasDev.filtrar()"><option value="">Todas</option><option value="incompletas">Provas incompletas</option>
-            <option value="urgentes">Prazo próximo / vencido</option><option value="aguardando">Aguardando resultado</option><option value="prejuizo_sem_contestacao">Prejuízo sem contestação</option><option value="encerradas_ml">Encerradas no ML (confirmar)</option></select>
+            <option value="urgentes">Prazo próximo / vencido</option><option value="aguardando">Aguardando resultado</option><option value="prejuizo_sem_contestacao">Prejuízo sem contestação</option><option value="encerradas_ml">Encerradas no ML (confirmar)</option><option value="aguardando_voce">Criadas pelo sistema — sem prova</option></select>
           <input type="search" id="pvBusca" placeholder="Pedido, SKU, anúncio, comprador…" style="min-width:180px;flex:1" oninput="ProvasDev.buscar()">
           <button class="pv-btn alvo-fitts ss-press" id="pvBtnLote" disabled onclick="ProvasDev.pdfSelecionadas()"><i class="fas fa-file-pdf"></i> <span>PDF das marcadas</span></button>
           <button class="pv-btn alvo-fitts ss-press" onclick="ProvasDev.pdfPeriodo()" title="Todas as ocorrências do filtro, cada uma em página nova"><i class="fas fa-file-arrow-down"></i> PDF do filtro</button>
@@ -509,7 +509,7 @@
       <thead><tr><th>Pedido</th><th>Anúncio / motivo</th><th class="num">Valor</th><th></th></tr></thead><tbody>
       ${sp.slice(0, 12).map((r) => `<tr><td><code>${esc(r.order_id)}</code>${btnCopiar(r.order_id)}${lojaTag(r.loja)}<span class="pv-mot">${dataBR(r.data)} · ${r.status === 'opened' ? '<b style="color:#f59e0b">aberta</b>' : r.status === 'closed' ? 'encerrada' : esc(r.status || '')}</span></td>
         <td class="trunc" title="${esc(r.titulo || '')}">${esc(r.titulo || '—')}<span class="pv-mot">${esc(r.motivo || '')}</span></td><td class="num">${BRL(r.amount)}</td>
-        <td><button class="pv-btn ss-press" style="padding:5px 10px;min-height:34px;font-size:.76rem" onclick="ProvasDev.documentar('${esc(r.order_id)}')"><i class="fas fa-plus"></i> Documentar</button></td></tr>`).join('')}</tbody></table>`;
+        <td><button class="pv-btn ss-press" style="padding:5px 10px;min-height:34px;font-size:.76rem" onclick="${r.prova_id ? `ProvasDev.abrir(${r.prova_id})` : `ProvasDev.documentar('${esc(r.order_id)}')`}"><i class="fas fa-plus"></i> Documentar</button></td></tr>`).join('')}</tbody></table>`;
   }
 
   // Prejuízos: índice de recuperação por loja/produto + prejuízo por motivo
@@ -700,7 +700,7 @@
     document.getElementById('pvSemProvaPrazo').innerHTML = !sp.length ? '<div class="pv-ajuda">Nenhuma reclamação aberta com prazo sem prova. ✅</div>' : `<table class="pv-mini ss-linhas">
       <thead><tr><th>Pedido</th><th>Prazo</th><th></th></tr></thead><tbody>
       ${sp.map((r) => `<tr class="${r.prazo && ['vencido', 'urgente'].includes(r.prazo.nivel) ? 'urgente' : ''}"><td><code>${esc(r.order_id)}</code>${btnCopiar(r.order_id)}${lojaTag(r.loja)}<span class="pv-mot trunc" style="max-width:220px" title="${esc(r.titulo || '')}">${esc(r.titulo || '')} · ${esc(r.motivo || '')}</span></td>
-        <td>${prazoBadge(r.prazo)}</td><td><button class="pv-btn pri ss-press" style="padding:5px 10px;min-height:34px;font-size:.76rem" onclick="ProvasDev.documentar('${esc(r.order_id)}')"><i class="fas fa-plus"></i> Documentar</button></td></tr>`).join('')}</tbody></table>`;
+        <td>${prazoBadge(r.prazo)}</td><td><button class="pv-btn pri ss-press" style="padding:5px 10px;min-height:34px;font-size:.76rem" onclick="${r.prova_id ? `ProvasDev.abrir(${r.prova_id})` : `ProvasDev.documentar('${esc(r.order_id)}')`}" title="${r.prova_id ? 'Ocorrência já aberta pelo sistema — completar a prova' : 'Abrir ocorrência'}"><i class="fas fa-plus"></i> Documentar</button></td></tr>`).join('')}</tbody></table>`;
   }
 
   // Rotina de sexta-feira (pedido do usuário): 5 passos clicáveis. Na sexta fica destacada em âmbar.
@@ -740,7 +740,7 @@
           <td onclick="event.stopPropagation()"><input type="checkbox" ${sel ? 'checked' : ''} onchange="ProvasDev.marcar('${o.id}', this.checked)" aria-label="Marcar pedido ${esc(o.order_id)}"></td>
           <td><code>${esc(o.order_id)}</code>${btnCopiar(o.order_id)}<span class="pv-mot">${esc(o.loja || '—')} · ${dataBR(o.data_ocorrencia)}</span>${o.reincidencia_comprador ? `<span class="pv-mot" style="color:#f59e0b" title="Este comprador tem outras devoluções"><i class="fas fa-repeat"></i> reincidente (${o.reincidencia_comprador})</span>` : ''}</td>
           <td><div class="pv-anun">${o.capa ? `<img class="pv-capa" loading="lazy" src="${DB.anexoProvaUrl(o.capa)}" alt="">` : ''}<div style="min-width:0"><div class="pv-tit" title="${esc(o.titulo || '')}">${esc(o.titulo || '—')}</div><span class="pv-mot">${esc(o.motivo_label || 'sem motivo')}${o.sku ? ` · SKU ${esc(o.sku)}` : ''}</span></div></div></td>
-          <td>${chip(o.status)}${o.ml_resultado && !FECHADOS.includes(o.status) ? ` <span class="pv-chip" style="--c:#22c55e" title="${esc(o.ml_resultado.explicacao)}"><i class="fas fa-flag-checkered"></i>ML encerrou</span>` : ''}${o.afetou_reputacao === 'sim' ? ' <span class="pv-chip" style="--c:#ef4444" title="Afetou a reputação"><i class="fas fa-star-half-stroke"></i>reputação</span>' : ''}</td>
+          <td>${chip(o.status)}${o.aguardando_intervencao ? ' <span class="pv-chip" style="--c:#94a3b8" title="Criada pelo sistema a partir da reclamação — ninguém mexeu ainda"><i class="fas fa-robot"></i>aguardando você</span>' : ''}${o.ml_resultado && !FECHADOS.includes(o.status) ? ` <span class="pv-chip" style="--c:#22c55e" title="${esc(o.ml_resultado.explicacao)}"><i class="fas fa-flag-checkered"></i>ML encerrou</span>` : ''}${o.afetou_reputacao === 'sim' ? ' <span class="pv-chip" style="--c:#ef4444" title="Afetou a reputação"><i class="fas fa-star-half-stroke"></i>reputação</span>' : ''}</td>
           <td>${prazoBadge(o.prazo)}</td><td>${ckBadge(o.checklist)}</td>
           <td class="tbl-num"><span style="color:${o.status === 'prejuizo_confirmado' ? 'var(--red)' : 'inherit'}">${o.prejuizo != null ? BRL(o.prejuizo) : '—'}</span>${o.valor_recuperado ? `<span class="pv-mot" style="color:#22c55e;font-weight:700">+${BRL(o.valor_recuperado)}</span>` : ''}</td>
           <td><span class="pv-evid"><span title="Fotos"><i class="fas fa-image"></i> ${o.fotos}</span><span title="Vídeos"><i class="fas fa-video"></i> ${o.videos}</span><span title="Documentos"><i class="fas fa-file-lines"></i> ${o.documentos}</span></span></td>

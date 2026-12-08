@@ -272,3 +272,12 @@ Primeiro retrato da produção (90 dias, 08/12): Jogo 12 Xícaras Porcelana MLB7
 - Ícone 📋 ao lado de todo nº de pedido: lista de Provas, Prazos, Reclamações sem prova, Devoluções sem prova, Análise IA e o título do painel da ocorrência.
 - O clique copia para a área de transferência (com fallback para navegador antigo), mostra ✓ verde por 1,4 s e um toast.
 - O clique não abre a linha (`btnCopiar`, `ProvasDev.copiarPedido`).
+
+**Ocorrência do sistema só "entra" depois que alguém intervém** (v150, pedido do usuário 08/12/2026)
+- Uma ocorrência criada pelo sistema (`criado_por='sistema'`) com `intervencao_em` nulo fica em **"Reclamações com prazo e sem prova"** (e em "Devoluções sem prova" da Visão geral). Lá, o botão **Documentar abre a ocorrência que já existe**, em vez de criar outra.
+- Ela **não** entra em "Prazos das ocorrências abertas" nem nos cartões incompletas/urgentes da central. Na lista de Provas aparece com o selo "🤖 aguardando você"; o filtro de pendência "Criadas pelo sistema — sem prova" mostra só essas.
+- **Intervir** = qualquer ação de pessoa: salvar (PATCH, mesmo sem mudança), enviar ou remover evidência, trocar legenda, chamado/nota, IA, erro de anúncio ligado à prova. Tudo passa por `registrar()` na rota, que marca `intervencao_em`.
+- Os jobs do sistema gravam o histórico direto e **não** contam como intervenção.
+- Ocorrência criada à mão já nasce com `intervencao_em`.
+- Retroativo na v150: criada por pessoa recebe a data de criação; criada pelo sistema recebe a 1ª ação de pessoa no histórico.
+- Alertas de prazo no Telegram e a rotina de sexta continuam incluindo essas ocorrências, porque são urgentes do mesmo jeito.

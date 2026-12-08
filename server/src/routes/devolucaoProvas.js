@@ -69,10 +69,11 @@ function filtro(q) {
              OR pv.item_id ILIKE $${p.length} OR pv.comprador ILIKE $${p.length})`);
   }
   // Central de pendências ("incompletas" depende do checklist → filtrada em JS na lista, aqui só tira as fechadas)
-  if (q.pendencia === 'urgentes') w.push(`pv.status NOT IN ${FECH_SQL} AND ${PRAZO_EFETIVO} <= now() + interval '2 days'`);
+  if (q.pendencia === 'urgentes') w.push(`pv.status NOT IN ${FECH_SQL} AND ${PRAZO_EFETIVO} <= now() + interval '2 days' AND NOT ${SQL_AGUARDANDO}`);
   if (q.pendencia === 'aguardando') w.push(`pv.status = 'contestacao_aberta'`);
   if (q.pendencia === 'prejuizo_sem_contestacao') w.push(`pv.status = 'prejuizo_confirmado' AND pv.contestacao_em IS NULL`);
-  if (q.pendencia === 'incompletas') w.push(`pv.status NOT IN ${FECH_SQL}`);
+  if (q.pendencia === 'incompletas') w.push(`pv.status NOT IN ${FECH_SQL} AND NOT ${SQL_AGUARDANDO}`);
+  if (q.pendencia === 'aguardando_voce') w.push(SQL_AGUARDANDO);
   if (q.pendencia === 'encerradas_ml') w.push(`pv.status NOT IN ${FECH_SQL} AND pv.ml_resultado IS NOT NULL`);
   return { where: 'WHERE ' + w.join(' AND '), params: p };
 }
@@ -102,15 +103,21 @@ function enriquecer(r, motivos = MOTIVOS) {
   p.checklist = checklistProva(p, { fotos: Number(r.fotos || 0), videos: Number(r.videos || 0) });
   p.prazo = FECHADOS.includes(p.status) ? null : situacaoPrazo(r.prazo_efetivo);
   p.motivo_label = p.motivo ? (motivos[p.motivo] || p.motivo) : null;
+  p.aguardando_intervencao = r.criado_por === 'sistema' && !r.intervencao_em;
   return p;
 }
 
 // Histórico/auditoria: só INSERT. `client` pode ser o pool ou a transação.
-function registrar(client, provaId, tipo, descricao, { dados = null, chamado = null, usuario = null } = {}) {
-  return client.query(
+// Toda chamada daqui é AÇÃO DE PESSOA (os jobs do sistema gravam o histórico direto em provasAlerta.js) → marca a
+// 1ª intervenção: a ocorrência criada pelo sistema sai de "Reclamações com prazo e sem prova" (v150).
+async function registrar(client, provaId, tipo, descricao, { dados = null, chamado = null, usuario = null } = {}) {
+  await client.query(
     `INSERT INTO devolucao_prova_historico (prova_id, tipo, descricao, chamado_numero, dados, usuario) VALUES ($1,$2,$3,$4,$5,$6)`,
     [provaId, tipo, descricao || null, chamado, dados ? JSON.stringify(dados) : null, usuario]);
+  await client.query(`UPDATE devolucao_provas SET intervencao_em = COALESCE(intervencao_em, now()) WHERE id = $1`, [provaId]);
 }
+// Ocorrência criada pelo sistema que ninguém tocou ainda → continua na lista "sem prova" (pedido do usuário, 08/12).
+const SQL_AGUARDANDO = `(pv.criado_por = 'sistema' AND pv.intervencao_em IS NULL)`;
 
 // ── Motivos padronizados (v146): listar e cadastrar novo ─────────────────────────────────────────────
 router.get('/motivos', async (req, res) => {
@@ -321,15 +328,19 @@ router.get('/pendencias', async (req, res) => {
                     FROM devolucao_provas WHERE apagado_em IS NULL`),
       pool.query(`SELECT * FROM (
                     SELECT r.order_id, r.claim_id, COALESCE(o.title, r.title) AS titulo, s.nickname AS loja, r.amount,
-                           COALESCE(cr.detail, r.reason) AS motivo, ${prazoMl('r.claim_id')} AS prazo_ml
+                           COALESCE(cr.detail, r.reason) AS motivo, ${prazoMl('r.claim_id')} AS prazo_ml,
+                           (SELECT pv.id FROM devolucao_provas pv WHERE pv.order_id = r.order_id AND pv.apagado_em IS NULL LIMIT 1) AS prova_id
                       FROM returns r LEFT JOIN orders o ON o.ml_id = r.order_id
                       LEFT JOIN stores s ON s.id = COALESCE(o.store_id, r.store_id) LEFT JOIN claim_reasons cr ON cr.id = r.reason
                      WHERE r.status = 'opened' AND r.order_id IS NOT NULL
-                       AND NOT EXISTS (SELECT 1 FROM devolucao_provas pv WHERE pv.order_id = r.order_id AND pv.apagado_em IS NULL)) x
+                       AND NOT EXISTS (SELECT 1 FROM devolucao_provas pv WHERE pv.order_id = r.order_id AND pv.apagado_em IS NULL
+                                          AND NOT ${SQL_AGUARDANDO})) x
                    WHERE prazo_ml IS NOT NULL ORDER BY prazo_ml LIMIT 50`),
     ]);
     const motivos = await carregarMotivos();
-    const lista = abertas.rows.map((r) => enriquecer(r, motivos));
+    // Só entram nos cartões/prazos as ocorrências em que alguém já interveio; as criadas pelo sistema e ainda
+    // intocadas ficam em "Reclamações com prazo e sem prova" (semProva, abaixo).
+    const lista = abertas.rows.map((r) => enriquecer(r, motivos)).filter((p) => !p.aguardando_intervencao);
     const incompletas = lista.filter((p) => !p.checklist.completa);
     const urgentes = lista.filter((p) => p.prazo && ['vencido', 'urgente'].includes(p.prazo.nivel));
     const semProvaComPrazo = semProva.rows.map((r) => ({ ...r, prazo: situacaoPrazo(r.prazo_ml) }));
@@ -411,11 +422,13 @@ router.get('/indicadores', async (req, res) => {
          /^\d+$/.test(req.query.store_id || '') ? req.query.store_id : null]),
       // Devoluções do período SEM ocorrência documentada (o que ainda falta contestar), abertas primeiro.
       pool.query(`SELECT r.order_id, COALESCE(o.title, r.title) AS titulo, s.nickname AS loja, COALESCE(cr.detail, r.reason) AS motivo,
-                         r.status, r.amount, r.claim_id, to_char(r.date AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM-DD') AS data
+                         r.status, r.amount, r.claim_id, to_char(r.date AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM-DD') AS data,
+                         (SELECT pv.id FROM devolucao_provas pv WHERE pv.order_id = r.order_id AND pv.apagado_em IS NULL LIMIT 1) AS prova_id
                     FROM returns r LEFT JOIN orders o ON o.ml_id = r.order_id LEFT JOIN stores s ON s.id = COALESCE(o.store_id, r.store_id)
                     LEFT JOIN claim_reasons cr ON cr.id = r.reason
                    WHERE r.order_id IS NOT NULL
-                     AND NOT EXISTS (SELECT 1 FROM devolucao_provas pv WHERE pv.order_id = r.order_id AND pv.apagado_em IS NULL) ${wDevSql}
+                     AND NOT EXISTS (SELECT 1 FROM devolucao_provas pv WHERE pv.order_id = r.order_id AND pv.apagado_em IS NULL
+                                        AND NOT ${SQL_AGUARDANDO}) ${wDevSql}
                    ORDER BY (r.status = 'opened') DESC, r.date DESC LIMIT 30`, totalDevParams),
     ]);
     const t = tot.rows[0];
@@ -740,8 +753,8 @@ router.post('/', async (req, res) => {
     const usuario = usuarioDe(req);
     await client.query('BEGIN');
     const { rows } = await client.query(
-      `INSERT INTO devolucao_provas (${COLS.join(', ')}, criado_por, atualizado_por, analisado_por)
-       VALUES (${COLS.map((_, i) => `$${i + 1}`).join(', ')}, $${COLS.length + 1}, $${COLS.length + 1}, $${COLS.length + 2}) RETURNING *`,
+      `INSERT INTO devolucao_provas (${COLS.join(', ')}, criado_por, atualizado_por, analisado_por, intervencao_em)
+       VALUES (${COLS.map((_, i) => `$${i + 1}`).join(', ')}, $${COLS.length + 1}, $${COLS.length + 1}, $${COLS.length + 2}, now()) RETURNING *`,
       [...COLS.map((c) => dados[c] ?? null), usuario, EXIGE_CHECKLIST.includes(dados.status) ? usuario : null]);
     await registrar(client, rows[0].id, 'criada', `Ocorrência criada (${STATUS[rows[0].status].label})`, { usuario });
     await sincronizarPrejuizoDevolucao(client, rows[0]);
@@ -769,7 +782,7 @@ router.patch('/:id(\\d+)', async (req, res) => {
     await client.query('BEGIN');
     const { rows } = await client.query(
       `UPDATE devolucao_provas SET ${COLS.map((c, i) => `${c} = $${i + 1}`).join(', ')}, atualizado_por = $${COLS.length + 1},
-              analisado_por = $${COLS.length + 2}, updated_at = now()
+              analisado_por = $${COLS.length + 2}, updated_at = now(), intervencao_em = COALESCE(intervencao_em, now())
         WHERE id = $${COLS.length + 3} RETURNING *`, [...COLS.map((c) => dados[c] ?? null), usuario, analisadoPor, req.params.id]);
     if (rows[0].status !== ant.status) {
       await registrar(client, ant.id, 'status', `${STATUS[ant.status].label} → ${STATUS[rows[0].status].label}`,

@@ -955,3 +955,13 @@ Mesmo padrão de cache-por-categoria de `category_attributes_cache` (v25), mas S
 **`devolucao_prova_historico`**: auditoria e chamados. Só recebe INSERT.
 - `tipo`: criada/alteracao/status/anexo/chamado/nota/excluida.
 - Também grava `descricao`, `chamado_numero`, `dados` (jsonb `{campo:[antes,depois]}`) e `usuario`.
+
+### `devolucao_prova_ia` — v145: Análise IA das Provas (fase 5)
+
+`migrate-v145.sql`. Guarda uma linha por análise (não sobrescreve):
+- `prova_id`: FK em cascata.
+- `resultado`: jsonb já conferido pelo código.
+- `checklist`: jsonb com o checklist do momento da análise.
+- `fotos_enviadas`, `modelo`, `usuario`, `created_at`.
+
+A mesma migration troca o CHECK de `devolucao_prova_historico.tipo` para aceitar `'ia'`.

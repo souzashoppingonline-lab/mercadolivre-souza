@@ -202,6 +202,15 @@
       .pv-alerta{border-radius:10px;padding:9px 12px;font-size:.8rem;margin-bottom:10px;display:flex;gap:8px;align-items:flex-start}
       .pv-alerta.am{background:rgba(245,158,11,.1);border:1px solid rgba(245,158,11,.4);color:#fbbf24}
       .pv-alerta.vm{background:rgba(239,68,68,.1);border:1px solid rgba(239,68,68,.4);color:#fca5a5}
+      .pv-ia{border-color:rgba(168,85,247,.45);background:linear-gradient(180deg,rgba(168,85,247,.07),transparent 60%),var(--bg-card)}
+      .pv-ia-topo{display:flex;gap:14px;align-items:center;margin-bottom:12px}
+      .pv-ia-gauge{width:84px;height:84px;border-radius:50%;flex-shrink:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+        background:radial-gradient(closest-side,#14181f 78%,transparent 80% 100%),conic-gradient(var(--c) calc(var(--p)*1%),rgba(255,255,255,.08) 0)}
+      .pv-ia-gauge b{font-size:1.25rem;color:var(--c)}.pv-ia-gauge span{font-size:.6rem;color:var(--text-muted)}
+      .pv-ia-sec{margin-top:12px}.pv-ia-sec>b{font-size:.8rem;display:flex;gap:7px;align-items:center;margin-bottom:6px}
+      .pv-ia-txt{white-space:pre-wrap;font-size:.84rem;line-height:1.5;background:#0f1319;border:1px solid var(--border);border-radius:8px;padding:10px 12px}
+      .pv-ia-lista{margin:0;padding-left:20px;font-size:.84rem;line-height:1.55}
+      .pv-ia-area{width:100%;min-height:150px;background:#0f1319;border:1px solid var(--border);color:var(--text-main);border-radius:8px;padding:10px 12px;font:inherit;font-size:.84rem;line-height:1.5;resize:vertical}
       .pv-hist{list-style:none;margin:0;padding:0 0 0 18px;border-left:2px solid var(--border)}
       .pv-hist li{position:relative;padding:0 0 12px 8px;font-size:.8rem}
       .pv-hist li::before{content:'';position:absolute;left:-25px;top:3px;width:10px;height:10px;border-radius:50%;background:var(--c,var(--border));border:2px solid #14181f}
@@ -215,7 +224,7 @@
   // Sub-abas (pedido do usuário): Visão geral · Provas · Análise IA · Prejuízos · Relatórios · Pendências e prazos · Configurações.
   // As de fases futuras aparecem marcadas ("fase 4/5/7") e explicam o que vem — implementação em fases, pedido do usuário.
   const SUBABAS = [
-    ['geral', 'fa-gauge-high', 'Visão geral'], ['provas', 'fa-folder-open', 'Provas'], ['ia', 'fa-wand-magic-sparkles', 'Análise IA', 5],
+    ['geral', 'fa-gauge-high', 'Visão geral'], ['provas', 'fa-folder-open', 'Provas'], ['ia', 'fa-wand-magic-sparkles', 'Análise IA'],
     ['prejuizos', 'fa-sack-dollar', 'Prejuízos'], ['relatorios', 'fa-chart-column', 'Relatórios'], ['pendencias', 'fa-hourglass-half', 'Pendências e prazos'],
     ['config', 'fa-gear', 'Configurações', 7],
   ];
@@ -290,7 +299,15 @@
         </div>
       </section>
 
-      ${fase('ia', 5, 'Análise IA', 'fa-wand-magic-sparkles', ['Argumentação para a contestação', 'Evidências que estão faltando', 'Inconsistências no relato do comprador', 'Texto profissional para o Mercado Livre', 'Probabilidade estimada de a documentação estar completa', 'Regra: a IA não inventa fatos nem garante vitória'])}
+      <section class="pv-sec" data-sec="ia" hidden>
+        <div class="pv-alerta am" style="margin-bottom:14px"><i class="fas fa-shield-halved"></i><div><b>Como a IA trabalha:</b> usa só o que está registrado na ocorrência (textos, reclamação do ML, legendas e até 4 fotos). Não inventa fatos e não garante vitória — a decisão é do Mercado Livre. A % é de a <b>documentação</b> estar completa, nunca chance de ganhar, e fica limitada pelo checklist. Revise sempre antes de enviar.</div></div>
+        <div class="card">
+          <div class="card-header"><h3><i class="fas fa-wand-magic-sparkles"></i> Ocorrências abertas <small class="pv-ajuda" id="pvIaSub"></small></h3></div>
+          <div class="table-responsive"><table class="data-table ss-linhas" id="pvIaTab">
+            <thead><tr><th>Pedido</th><th>Anúncio / motivo</th><th>Status</th><th>Prazo</th><th>Checklist</th><th>Última análise</th><th style="width:150px"></th></tr></thead>
+            <tbody id="pvIaCorpo"></tbody></table></div>
+        </div>
+      </section>
       <section class="pv-sec" data-sec="relatorios" hidden>
         <div class="pv-barra">
           <button class="pv-btn pri alvo-fitts ss-press" onclick="ProvasDev.excel()"><i class="fas fa-file-excel ss-sec"></i> Baixar Excel do período</button>
@@ -553,6 +570,23 @@
     const btn = document.getElementById('pvBtnLote');
     btn.disabled = !S.sel.size;
     btn.querySelector('span').textContent = S.sel.size ? `PDF das marcadas (${S.sel.size})` : 'PDF das marcadas';
+    renderIaLista();
+  }
+
+  // Sub-aba Análise IA: ocorrências abertas do filtro, a mais urgente primeiro; abre o painel direto no bloco da IA
+  const probCor = (v) => (v >= 80 ? '#22c55e' : v >= 50 ? '#f59e0b' : '#ef4444');
+  function renderIaLista() {
+    const corpo = document.getElementById('pvIaCorpo'); if (!corpo) return;
+    const abertas = S.itens.filter((o) => !FECHADOS.includes(o.status))
+      .sort((a, b) => (a.prazo ? a.prazo.dias : 1e9) - (b.prazo ? b.prazo.dias : 1e9));
+    document.getElementById('pvIaSub').textContent = `· ${abertas.length} no período`;
+    corpo.innerHTML = !abertas.length ? '<tr><td colspan="7" class="pv-vazio">Nenhuma ocorrência aberta no período.</td></tr>' : abertas.map((o) => `
+      <tr style="--ss-linha-cor:#a855f7;cursor:pointer" onclick="ProvasDev.abrirIa(${o.id})">
+        <td><code>${esc(o.order_id)}</code>${lojaTag(o.loja)}</td>
+        <td><div class="pv-tit" style="max-width:260px" title="${esc(o.titulo || '')}">${esc(o.titulo || '—')}</div><span class="pv-mot">${esc(o.motivo_label || 'sem motivo')}</span></td>
+        <td>${chip(o.status)}</td><td>${prazoBadge(o.prazo)}</td><td>${ckBadge(o.checklist)}</td>
+        <td>${o.ia_prob != null ? `<b style="color:${probCor(o.ia_prob)}">${o.ia_prob}%</b><span class="pv-mot">${new Date(o.ia_em).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span>` : '<span class="pv-ajuda">nunca analisada</span>'}</td>
+        <td><button class="pv-btn ss-press alvo-fitts" style="font-size:.78rem" onclick="event.stopPropagation();ProvasDev.abrirIa(${o.id})"><i class="fas fa-wand-magic-sparkles ss-sec"></i> ${o.ia_prob != null ? 'Ver análise' : 'Analisar'}</button></td></tr>`).join('');
   }
 
   // ── Painel lateral (cadastro/edição) ────────────────────────────────────────────────────────────
@@ -617,7 +651,7 @@
     d.innerHTML = `
       <div class="pv-dh"><i class="fas fa-folder-open" style="color:var(--primary)"></i><h3>${o.id ? `Pedido ${esc(o.order_id)}` : 'Nova ocorrência'}</h3>
         ${o.id ? chip(o.status) : ''}<button class="pv-x" onclick="ProvasDev.fechar()" title="Fechar (Esc)"><i class="fas fa-xmark"></i></button></div>
-      <div class="pv-db"><div class="pv-bloco" id="pvCkBox"></div>${formHtml(o)}</div>
+      <div class="pv-db"><div class="pv-bloco" id="pvCkBox"></div>${o.id ? '<div class="pv-bloco pv-ia" id="pvIaBox"></div>' : ''}${formHtml(o)}</div>
       <div class="pv-df">
         <button class="pv-btn pri alvo-fitts ss-press" id="pvSalvar" onclick="ProvasDev.salvar()"><i class="fas fa-floppy-disk ss-sec"></i> Salvar</button>
         ${o.id ? `<a class="pv-btn alvo-fitts ss-press" href="${DB.provaPdfUrl(o.id)}"><i class="fas fa-file-pdf"></i> Baixar PDF</a>` : ''}
@@ -627,7 +661,7 @@
     f.hidden = false; d.hidden = false;
     requestAnimationFrame(() => { f.classList.add('on'); d.classList.add('on'); });
     renderEvidencias(); statusMudou(); checar();
-    if (o.id) carregarHistorico(o.id);
+    if (o.id) { carregarHistorico(o.id); carregarIa(o.id); }
     d.querySelectorAll('input,textarea,select').forEach((el) => el.addEventListener('input', () => { clearTimeout(S.tCk); S.tCk = setTimeout(checar, 150); }));
     const drop = document.getElementById('pvDrop');
     ['dragenter', 'dragover'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('on'); }));
@@ -680,7 +714,56 @@
       <div class="pv-ck">${ck.itens.map(([t, o, ob]) => `<div><i class="fas ${o ? 'fa-circle-check' : ob ? 'fa-circle-xmark' : 'fa-circle-minus'}"></i>${t}</div>`).join('')}</div>`;
   }
 
-  const HIST_COR = { criada: '#22c55e', status: '#3b82f6', alteracao: '#64748b', anexo: '#a855f7', chamado: '#f59e0b', nota: '#94a3b8', excluida: '#ef4444' };
+  // ── Análise IA (fase 5) no painel ─────────────────────────────────────────────────────────────────
+  function iaHtml(a, configurada) {
+    const cab = `<h4><i class="fas fa-wand-magic-sparkles" style="color:#a855f7"></i> Análise da IA
+      <button class="pv-btn ${a ? '' : 'pri'} ss-press alvo-fitts" id="pvIaBtn" style="margin-left:auto;text-transform:none;letter-spacing:0" onclick="ProvasDev.analisarIa()" ${configurada === false ? 'disabled' : ''}>
+        <i class="fas fa-wand-magic-sparkles ss-sec"></i> ${a ? 'Analisar de novo' : 'Analisar com IA'}</button></h4>`;
+    if (configurada === false) return cab + '<div class="pv-alerta am"><i class="fas fa-plug-circle-xmark"></i><div>IA não configurada no servidor (falta <code>ANTHROPIC_API_KEY</code> no .env).</div></div>';
+    if (!a) return cab + '<div class="pv-ajuda">Gera argumentação, evidências que faltam, inconsistências no relato do comprador, texto para o Mercado Livre e a % de documentação completa. Salve as alterações antes de analisar — a IA lê o que está gravado.</div>';
+    const r = a.resultado, p = r.probabilidade_documentacao_completa;
+    const lista = (arr, vazio) => (arr && arr.length ? `<ul class="pv-ia-lista">${arr.join('')}</ul>` : `<div class="pv-ajuda">${vazio}</div>`);
+    return cab + `
+      <div class="pv-ia-topo">
+        <div class="pv-ia-gauge ss-pop" style="--p:${p};--c:${probCor(p)}"><b>${p}%</b><span>completa</span></div>
+        <div style="flex:1;min-width:0"><div style="font-weight:700">Documentação ${p}% completa</div>
+          <div class="pv-ajuda">${esc(r.justificativa_probabilidade || '')}${r.teto_checklist < 100 ? ` · limitada a ${r.teto_checklist}% pelo checklist` : ''}</div>
+          <div class="pv-ajuda" style="margin-top:4px">Não é chance de ganhar — a decisão é do Mercado Livre.</div></div>
+      </div>
+      ${(r.alertas || []).map((t) => `<div class="pv-alerta ${/prometer/.test(t) ? 'vm' : 'am'}"><i class="fas fa-triangle-exclamation"></i><div>${esc(t)}</div></div>`).join('')}
+      ${r.dados_insuficientes ? '<div class="pv-alerta am"><i class="fas fa-circle-info"></i><div>A IA indicou que faltam dados para uma análise útil — complete a ocorrência e analise de novo.</div></div>' : ''}
+      <div class="pv-ia-sec"><b><i class="fas fa-gavel"></i> Argumentação para contestação</b><div class="pv-ia-txt">${esc(r.argumentacao || '—')}</div></div>
+      <div class="pv-ia-sec"><b><i class="fas fa-folder-plus"></i> Evidências que faltam</b>${lista((r.evidencias_faltando || []).map((e) => `<li>${esc(e)}</li>`), 'Nada a acrescentar.')}</div>
+      <div class="pv-ia-sec"><b><i class="fas fa-code-compare"></i> Inconsistências no relato do comprador</b>${lista((r.inconsistencias || []).map((i) => `<li>${esc(i.ponto)}${i.base ? `<span class="pv-mot">Base: ${esc(i.base)}</span>` : ''}</li>`), 'Nenhuma inconsistência visível nos dados registrados.')}</div>
+      <div class="pv-ia-sec"><b><i class="fas fa-envelope-open-text"></i> Texto para o Mercado Livre</b>
+        <textarea id="pvIaTexto" class="pv-ia-area" readonly>${esc(r.texto_ml || '')}</textarea>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+          <button class="pv-btn ss-press" onclick="ProvasDev.copiarLink(document.getElementById('pvIaTexto').value)"><i class="fas fa-copy"></i> Copiar texto</button>
+          <button class="pv-btn ss-press" onclick="ProvasDev.usarTextoIa()"><i class="fas fa-arrow-down ss-sec"></i> Usar como contraprova</button>
+        </div></div>
+      <div class="pv-ajuda" style="margin-top:8px">Gerada em ${new Date(a.created_at).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}${a.usuario ? ` por ${esc(a.usuario)}` : ''} · ${a.fotos_enviadas} foto(s) analisada(s) · revise antes de enviar.</div>`;
+  }
+  async function carregarIa(id) {
+    const box = document.getElementById('pvIaBox'); if (!box) return;
+    box.innerHTML = '<div class="pv-ajuda">Carregando análise…</div>';
+    try { const r = await DB.getProvaIa(id); S.ia = r; box.innerHTML = iaHtml((r.itens || [])[0], r.configurada); }
+    catch (e) { box.innerHTML = `<div class="pv-ajuda">Erro: ${esc(e.message)}</div>`; }
+  }
+  async function analisarIa() {
+    const btn = document.getElementById('pvIaBtn');
+    if (S.fila.length) return toast('aviso', 'Salve antes', 'Há evidências ainda não enviadas — clique em Salvar e depois analise.');
+    try {
+      const a = await UX.aguardar(btn, DB.analisarProvaIa(S.atual.id));
+      if (a && a.error) throw new Error(a.error);
+      const box = document.getElementById('pvIaBox');
+      box.innerHTML = iaHtml(a, true);
+      box.querySelector('.pv-ia-gauge').classList.add('ss-bounce');
+      toast('', 'Análise pronta', `Documentação ${a.resultado.probabilidade_documentacao_completa}% completa`);
+      carregarHistorico(S.atual.id); recarregar();
+    } catch (e) { toast('erro', 'A IA não respondeu', esc(e.message)); }
+  }
+
+  const HIST_COR = { ia: '#a855f7', criada: '#22c55e', status: '#3b82f6', alteracao: '#64748b', anexo: '#a855f7', chamado: '#f59e0b', nota: '#94a3b8', excluida: '#ef4444' };
   const NOME_CAMPO = { titulo: 'título', motivo: 'motivo', contra_prova: 'contraprova', o_que_houve: 'descrição', video_link: 'link do vídeo', prejuizo: 'prejuízo',
     valor_recuperado: 'recuperado', data_ocorrencia: 'data', data_conclusao: 'conclusão', prazo_contestacao: 'prazo', afetou_reputacao: 'reputação', store_id: 'loja', order_id: 'pedido', legenda: 'legenda' };
   async function carregarHistorico(id) {
@@ -847,7 +930,14 @@
     irStatus(st) { subaba('provas'); document.getElementById('pvStatusF').value = st; document.getElementById('pvPendF').value = ''; aplicarPeriodo('tudo'); recarregar(); },
     pdfProntas() { location.href = DB.provasPdfUrl({ status: 'prova_finalizada' }); },
     documentar(orderId) { abrirDrawer({ status: 'em_analise', data_ocorrencia: hojeSP(), anexos: [], order_id: orderId }); buscarPedido(); },
-    checar, registrar,
+    checar, registrar, analisarIa,
+    async abrirIa(id) { await ProvasDev.abrir(id); setTimeout(() => { const b = document.getElementById('pvIaBox'); if (b) b.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 450); },
+    usarTextoIa() {
+      const t = document.getElementById('pvIaTexto').value, ta = document.getElementById('pvContra');
+      if (ta.value.trim() && !confirm('Substituir o texto da contraprova pelo texto da IA?')) return;
+      ta.value = t; ta.classList.add('ss-pop'); ta.scrollIntoView({ behavior: 'smooth', block: 'center' }); checar();
+      toast('', 'Texto copiado para a contraprova', 'Revise e clique em Salvar.');
+    },
     datas() { S.filtros.de = document.getElementById('pvDe').value; S.filtros.ate = document.getElementById('pvAte').value; S.filtros.periodo = ''; document.querySelectorAll('.pv-per').forEach((b) => b.classList.remove('on')); recarregar(); },
     filtrar() { recarregar(); },
     buscar() { clearTimeout(tBusca); tBusca = setTimeout(recarregar, 300); },

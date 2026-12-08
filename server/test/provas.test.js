@@ -143,3 +143,58 @@ test('provas: variação % do comparativo mensal', () => {
   assert.equal(variacao(5, 0), null, 'base zero → "novo"');
   assert.equal(variacao(0, 0), null);
 });
+
+// ── Fase 5: Análise IA (provasIa.js — sem chamar a API) ────────────────────────────────────────────
+const provasIa = require('../src/provasIa');
+const provaCheia = { id: 1, order_id: '200001', loja: 'LOJA', titulo: 'Kit Xícaras', item_id: 'MLB1', o_que_houve: 'Comprador diz que chegou quebrado',
+  contra_prova: 'Embalado com plástico bolha', prejuizo: 50, status: 'em_analise', motivo: 'avaria_transporte', data_ocorrencia: '2026-12-07' };
+
+test('provas IA: fatos só do que está registrado (sem reclamação → avisa que não há)', () => {
+  const { texto, checklist } = provasIa.montarFatos({ order_id: '9' }, [], {});
+  assert.match(texto, /não há reclamação registrada/);
+  assert.match(texto, /\(nenhuma evidência anexada\)/);
+  assert.match(texto, /\[FALTA\] Fotos anexadas/);
+  assert.equal(checklist.completa, false);
+  const r = provasIa.montarFatos(provaCheia, [{ tipo: 'foto', legenda: 'caixa no envio' }], { reclamacao: { motivo: 'Chegou quebrado', status: 'opened' }, reincidencia: 2 });
+  assert.match(r.texto, /Motivo informado pelo comprador: Chegou quebrado/);
+  assert.match(r.texto, /legenda: "caixa no envio"/);
+  assert.match(r.texto, /2 outra\(s\) devolução/);
+});
+
+test('provas IA: no máximo 4 fotos JPEG/PNG; arquivo grande ou sumido é ignorado', () => {
+  const anexos = [
+    ...Array.from({ length: 6 }, (_, i) => ({ tipo: 'foto', mime: 'image/jpeg', file_path: `/f${i}.jpg` })),
+    { tipo: 'foto', mime: 'image/webp', file_path: '/x.webp' }, { tipo: 'video', mime: 'video/mp4', file_path: '/v.mp4' },
+  ];
+  const ler = (f) => { if (f === '/f0.jpg') throw new Error('sumiu'); if (f === '/f1.jpg') return Buffer.alloc(4 * 1024 * 1024); return Buffer.from('jpg'); };
+  const { conteudo, fotosEnviadas } = provasIa.montarConteudo(provaCheia, anexos, {}, ler);
+  assert.equal(fotosEnviadas, 4);
+  assert.equal(conteudo.filter((b) => b.type === 'image').length, 4);
+  assert.equal(conteudo.at(-1).type, 'text');
+});
+
+test('provas IA: código limita a % pelo checklist e alerta promessa de resultado', () => {
+  const ckIncompleto = checklistProva({ order_id: '1', titulo: 'x', o_que_houve: 'a' }, { fotos: 0 });   // 3 de 6 obrigatórios
+  const r = provasIa.posProcessar({ argumentacao: 'a', evidencias_faltando: [], inconsistencias: ['texto solto'], texto_ml: 'Com certeza vamos ganhar.',
+    probabilidade_documentacao_completa: 95, justificativa_probabilidade: 'j', dados_insuficientes: false }, ckIncompleto);
+  assert.equal(r.probabilidade_documentacao_completa, 50);
+  assert.equal(r.probabilidade_ia, 95);
+  assert.ok(r.alertas.some((t) => /limitado a 50%/.test(t)));
+  assert.ok(r.alertas.some((t) => /prometer resultado/.test(t)));
+  assert.ok(r.evidencias_faltando.some((e) => /Fotos anexadas/.test(e)), 'item do checklist entra mesmo se a IA esquecer');
+  assert.deepEqual(r.inconsistencias, [{ ponto: 'texto solto', base: '' }]);
+  const ok = provasIa.posProcessar({ probabilidade_documentacao_completa: 140, texto_ml: 'Pedimos a análise das evidências.' }, checklistProva(provaCheia, { fotos: 1 }));
+  assert.equal(ok.probabilidade_documentacao_completa, 100);
+  assert.equal(ok.alertas.length, 0);
+  assert.equal(provasIa.posProcessar({ probabilidade_documentacao_completa: 'abc' }, checklistProva(provaCheia, { fotos: 1 })).probabilidade_documentacao_completa, 0);
+});
+
+test('provas IA: esquema compatível com structured outputs (additionalProperties:false, sem minimum)', () => {
+  const visitar = (s) => {
+    if (s.type === 'object') { assert.equal(s.additionalProperties, false); assert.deepEqual([...s.required].sort(), Object.keys(s.properties).sort()); Object.values(s.properties).forEach(visitar); }
+    if (s.type === 'array') visitar(s.items);
+    assert.equal(s.minimum, undefined); assert.equal(s.maximum, undefined);
+  };
+  visitar(provasIa.SCHEMA);
+  assert.match(provasIa.SISTEMA, /Não invente/); assert.match(provasIa.SISTEMA, /Nunca garanta/);
+});

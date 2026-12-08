@@ -292,7 +292,7 @@
   // Sub-abas (pedido do usuário): Visão geral · Provas · Análise IA · Prejuízos · Relatórios · Pendências e prazos · Configurações.
   // As de fases futuras aparecem marcadas ("fase 4/5/7") e explicam o que vem — implementação em fases, pedido do usuário.
   const SUBABAS = [
-    ['geral', 'fa-gauge-high', 'Visão geral'], ['provas', 'fa-folder-open', 'Provas'], ['ia', 'fa-wand-magic-sparkles', 'Análise IA'],
+    ['geral', 'fa-gauge-high', 'Visão geral'], ['provas', 'fa-folder-open', 'Prova / abrir chamado'], ['ia', 'fa-wand-magic-sparkles', 'Análise IA'],
     ['aguardando', 'fa-truck-ramp-box', 'Aguardando devolução'], ['finalizados', 'fa-flag-checkered', 'Finalizados'], ['prejuizos', 'fa-sack-dollar', 'Prejuízos'], ['anuncios', 'fa-rectangle-list', 'Anúncios'], ['relatorios', 'fa-chart-column', 'Relatórios'], ['pendencias', 'fa-hourglass-half', 'Pendências e prazos'],
     ['config', 'fa-gear', 'Configurações', 7],
   ];

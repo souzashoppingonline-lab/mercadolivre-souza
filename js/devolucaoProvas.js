@@ -1378,20 +1378,31 @@
     const enviados = S.fila.length;
     try {
       const salvo = await UX.aguardar(btn, (async () => {
-        // Nova ocorrência já finalizada: grava "em análise", sobe as fotos e só então finaliza (o servidor exige fotos).
-        const doisPassos = !S.atual.id && finalizando;
-        let r = S.atual.id ? await DB.atualizarProva(S.atual.id, body) : await DB.criarProva(doisPassos ? { ...body, status: 'em_analise' } : body);
-        if (r && r.error) { const e = new Error(r.error); e.existente = r.prova_existente; throw e; }
-        if (S.fila.length) {
+        // Evidências da fila sobem ANTES de mudar o status: o servidor confere o checklist (fotos) contando só o que já foi enviado
+        // (bug 08/12/2026: "Antes de finalizar, falta: Fotos anexadas" com as fotos ainda na fila). Nova ocorrência já finalizada:
+        // grava "em análise", sobe as evidências e só então finaliza.
+        const enviarFila = async (id, jaSalva) => {
+          if (!S.fila.length) return;
           const fd = new FormData();
           fd.append('legendas', JSON.stringify(S.fila.map((x) => x.legenda)));
           fd.append('tipos', JSON.stringify(S.fila.map((x) => x.tipo)));
           for (const x of S.fila) fd.append('arquivos', x.tipo === 'foto' ? await prepararFoto(x.file) : x.file);
-          const up = await DB.enviarAnexosProva(r.id, fd);
-          if (!up || up.error) throw new Error('Ocorrência salva, mas as evidências falharam: ' + ((up && up.error) || DB.lastError || 'erro no envio'));
+          const up = await DB.enviarAnexosProva(id, fd);
+          if (!up || up.error) throw new Error(`${jaSalva ? 'Ocorrência salva, mas as' : 'As'} evidências falharam: ${(up && up.error) || DB.lastError || 'erro no envio'}`);
           S.fila.forEach((x) => x.url && URL.revokeObjectURL(x.url)); S.fila = [];
+        };
+        let r;
+        if (S.atual.id) {
+          await enviarFila(S.atual.id, false);
+          r = await DB.atualizarProva(S.atual.id, body);
+          if (r && r.error) { const e = new Error(r.error); e.existente = r.prova_existente; throw e; }
+        } else {
+          const doisPassos = finalizando;
+          r = await DB.criarProva(doisPassos ? { ...body, status: 'em_analise' } : body);
+          if (r && r.error) { const e = new Error(r.error); e.existente = r.prova_existente; throw e; }
+          await enviarFila(r.id, true);
+          if (doisPassos) { r = await DB.atualizarProva(r.id, { status: body.status }); if (r && r.error) throw new Error(r.error); }
         }
-        if (doisPassos) { r = await DB.atualizarProva(r.id, { status: body.status }); if (r && r.error) throw new Error(r.error); }
         return r;
       })());
       const nomeSit = (SITUACOES[salvo.situacao] && SITUACOES[salvo.situacao].label) || ST[salvo.status].label;

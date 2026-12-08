@@ -34,6 +34,8 @@
   // Opções do select de motivo (lista do banco) + atalho para cadastrar um novo
   const opcoesMotivo = (atual) => `<option value="">— escolha —</option>${Object.entries(MOTIVOS).map(([k, v]) => `<option value="${esc(k)}" ${atual === k ? 'selected' : ''}>${esc(v)}</option>`).join('')}
     <option value="__novo__">+ Adicionar outro motivo…</option>`;
+  // Botão de copiar o nº do pedido (pedido do usuário, 08/12/2026) — não abre a linha; feedback com squash + toast.
+  const btnCopiar = (id) => `<button type="button" class="pv-copy alvo-amplo ss-press" title="Copiar nº do pedido" aria-label="Copiar pedido ${esc(id)}" onclick="event.stopPropagation();ProvasDev.copiarPedido('${esc(id)}', this)"><i class="far fa-copy"></i></button>`;
   // Loja em destaque nas listas de pedido (pedido do usuário: "tem que aparecer qual é a loja")
   const lojaTag = (l) => `<span class="pv-loja"><i class="fas fa-store"></i>${esc(l || 'loja ?')}</span>`;
   const ckBadge = (ck) => (!ck ? '' : `<span class="pv-ckb ${ck.completa ? 'ok' : ''}" title="${ck.completa ? 'Checklist completo' : 'Falta: ' + esc(ck.faltando.join(', '))}"><i class="fas ${ck.completa ? 'fa-circle-check' : 'fa-list-check'}"></i>${ck.ok}/${ck.total}</span>`);
@@ -177,6 +179,9 @@
       .pv-ckb{display:inline-flex;align-items:center;gap:4px;font-size:.74rem;font-weight:700;color:#f59e0b;white-space:nowrap}
       .pv-ckb.ok{color:#22c55e}
       .pv-mot{font-size:.7rem;color:var(--text-muted);display:block;margin-top:2px}
+      .pv-copy{background:none;border:0;color:var(--text-muted);cursor:pointer;padding:2px 5px;margin-left:4px;border-radius:6px;font-size:.82rem;vertical-align:1px;transition:color .15s,background .15s}
+      .pv-copy:hover{color:var(--primary);background:rgba(230,194,0,.1)}
+      .pv-copy.ok{color:#22c55e}
       .pv-loja{display:inline-flex;align-items:center;gap:4px;margin-left:8px;font-size:.66rem;font-weight:800;letter-spacing:.02em;color:#60a5fa;background:rgba(96,165,250,.12);border-radius:5px;padding:1px 6px;vertical-align:1px;white-space:nowrap}
       tr.urgente td:first-child{box-shadow:inset 3px 0 0 #ef4444}
       /* Rotina de sexta */
@@ -502,7 +507,7 @@
     document.getElementById('pvSemProvaN').textContent = sp.length ? `· ${sp.length}${sp.length >= 30 ? '+' : ''}` : '';
     document.getElementById('pvSemProva').innerHTML = !sp.length ? '<div class="pv-ajuda">Todas as devoluções do período têm ocorrência. ✅</div>' : `<table class="pv-mini ss-linhas">
       <thead><tr><th>Pedido</th><th>Anúncio / motivo</th><th class="num">Valor</th><th></th></tr></thead><tbody>
-      ${sp.slice(0, 12).map((r) => `<tr><td><code>${esc(r.order_id)}</code>${lojaTag(r.loja)}<span class="pv-mot">${dataBR(r.data)} · ${r.status === 'opened' ? '<b style="color:#f59e0b">aberta</b>' : r.status === 'closed' ? 'encerrada' : esc(r.status || '')}</span></td>
+      ${sp.slice(0, 12).map((r) => `<tr><td><code>${esc(r.order_id)}</code>${btnCopiar(r.order_id)}${lojaTag(r.loja)}<span class="pv-mot">${dataBR(r.data)} · ${r.status === 'opened' ? '<b style="color:#f59e0b">aberta</b>' : r.status === 'closed' ? 'encerrada' : esc(r.status || '')}</span></td>
         <td class="trunc" title="${esc(r.titulo || '')}">${esc(r.titulo || '—')}<span class="pv-mot">${esc(r.motivo || '')}</span></td><td class="num">${BRL(r.amount)}</td>
         <td><button class="pv-btn ss-press" style="padding:5px 10px;min-height:34px;font-size:.76rem" onclick="ProvasDev.documentar('${esc(r.order_id)}')"><i class="fas fa-plus"></i> Documentar</button></td></tr>`).join('')}</tbody></table>`;
   }
@@ -688,13 +693,13 @@
     document.getElementById('pvPrazos').innerHTML = !pz.length ? '<div class="pv-ajuda">Nenhuma ocorrência aberta com prazo.</div>' : `<table class="pv-mini ss-linhas">
       <thead><tr><th>Pedido</th><th>Status</th><th>Prazo</th><th>Checklist</th></tr></thead><tbody>
       ${pz.map((o) => `<tr class="${['vencido', 'urgente'].includes(o.prazo.nivel) ? 'urgente' : ''}" style="cursor:pointer" onclick="ProvasDev.abrir(${o.id})">
-        <td><code>${esc(o.order_id)}</code>${lojaTag(o.loja)}<span class="pv-mot trunc" style="max-width:200px">${esc(o.titulo || '')}</span></td><td>${chip(o.status)}</td>
+        <td><code>${esc(o.order_id)}</code>${btnCopiar(o.order_id)}${lojaTag(o.loja)}<span class="pv-mot trunc" style="max-width:200px">${esc(o.titulo || '')}</span></td><td>${chip(o.status)}</td>
         <td>${prazoBadge(o.prazo)}<span class="pv-mot">${new Date(o.prazo.prazo).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span></td>
         <td>${ckBadge(o.checklist)}</td></tr>`).join('')}</tbody></table>`;
     const sp = p.sem_prova_com_prazo || [];
     document.getElementById('pvSemProvaPrazo').innerHTML = !sp.length ? '<div class="pv-ajuda">Nenhuma reclamação aberta com prazo sem prova. ✅</div>' : `<table class="pv-mini ss-linhas">
       <thead><tr><th>Pedido</th><th>Prazo</th><th></th></tr></thead><tbody>
-      ${sp.map((r) => `<tr class="${r.prazo && ['vencido', 'urgente'].includes(r.prazo.nivel) ? 'urgente' : ''}"><td><code>${esc(r.order_id)}</code>${lojaTag(r.loja)}<span class="pv-mot trunc" style="max-width:220px" title="${esc(r.titulo || '')}">${esc(r.titulo || '')} · ${esc(r.motivo || '')}</span></td>
+      ${sp.map((r) => `<tr class="${r.prazo && ['vencido', 'urgente'].includes(r.prazo.nivel) ? 'urgente' : ''}"><td><code>${esc(r.order_id)}</code>${btnCopiar(r.order_id)}${lojaTag(r.loja)}<span class="pv-mot trunc" style="max-width:220px" title="${esc(r.titulo || '')}">${esc(r.titulo || '')} · ${esc(r.motivo || '')}</span></td>
         <td>${prazoBadge(r.prazo)}</td><td><button class="pv-btn pri ss-press" style="padding:5px 10px;min-height:34px;font-size:.76rem" onclick="ProvasDev.documentar('${esc(r.order_id)}')"><i class="fas fa-plus"></i> Documentar</button></td></tr>`).join('')}</tbody></table>`;
   }
 
@@ -733,7 +738,7 @@
         const urg = o.prazo && ['vencido', 'urgente'].includes(o.prazo.nivel);
         return `<tr class="${sel ? 'sel' : ''} ${urg ? 'urgente' : ''}" style="--ss-linha-cor:${(ST[o.status] || {}).cor || 'var(--primary)'};cursor:pointer" onclick="ProvasDev.abrir(${o.id}, event)">
           <td onclick="event.stopPropagation()"><input type="checkbox" ${sel ? 'checked' : ''} onchange="ProvasDev.marcar('${o.id}', this.checked)" aria-label="Marcar pedido ${esc(o.order_id)}"></td>
-          <td><code>${esc(o.order_id)}</code><span class="pv-mot">${esc(o.loja || '—')} · ${dataBR(o.data_ocorrencia)}</span>${o.reincidencia_comprador ? `<span class="pv-mot" style="color:#f59e0b" title="Este comprador tem outras devoluções"><i class="fas fa-repeat"></i> reincidente (${o.reincidencia_comprador})</span>` : ''}</td>
+          <td><code>${esc(o.order_id)}</code>${btnCopiar(o.order_id)}<span class="pv-mot">${esc(o.loja || '—')} · ${dataBR(o.data_ocorrencia)}</span>${o.reincidencia_comprador ? `<span class="pv-mot" style="color:#f59e0b" title="Este comprador tem outras devoluções"><i class="fas fa-repeat"></i> reincidente (${o.reincidencia_comprador})</span>` : ''}</td>
           <td><div class="pv-anun">${o.capa ? `<img class="pv-capa" loading="lazy" src="${DB.anexoProvaUrl(o.capa)}" alt="">` : ''}<div style="min-width:0"><div class="pv-tit" title="${esc(o.titulo || '')}">${esc(o.titulo || '—')}</div><span class="pv-mot">${esc(o.motivo_label || 'sem motivo')}${o.sku ? ` · SKU ${esc(o.sku)}` : ''}</span></div></div></td>
           <td>${chip(o.status)}${o.ml_resultado && !FECHADOS.includes(o.status) ? ` <span class="pv-chip" style="--c:#22c55e" title="${esc(o.ml_resultado.explicacao)}"><i class="fas fa-flag-checkered"></i>ML encerrou</span>` : ''}${o.afetou_reputacao === 'sim' ? ' <span class="pv-chip" style="--c:#ef4444" title="Afetou a reputação"><i class="fas fa-star-half-stroke"></i>reputação</span>' : ''}</td>
           <td>${prazoBadge(o.prazo)}</td><td>${ckBadge(o.checklist)}</td>
@@ -758,7 +763,7 @@
     document.getElementById('pvIaSub').textContent = `· ${abertas.length} no período`;
     corpo.innerHTML = !abertas.length ? '<tr><td colspan="7" class="pv-vazio">Nenhuma ocorrência aberta no período.</td></tr>' : abertas.map((o) => `
       <tr style="--ss-linha-cor:#a855f7;cursor:pointer" onclick="ProvasDev.abrirIa(${o.id})">
-        <td><code>${esc(o.order_id)}</code>${lojaTag(o.loja)}</td>
+        <td><code>${esc(o.order_id)}</code>${btnCopiar(o.order_id)}${lojaTag(o.loja)}</td>
         <td><div class="pv-tit" style="max-width:260px" title="${esc(o.titulo || '')}">${esc(o.titulo || '—')}</div><span class="pv-mot">${esc(o.motivo_label || 'sem motivo')}</span></td>
         <td>${chip(o.status)}</td><td>${prazoBadge(o.prazo)}</td><td>${ckBadge(o.checklist)}</td>
         <td>${o.ia_prob != null ? `<b style="color:${probCor(o.ia_prob)}">${o.ia_prob}%</b><span class="pv-mot">${new Date(o.ia_em).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span>` : '<span class="pv-ajuda">nunca analisada</span>'}</td>
@@ -831,7 +836,7 @@
     S.atual = o; S.fila = [];
     const d = document.getElementById('pvDrawer'), f = document.getElementById('pvFundo');
     d.innerHTML = `
-      <div class="pv-dh"><i class="fas fa-folder-open" style="color:var(--primary)"></i><h3>${o.id ? `Pedido ${esc(o.order_id)}` : 'Nova ocorrência'}</h3>
+      <div class="pv-dh"><i class="fas fa-folder-open" style="color:var(--primary)"></i><h3>${o.id ? `Pedido ${esc(o.order_id)} ${btnCopiar(o.order_id)}` : 'Nova ocorrência'}</h3>
         ${o.id ? chip(o.status) : ''}<button class="pv-x" onclick="ProvasDev.fechar()" title="Fechar (Esc)"><i class="fas fa-xmark"></i></button></div>
       <div class="pv-db">${bannerResultadoMl(o)}<div class="pv-bloco" id="pvCkBox"></div>${o.id ? '<div class="pv-bloco pv-ia" id="pvIaBox"></div>' : ''}${formHtml(o)}</div>
       <div class="pv-df">
@@ -1152,6 +1157,13 @@
     irStatus(st) { subaba('provas'); document.getElementById('pvStatusF').value = st; document.getElementById('pvPendF').value = ''; aplicarPeriodo('tudo'); recarregar(); },
     pdfProntas() { location.href = DB.provasPdfUrl({ status: 'prova_finalizada' }); },
     documentar(orderId) { abrirDrawer({ status: 'em_analise', data_ocorrencia: hojeSP(), anexos: [], order_id: orderId }); buscarPedido(); },
+    async copiarPedido(id, btn) {
+      try { await navigator.clipboard.writeText(String(id)); }
+      catch (_) { const t = document.createElement('textarea'); t.value = String(id); document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); }
+      if (btn) { btn.classList.remove('ok', 'ss-pop'); void btn.offsetWidth; btn.classList.add('ok', 'ss-pop'); btn.innerHTML = '<i class="fas fa-check"></i>';
+        setTimeout(() => { btn.classList.remove('ok'); btn.innerHTML = '<i class="far fa-copy"></i>'; }, 1400); }
+      toast('', 'Pedido copiado', esc(id));
+    },
     checar, registrar, analisarIa, aplicarResultadoMl, carregarAnuncios, anotarErro, feedbacksDoItem, salvarFeedback, statusFeedback,
     buscarAnuncios() { clearTimeout(tBusca); tBusca = setTimeout(carregarAnuncios, 350); },
     excelAnuncios() { const p = params(); location.href = DB.anunciosExcelUrl({ de: p.de, ate: p.ate, store_id: p.store_id, q: val('pvAnBusca').trim(), todos: document.getElementById('pvAnTodos').checked ? '1' : '' }); }, motivoMudou, salvarMotivo, cancelarMotivo,

@@ -195,6 +195,11 @@
       .pv-novo-motivo input{flex:1;min-width:0}
       .pv-st{max-width:150px;font-size:.68rem;padding:2px 8px;position:relative;vertical-align:middle}
       #pvPorSit .pv-st{max-width:none}
+      .pv-seg{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+      .pv-seg button{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:8px 14px;border-radius:12px;border:1.5px solid var(--border);background:#161b23;color:var(--text-muted);font-weight:600;cursor:pointer}
+      .pv-seg button i{color:var(--c)}
+      .pv-seg button .n{background:color-mix(in srgb,var(--c) 22%,transparent);color:var(--text);border-radius:99px;padding:0 8px;font-size:.75rem}
+      .pv-seg button.on{border-color:var(--c);color:var(--text);background:color-mix(in srgb,var(--c) 14%,#161b23)}
       .pv-btn.fin{background:#22c55e;border-color:#22c55e;color:#06210f;font-weight:700}
       .pv-sub .n.az{background:#0ea5e9}
       .pv-fin{position:absolute;left:0;right:0;bottom:0;background:#11151b;border-top:2px solid #22c55e;padding:16px 20px 18px;z-index:5;box-shadow:0 -18px 40px rgba(0,0,0,.45)}
@@ -345,6 +350,7 @@
       </section>
 
       <section class="pv-sec" data-sec="finalizados" hidden>
+        <nav class="pv-seg" id="pvFinSeg" role="tablist"></nav>
         <div class="pv-barra">
           <select id="pvFinStatusF" onchange="ProvasDev.filtrar()" title="Status final"><option value="">Todos os status finais</option></select>
           <input type="search" id="pvFinBusca" placeholder="Pedido, SKU, anúncio, comprador…" style="min-width:220px;flex:1" oninput="ProvasDev.buscar()">
@@ -896,9 +902,17 @@
     }).join('');
   }
 
+  // Finalizados separados pelo desfecho (pedido do usuário 08/12/2026): cada finalização cai na sua aba.
+  const SEG_FIN = [['', 'fa-layer-group', 'Todos', 'var(--primary)'], ['prejuizo_confirmado', 'fa-circle-exclamation', 'Prejuízo', '#ef4444'],
+    ['recuperado', 'fa-hand-holding-dollar', 'Revertido — valor retomado', '#22c55e'], ['devolucao_concluida', 'fa-box-open', 'Devolução recebida', '#64748b']];
   function renderFinalizados() {
     const corpo = document.getElementById('pvFinCorpo'); if (!corpo) return;
-    const it = S.finalizados || [];
+    const todos = S.finalizados || [], seg = S.finSeg || '';
+    document.getElementById('pvFinSeg').innerHTML = SEG_FIN.map(([k, ic, t, cor]) => {
+      const n = k ? todos.filter((o) => o.status === k).length : todos.length;
+      return `<button class="ss-press alvo-fitts ${k === seg ? 'on' : ''}" style="--c:${cor}" role="tab" onclick="ProvasDev.segFin('${k}')"><i class="fas ${ic} ss-sec"></i>${t}<span class="n">${n}</span></button>`;
+    }).join('');
+    const it = seg ? todos.filter((o) => o.status === seg) : todos;
     const prej = it.reduce((t, o) => t + (o.status === 'prejuizo_confirmado' ? Number(o.prejuizo || 0) : 0), 0);
     const rec = it.reduce((t, o) => t + Number(o.valor_recuperado || 0), 0);
     document.getElementById('pvFinSub').textContent = `· ${it.length} no período · prejuízo ${BRL(prej)} · recuperado ${BRL(rec)}`;
@@ -1349,6 +1363,7 @@
         fechar();
         const linha = document.querySelector(`#pvCorpo tr[onclick*="abrir(${salvo.id},"], #pvAgCorpo tr[onclick*="abrir(${salvo.id},"]`);
         if (linha) { linha.classList.add('ss-sai'); await new Promise((ok) => setTimeout(ok, 400)); }
+        if (destino[0] === 'finalizados') S.finSeg = salvo.status;   // cai direto na aba do desfecho (Prejuízo / Revertido / Devolução recebida)
         subaba(destino[0]);
         await recarregar();
         const nova = document.querySelector(`#${destino[1]} tr[onclick*="abrir(${salvo.id},"]`);
@@ -1386,6 +1401,7 @@
     async contarPendencias() { try { atualizarBadge(await DB.getProvasPendencias()); } catch (_) {} },
     irPendencia(k) { subaba('provas'); document.getElementById('pvPendF').value = k; document.getElementById('pvStatusF').value = ''; aplicarPeriodo('tudo'); recarregar(); },
     finalizar, confirmarFinal,
+    segFin(k) { S.finSeg = k; renderFinalizados(); const c = document.getElementById('pvFinCorpo'); if (c) c.classList.remove('ss-pop'), void c.offsetWidth, c.classList.add('ss-pop'); },
     cancelarFinal() { const b = document.getElementById('pvFin'); if (b) b.hidden = true; S.desfecho = null; },
     async recebido(id, btn) {
       try {

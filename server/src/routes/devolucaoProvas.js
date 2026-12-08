@@ -537,7 +537,7 @@ router.get('/excel', async (req, res) => {
       'Checklist': `${p.checklist.ok}/${p.checklist.total}`, 'Falta': p.checklist.faltando.join(', '),
       'Fotos': Number(p.fotos), 'Vídeos': Number(p.videos), 'Documentos': Number(p.documentos), 'Link do vídeo': p.video_link || '',
       'Comprador reincidente': Number(p.reincidencia_comprador) || 0, 'Analisado por': p.analisado_por || '', 'Criado por': p.criado_por || '',
-      'O que houve': p.o_que_houve || '', 'Contraprova': p.contra_prova || '',
+      'O que houve': p.o_que_houve || '', 'Contraprova': p.contra_prova || '', 'Anotações internas': p.anotacoes_internas || '',
     }));
     // Resumos agregados das MESMAS ocorrências exportadas (bate com a aba Ocorrências)
     const agrupar = (chave) => {
@@ -734,12 +734,12 @@ async function completarDoPedido(client, dados) {
     titulo: dados.titulo || o.title, item_id: o.item_id, sku: o.sku, comprador: o.buyer_nickname, return_id: o.return_id, claim_id: o.claim_id };
 }
 
-const COLS = ['return_id', 'store_id', 'order_id', 'claim_id', 'item_id', 'sku', 'comprador', 'titulo', 'motivo', 'contra_prova', 'o_que_houve',
+const COLS = ['return_id', 'store_id', 'order_id', 'claim_id', 'item_id', 'sku', 'comprador', 'titulo', 'motivo', 'contra_prova', 'o_que_houve', 'anotacoes_internas',
   'video_link', 'status', 'prejuizo', 'valor_recuperado', 'data_ocorrencia', 'data_conclusao', 'prazo_contestacao', 'contestacao_em', 'afetou_reputacao'];
 // Campos que entram na auditoria (os automáticos do pedido ficam de fora — não são escolha do usuário).
-const AUDITADOS = ['order_id', 'store_id', 'titulo', 'motivo', 'contra_prova', 'o_que_houve', 'video_link', 'prejuizo', 'valor_recuperado',
+const AUDITADOS = ['order_id', 'store_id', 'titulo', 'motivo', 'contra_prova', 'o_que_houve', 'anotacoes_internas', 'video_link', 'prejuizo', 'valor_recuperado',
   'data_ocorrencia', 'data_conclusao', 'prazo_contestacao', 'afetou_reputacao'];
-const TEXTO_LONGO = ['contra_prova', 'o_que_houve'];
+const TEXTO_LONGO = ['contra_prova', 'o_que_houve', 'anotacoes_internas'];
 const resumoAuditoria = (dif) => Object.fromEntries(Object.entries(dif).map(([k, [a, d]]) =>
   [k, TEXTO_LONGO.includes(k) ? [a ? `${String(a).slice(0, 120)}${String(a).length > 120 ? '…' : ''}` : null, d ? `${String(d).slice(0, 120)}${String(d).length > 120 ? '…' : ''}` : null] : [a, d]]));
 

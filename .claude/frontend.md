@@ -321,3 +321,26 @@ Valem para toda alteração/inclusão no front (não retroativo, igual às regra
 - **Lei de Postel** — liberal no que aceita, rigoroso no que entrega. Campo de valor/data aceita o jeito que a pessoa digita e grava sempre o formato canônico: `UX.numero('R$ 1.234,56')` → `1234.56` (aceita `1234.56`, `1,234.56`, `10,5%`, `(120,00)` negativo) e `UX.data('5/12/26')` → `'2026-12-05'` (aceita dd/mm/aaaa, d/m/aa, ISO; data impossível → `null`). Use `js/ux.js` em vez de mais um `replace(',', '.')` solto na página (hoje há 7 páginas com parse próprio — migram quando forem alteradas). Mensagem de erro diz o formato esperado, nunca só "inválido".
 - **Limiar de Doherty** — resposta < 400 ms mantém o usuário no fluxo. Toda ação dá retorno visual **na hora** (botão afunda com `.ss-press` e desabilita) e, se o servidor passar de 400 ms, aparece o "girando": `await UX.aguardar(botao, DB.algo(...))` (só põe `.ux-esperando` depois de 400 ms — sem pisca-pisca em ação rápida). Leitura demorada usa esqueleto/placeholder em vez de tela vazia; atualização otimista quando o erro for raro e reversível. Back: rota de leitura acima de 400 ms é candidata a cache Redis/índice (prioridade performance do `workflow.md`).
 - `js/ux.js` é carregado pela página que usar (`<script src="../js/ux.js">`); testes em `server/test/motionUx.test.js`.
+
+## Devoluções → aba Provas / Recuperação (v197.57)
+
+`pages/devolucoes.html` tem duas abas no topo:
+- **Devoluções**: o conteúdo antigo, em `#abaDevolucoes`.
+- **Provas / Recuperação**: `#abaProvas`, montada por `js/devolucaoProvas.js` (`ProvasDev.iniciar()`, carregado só ao abrir).
+
+Como funciona:
+- A aba lembra a sub-aba no hash (`#provas/pendencias`).
+- O badge `#pvBadge` conta pendências mesmo antes de abrir (`ProvasDev.contarPendencias()`).
+- As sub-abas, o painel lateral e as regras estão em `devolucao-provas.md`.
+
+Os 20 princípios aplicados:
+- painel lateral com slow in/out;
+- `.ss-pop`, `.ss-press`, `.ss-sec` e `.ss-linhas` em todas as tabelas;
+- ícone do cartão "urgentes" pulsando (squash);
+- `.alvo-fitts` e `.alvo-amplo`;
+- `UX.aguardar` no Salvar, `UX.numero`/`UX.data` nos campos de valor/data;
+- Esc fecha o painel;
+- `Toast` para confirmações;
+- KPIs em grupo de até 7 e sub-abas em 7.
+
+Limitação: no celular, a página toda já ficava mais larga que a tela por causa da barra do topo (acontece também em Clientes). Isso já existia antes desta aba.

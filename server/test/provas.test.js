@@ -1,0 +1,138 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { PassThrough } = require('stream');
+const { normalizarProva, valorBR, tipoAnexo, dataLocal, ProvaInvalida, checklistProva, validarFinalizacao, situacaoPrazo, diferencas,
+  linkPublico, conferirLink } = require('../src/provasRegras');
+const { mensagemSextaProvas, ehSextaSP } = require('../src/provasAlerta');
+const { gerarPdfProvas } = require('../src/provaPdf');
+
+test('provas: valores em R$ aceitos do jeito que digitam (Postel)', () => {
+  assert.equal(valorBR('1.234,56'), 1234.56);
+  assert.equal(valorBR('R$ 50'), 50);
+  assert.equal(valorBR('114.99'), 114.99);
+  assert.equal(valorBR(''), null);
+  assert.ok(Number.isNaN(valorBR('abc')));
+  assert.ok(Number.isNaN(valorBR('-5')));
+});
+
+test('provas: status, prejuízo obrigatório e datas automáticas', () => {
+  const hoje = '2026-12-07';
+  const n = normalizarProva({ order_id: '2000019905878288', titulo: 'Xícara' }, null, hoje);
+  assert.equal(n.status, 'em_analise'); assert.equal(n.data_ocorrencia, hoje); assert.equal(n.data_conclusao, null);
+  assert.throws(() => normalizarProva({ order_id: '1', status: 'prejuizo_confirmado' }, null, hoje), ProvaInvalida);
+  assert.throws(() => normalizarProva({ order_id: '1', status: 'recuperado' }, null, hoje), /valor recuperado/);
+  assert.throws(() => normalizarProva({ order_id: '1', status: 'xyz' }, null, hoje), /status inválido/);
+  assert.throws(() => normalizarProva({}, null, hoje), /número do pedido/);
+  assert.throws(() => normalizarProva({ order_id: '1', video_link: 'javascript:alert(1)' }, null, hoje), /http/);
+  const p = normalizarProva({ order_id: '1', status: 'prejuizo_confirmado', prejuizo: '114,99', data_ocorrencia: '2026-12-05' }, null, hoje);
+  assert.equal(p.prejuizo, 114.99); assert.equal(p.data_conclusao, hoje);          // fechou → conclusão = hoje
+  const c = normalizarProva({ status: 'contestacao_aberta' }, { order_id: '1', status: 'prova_finalizada', data_ocorrencia: new Date(2026, 11, 5) }, hoje);
+  assert.equal(c.contestacao_em, hoje); assert.equal(c.data_ocorrencia, '2026-12-05');
+  const r = normalizarProva({ status: 'em_analise' }, { order_id: '1', status: 'devolucao_concluida', data_conclusao: new Date(2026, 11, 6), contestacao_em: new Date(2026, 11, 6), data_ocorrencia: new Date(2026, 11, 5) }, hoje);
+  assert.equal(r.data_conclusao, null); assert.equal(r.contestacao_em, '2026-12-06');   // reabriu: limpa conclusão, mantém contestação
+  assert.throws(() => normalizarProva({ order_id: '1', data_ocorrencia: '2026-12-07', data_conclusao: '2026-12-01', status: 'devolucao_concluida' }, null, hoje), /antes da ocorrência/);
+  assert.equal(dataLocal(new Date(2026, 0, 31)), '2026-01-31');
+});
+
+test('provas: tipo da evidência pelo arquivo', () => {
+  assert.equal(tipoAnexo('image/jpeg'), 'foto');
+  assert.equal(tipoAnexo('image/png', 'documento'), 'documento');
+  assert.equal(tipoAnexo('video/mp4'), 'video');
+  assert.equal(tipoAnexo('application/pdf'), 'documento');
+  assert.equal(tipoAnexo('application/x-msdownload'), null);
+});
+
+test('provas: lembrete de sexta', () => {
+  assert.equal(ehSextaSP(new Date('2026-12-11T12:00:00Z')), true);
+  assert.equal(ehSextaSP(new Date('2026-12-07T12:00:00Z')), false);
+  const m = mensagemSextaProvas({ prontas: [{ loja: 'UNIFULL', order_id: '200001', titulo: 'Xícara <vidro>', valor: 114.99 }], abertas: 2, emAnalise: 1 });
+  assert.match(m, /1<\/b> prova\(s\) finalizada/); assert.match(m, /Xícara &lt;vidro&gt;/); assert.match(m, /R\$\s114,99/);
+  assert.match(m, /2 contestação/); assert.match(mensagemSextaProvas({}), /Nenhuma prova pronta/);
+});
+
+test('provas: PDF com foto incorporada, QR Code e várias ocorrências', async () => {
+  // JPEG mínimo válido (1×1) para incorporar
+  const jpg = Buffer.from('/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=', 'base64');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'prova-'));
+  const foto = path.join(dir, 'f.jpg'); fs.writeFileSync(foto, jpg);
+  const base = { id: 1, loja: 'UNIFULL', order_id: '2000019905878288', claim_id: '5628884802', titulo: 'Xícara Vidro Duplo 5un',
+    o_que_houve: 'Comprador diz que a embalagem chegou danificada. '.repeat(40), contra_prova: 'Produto saiu íntegro e com etiqueta FRÁGIL. '.repeat(60),
+    status: 'prejuizo_confirmado', prejuizo: 114.99, data_ocorrencia: '2026-12-07', data_conclusao: '2026-12-08', video_link: 'https://exemplo.com/v' };
+  const anexos = [
+    { tipo: 'foto', mime: 'image/jpeg', file_path: foto, legenda: 'Caixa lacrada antes da coleta', token: 'a'.repeat(32) },
+    { tipo: 'foto', mime: 'image/jpeg', file_path: foto, legenda: 'Plástico bolha', token: 'b'.repeat(32) },
+    { tipo: 'video', mime: 'video/mp4', file_path: '/x.mp4', legenda: 'Embalagem', token: 'c'.repeat(32) },
+    { tipo: 'documento', mime: 'application/pdf', file_path: '/x.pdf', legenda: 'NF', nome_original: 'nf.pdf', token: 'd'.repeat(32) },
+  ];
+  const out = new PassThrough(); const partes = []; out.on('data', (d) => partes.push(d));
+  const fim = new Promise((r) => out.on('end', r));
+  await gerarPdfProvas(out, [{ ...base, anexos }, { ...base, id: 2, status: 'em_analise', prejuizo: null, anexos: [] }], { linkDe: (t) => `https://site.test/api/publico/prova/${t}`, validadeDias: 60 });
+  await fim;
+  const pdf = Buffer.concat(partes);
+  const txt = pdf.toString('latin1');
+  assert.ok(pdf.subarray(0, 5).toString() === '%PDF-');
+  assert.ok((txt.match(/\/Subtype \/Image/g) || []).length >= 3, 'fotos + QR codes incorporados');
+  assert.ok(txt.includes('https://site.test/api/publico/prova/' + 'c'.repeat(32)), 'link do vídeo clicável');
+  assert.ok((txt.match(/\/Type \/Page\b/g) || []).length >= 3, 'cada ocorrência em página nova (+ textos longos)');
+});
+
+test('provas: PDF sem páginas em branco (rodapé não cria página)', async () => {
+  const out = new PassThrough(); const partes = []; out.on('data', (d) => partes.push(d));
+  const fim = new Promise((r) => out.on('end', r));
+  await gerarPdfProvas(out, [{ id: 9, order_id: '1', status: 'em_analise', data_ocorrencia: '2026-12-07', anexos: [] }], { linkDe: () => null, validadeDias: 60 });
+  await fim;
+  const paginas = (Buffer.concat(partes).toString('latin1').match(/\/Type \/Page\b/g) || []).length;
+  assert.equal(paginas, 1);
+});
+
+test('provas: campo "afetou a reputação"', () => {
+  assert.equal(normalizarProva({ order_id: '1', afetou_reputacao: 'sim' }, null, '2026-12-07').afetou_reputacao, 'sim');
+  assert.equal(normalizarProva({ order_id: '1', afetou_reputacao: '' }, null, '2026-12-07').afetou_reputacao, null);
+  assert.equal(normalizarProva({ status: 'prova_finalizada' }, { order_id: '1', afetou_reputacao: 'nao', data_ocorrencia: '2026-12-01' }, '2026-12-07').afetou_reputacao, 'nao');
+  assert.throws(() => normalizarProva({ order_id: '1', afetou_reputacao: 'talvez' }, null, '2026-12-07'), /reputação/);
+});
+
+test('provas: checklist de evidências bloqueia finalizar incompleto (só na transição)', () => {
+  const cheia = { order_id: '1', titulo: 'X', o_que_houve: 'a', contra_prova: 'b', prejuizo: 0, status: 'prova_finalizada' };
+  assert.equal(checklistProva(cheia, { fotos: 1 }).completa, true, 'vídeo é opcional; prejuízo 0 vale');
+  assert.deepEqual(checklistProva({ order_id: '1' }, {}).faltando,
+    ['Identificação do produto', 'Descrição da ocorrência', 'Fotos anexadas', 'Contraprova preenchida', 'Valor financeiro registrado']);
+  assert.throws(() => validarFinalizacao(cheia, { status: 'em_analise' }, { fotos: 0 }), /falta: Fotos anexadas/);
+  assert.doesNotThrow(() => validarFinalizacao(cheia, { status: 'em_analise' }, { fotos: 2 }));
+  assert.doesNotThrow(() => validarFinalizacao({ ...cheia, contra_prova: '' }, { status: 'prova_finalizada' }, { fotos: 0 }), 'já finalizada → edição não trava');
+  assert.doesNotThrow(() => validarFinalizacao({ order_id: '1', status: 'em_analise' }, null, {}));
+});
+
+test('provas: prazo (manual dd/mm/aaaa → 23:59 SP) e nível de urgência', () => {
+  assert.equal(normalizarProva({ order_id: '1', prazo_contestacao: '09/12/2026' }, null, '2026-12-07').prazo_contestacao, '2026-12-09T23:59:00-03:00');
+  assert.throws(() => normalizarProva({ order_id: '1', prazo_contestacao: 'amanhã' }, null, '2026-12-07'), /prazo/);
+  const agora = new Date('2026-12-07T12:00:00Z');
+  assert.equal(situacaoPrazo('2026-12-07T10:00:00Z', agora).nivel, 'vencido');
+  assert.equal(situacaoPrazo('2026-12-08T12:00:00Z', agora).nivel, 'urgente');
+  assert.equal(situacaoPrazo('2026-12-11T12:00:00Z', agora).nivel, 'atencao');
+  assert.equal(situacaoPrazo('2026-12-20T12:00:00Z', agora).nivel, 'ok');
+  assert.equal(situacaoPrazo(null, agora), null);
+});
+
+test('provas: motivo padronizado e auditoria das alterações', () => {
+  assert.equal(normalizarProva({ order_id: '1', motivo: 'avaria_transporte' }, null, '2026-12-07').motivo, 'avaria_transporte');
+  assert.throws(() => normalizarProva({ order_id: '1', motivo: 'qualquer' }, null, '2026-12-07'), /motivo/);
+  const dif = diferencas({ titulo: 'A', prejuizo: '10.00', data_ocorrencia: new Date(2026, 11, 7) },
+    { titulo: 'B', prejuizo: 10, data_ocorrencia: '2026-12-07' }, ['titulo', 'prejuizo', 'data_ocorrencia']);
+  assert.deepEqual(dif, { titulo: ['A', 'B'] }, 'número e data iguais em formatos diferentes não contam');
+});
+
+test('provas: link temporário assinado (válido, adulterado, vencido)', () => {
+  const chave = Buffer.from('k'.repeat(32));
+  const token = 'a'.repeat(32), agora = Date.UTC(2026, 11, 7);
+  const url = new URL(linkPublico('https://x', token, agora, chave));
+  const e = url.searchParams.get('e'), s = url.searchParams.get('s');
+  assert.equal(conferirLink(token, e, s, agora, chave), 'ok');
+  assert.equal(conferirLink(token, e, 'f'.repeat(32), agora, chave), 'invalido');
+  assert.equal(conferirLink('b'.repeat(32), e, s, agora, chave), 'invalido', 'assinatura de outro arquivo não serve');
+  assert.equal(conferirLink(token, e, s, agora + 61 * 86400000, chave), 'expirado');
+  assert.equal(conferirLink(token, undefined, undefined, agora, chave), 'invalido');
+});

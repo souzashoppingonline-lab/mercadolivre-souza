@@ -1,0 +1,825 @@
+// Devoluções → aba "Provas / Recuperação" (v197.57, pedido do usuário 07/12/2026: "estamos perdendo muito dinheiro em devolução").
+// Centro de controle de perdas em sub-abas: Visão geral · Provas · Prejuízos · Pendências e prazos (+ Relatórios, Análise IA e
+// Configurações nas próximas fases). Cada ocorrência: contraprova, o que houve, motivo padronizado, evidências com legenda,
+// checklist antes de finalizar, prazo, status/R$, histórico (auditoria + chamados) e PDF. Dados só via DB.* (js/db.js).
+// Front: 20 princípios (.claude/frontend.md) — painel lateral com entrada/saída slow in-out, .ss-pop/.ss-press/.ss-linhas,
+// alvos .alvo-fitts, UX.numero/UX.data (Postel), UX.aguardar (Doherty), formulário em 4 blocos (Miller).
+(function () {
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const BRL = (n) => (n == null || n === '' ? '—' : Number(n).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }));
+  const dataBR = (d) => { const m = String(d || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${m[3]}/${m[2]}/${m[1]}` : '—'; };
+  const hojeSP = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
+  const ehSexta = () => new Date().toLocaleDateString('en-US', { timeZone: 'America/Sao_Paulo', weekday: 'short' }) === 'Fri';
+  const toast = (tipo, t, m) => (window.Toast ? Toast.show(tipo, t, m) : alert(`${t}\n${m || ''}`));
+
+  // Status (ordem = fluxo). Cor: andamento âmbar/azul, encerrado verde, perda vermelho.
+  const ST = {
+    em_analise:          { label: 'Em análise',          sig: 'Ocorrência sendo documentada',     cor: '#f59e0b', ico: 'fa-pen-to-square' },
+    prova_finalizada:    { label: 'Prova finalizada',    sig: 'Documentação pronta',              cor: '#3b82f6', ico: 'fa-file-circle-check' },
+    contestacao_aberta:  { label: 'Contestação aberta',  sig: 'Chamado enviado ao Mercado Livre', cor: '#a855f7', ico: 'fa-paper-plane' },
+    devolucao_concluida: { label: 'Devolução concluída', sig: 'Processo encerrado',               cor: '#64748b', ico: 'fa-flag-checkered' },
+    recuperado:          { label: 'Recuperado',          sig: 'Valor recuperado',                 cor: '#22c55e', ico: 'fa-hand-holding-dollar' },
+    prejuizo_confirmado: { label: 'Prejuízo confirmado', sig: 'Perda financeira consolidada',     cor: '#ef4444', ico: 'fa-circle-exclamation' },
+  };
+  const FECHADOS = ['devolucao_concluida', 'recuperado', 'prejuizo_confirmado'];
+  const EXIGE_CHECKLIST = ['prova_finalizada', 'contestacao_aberta'];
+  // Motivos padronizados (mesma lista de provasRegras.MOTIVOS — a API devolve e sobrescreve em S.motivos)
+  let MOTIVOS = { avaria_transporte: 'Avaria no transporte', embalagem_violada: 'Embalagem danificada / violada', produto_diferente: 'Produto diferente do anunciado',
+    defeito: 'Defeito / não funciona', faltando_peca: 'Faltando peça ou item', arrependimento: 'Desistência / arrependimento', nao_recebido: 'Comprador diz que não recebeu',
+    devolvido_errado: 'Devolveram outro produto / usado', uso_indevido: 'Mau uso pelo comprador', outro: 'Outro' };
+  // Prazo: cor por urgência (vencido/urgente vermelho pulsando, atenção âmbar, ok neutro)
+  const NIVEL = { vencido: { cor: '#ef4444', t: 'Vencido' }, urgente: { cor: '#ef4444', t: 'Urgente' }, atencao: { cor: '#f59e0b', t: 'Atenção' }, ok: { cor: '#64748b', t: 'No prazo' } };
+  const diasTxt = (d) => (d < 0 ? `venceu há ${Math.abs(d) < 1 ? Math.round(Math.abs(d) * 24) + ' h' : Math.floor(Math.abs(d)) + ' d'}` : d < 1 ? `${Math.max(0, Math.round(d * 24))} h restantes` : `${Math.floor(d)} d restantes`);
+  const prazoBadge = (pz) => (!pz ? '<span class="pv-ajuda">—</span>' : `<span class="pv-prazo ${pz.nivel === 'vencido' || pz.nivel === 'urgente' ? 'urg' : ''}" style="--c:${NIVEL[pz.nivel].cor}" title="Prazo ${new Date(pz.prazo).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}"><i class="fas fa-hourglass-half"></i>${diasTxt(pz.dias)}</span>`);
+  const ckBadge = (ck) => (!ck ? '' : `<span class="pv-ckb ${ck.completa ? 'ok' : ''}" title="${ck.completa ? 'Checklist completo' : 'Falta: ' + esc(ck.faltando.join(', '))}"><i class="fas ${ck.completa ? 'fa-circle-check' : 'fa-list-check'}"></i>${ck.ok}/${ck.total}</span>`);
+  const chip = (s) => { const x = ST[s] || { label: s, cor: '#64748b', ico: 'fa-circle' }; return `<span class="pv-chip" style="--c:${x.cor}"><i class="fas ${x.ico}"></i>${x.label}</span>`; };
+
+  // Modelos de contraprova (frequência: o texto que mais se repete fica a 1 clique) — só preenchem, a pessoa ajusta.
+  const MODELOS = {
+    transporte: 'O produto saiu íntegro e bem embalado: [descreva a proteção — plástico bolha, caixa rígida, preenchimento], com etiqueta "FRÁGIL", conforme as orientações do Mercado Livre. O envio foi feito pela logística do Mercado Livre a partir da coleta em [data]; desde então o transporte, o manuseio e a entrega ficaram sob responsabilidade do Mercado Livre e de seus parceiros. O dano relatado indica avaria no transporte, e não falha do produto ou da embalagem. Solicitamos a análise da responsabilidade logística, as fotos do comprador e que o custo e a reputação não sejam atribuídos ao vendedor.',
+    desistencia: 'O próprio comprador informou que o produto chegou em boas condições. Trata-se de desistência da compra, sem defeito, avaria ou divergência. Solicitamos que o produto retorne nas mesmas condições em que foi enviado (lacrado, completo e sem uso) e que, se voltar danificado, incompleto ou usado, o valor não seja descontado do vendedor. Anexamos fotos e vídeo da embalagem no envio.',
+    divergencia: 'O produto enviado corresponde exatamente ao anúncio [código], conforme fotos e vídeo da embalagem anexados (modelo, cor, quantidade e acessórios conferidos antes do envio). Não houve divergência. Solicitamos a análise das evidências e, havendo devolução, a conferência do item devolvido antes de qualquer reembolso.',
+  };
+
+  const S = { filtros: { periodo: 'mes', de: '', ate: '', store_id: '', status: '', q: '' }, itens: [], sel: new Set(), lojas: [], atual: null, fila: [],
+    aba: 'geral', pendencia: '', ind: null, pend: null };
+
+  // ── Períodos rápidos (semana = segunda a domingo) ─────────────────────────────────────────────────
+  function periodo(chave) {
+    const h = new Date(hojeSP() + 'T12:00:00');
+    const iso = (d) => d.toISOString().slice(0, 10);
+    const seg = new Date(h); seg.setDate(h.getDate() - ((h.getDay() + 6) % 7));
+    if (chave === 'semana') { const dom = new Date(seg); dom.setDate(seg.getDate() + 6); return [iso(seg), iso(dom)]; }
+    if (chave === 'semana_passada') { const s = new Date(seg); s.setDate(seg.getDate() - 7); const d = new Date(s); d.setDate(s.getDate() + 6); return [iso(s), iso(d)]; }
+    if (chave === 'mes') return [iso(new Date(h.getFullYear(), h.getMonth(), 1, 12)), iso(h)];
+    if (chave === '90') { const d = new Date(h); d.setDate(h.getDate() - 89); return [iso(d), iso(h)]; }
+    return ['', ''];
+  }
+
+  function estilos() {
+    if (document.getElementById('pvEstilos')) return;
+    const st = document.createElement('style'); st.id = 'pvEstilos';
+    st.textContent = `
+      .pv-tabs{display:flex;gap:6px;margin-bottom:16px;border-bottom:1px solid var(--border)}
+      .pv-tab{background:none;border:0;border-bottom:3px solid transparent;color:var(--text-muted);padding:10px 16px;font-weight:700;font-size:.9rem;cursor:pointer;min-height:44px;display:flex;align-items:center;gap:8px}
+      .pv-tab.on{color:var(--text-main);border-bottom-color:var(--primary)}
+      .pv-tab .n{background:var(--primary);color:#000;border-radius:999px;font-size:.7rem;padding:1px 7px}
+      .pv-barra{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px}
+      .pv-barra select,.pv-barra input{background:var(--bg-card);border:1px solid var(--border);color:var(--text-main);border-radius:8px;padding:8px 10px;font-size:.82rem;min-height:38px}
+      .pv-per{background:var(--bg-card);border:1px solid var(--border);color:var(--text-main);border-radius:8px;padding:8px 12px;font-size:.8rem;cursor:pointer;min-height:38px}
+      .pv-per.on{background:var(--primary);color:#000;border-color:var(--primary);font-weight:700}
+      .pv-btn{display:inline-flex;align-items:center;gap:8px;border-radius:9px;padding:9px 16px;font-weight:700;font-size:.85rem;cursor:pointer;border:1px solid var(--border);background:var(--bg-card);color:var(--text-main);min-height:40px}
+      .pv-btn.pri{background:var(--primary);color:#000;border-color:var(--primary)}
+      .pv-btn.perigo{color:var(--red);border-color:rgba(239,68,68,.4)}
+      .pv-btn:disabled{opacity:.45;cursor:not-allowed}
+      .pv-sexta{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 16px;border-radius:12px;margin-bottom:14px;background:rgba(245,158,11,.12);border:1px solid rgba(245,158,11,.45);color:#fbbf24;font-size:.9rem}
+      .pv-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:14px}
+      .pv-kpi{background:var(--bg-card);border:1px solid var(--border);border-radius:12px;padding:14px 16px;border-left:4px solid var(--c,var(--border))}
+      .pv-kpi .l{font-size:.7rem;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--text-muted)}
+      .pv-kpi .v{font-size:1.45rem;font-weight:800;margin-top:4px;color:var(--c,var(--text-main))}
+      .pv-kpi .s{font-size:.72rem;color:var(--text-muted);margin-top:2px}
+      .pv-graf{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.2fr);gap:12px;margin-bottom:14px}
+      @media(max-width:1100px){.pv-graf{grid-template-columns:minmax(0,1fr)}}
+      .pv-graf .card{padding:14px 16px}
+      .pv-graf h4{margin:0 0 10px;font-size:.8rem;text-transform:uppercase;letter-spacing:.05em;color:var(--text-muted)}
+      .pv-bar{display:grid;grid-template-columns:minmax(0,1fr) 120px 86px;gap:8px;align-items:center;font-size:.78rem;margin:6px 0}
+      .pv-bar .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .pv-bar .tr{height:8px;border-radius:4px;background:rgba(255,255,255,.06);overflow:hidden}
+      .pv-bar .tr i{display:block;height:100%;background:var(--red);border-radius:4px;transform-origin:left;animation:pvCresce .7s var(--ss-chega,cubic-bezier(.2,.8,.2,1)) both}
+      .pv-bar .vl{text-align:right;font-weight:700}
+      @keyframes pvCresce{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+      .pv-mes{display:flex;align-items:flex-end;gap:6px;height:150px;padding-top:8px}
+      .pv-mes .col{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0}
+      .pv-mes .barras{display:flex;align-items:flex-end;gap:2px;height:120px;width:100%;justify-content:center}
+      .pv-mes .barras i{width:42%;max-width:14px;border-radius:3px 3px 0 0;transform-origin:bottom;animation:pvSobe .7s var(--ss-chega,cubic-bezier(.2,.8,.2,1)) both}
+      @keyframes pvSobe{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+      .pv-mes .m{font-size:.66rem;color:var(--text-muted)}
+      .pv-leg{display:flex;gap:12px;font-size:.72rem;color:var(--text-muted);margin-top:6px}
+      .pv-leg b{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+      .pv-chip{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;font-size:.72rem;font-weight:700;white-space:nowrap;color:var(--c);background:color-mix(in srgb,var(--c) 16%,transparent)}
+      #pvTabela td{vertical-align:middle}
+      #pvTabela tr.sel td{background:rgba(59,130,246,.08)}
+      #pvTabela input[type=checkbox]{width:18px;height:18px;cursor:pointer}
+      .pv-evid{display:inline-flex;gap:8px;color:var(--text-muted);font-size:.78rem;white-space:nowrap}
+      .pv-capa{width:38px;height:38px;border-radius:6px;object-fit:cover;background:#222;flex-shrink:0}
+      .pv-anun{display:flex;align-items:center;gap:8px;max-width:250px}
+      #pvBarraFiltros.so-nova>:not(:first-child){display:none}
+      .pv-tit{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      /* Painel lateral (mesmo padrão do "Detalhe do dia" do ADS) */
+      .pv-fundo{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:1000;opacity:0;transition:opacity .3s var(--ss-suave,ease)}
+      .pv-fundo.on{opacity:1}
+      .pv-drawer{position:fixed;top:0;right:0;bottom:0;width:min(760px,100vw);background:#14181f;border-left:1px solid var(--border);z-index:1001;display:flex;flex-direction:column;
+        transform:translateX(104%);transition:transform .42s var(--ss-chega,cubic-bezier(.2,.8,.2,1));box-shadow:-20px 0 60px rgba(0,0,0,.5)}
+      .pv-drawer.on{transform:translateX(0)}
+      .pv-dh{display:flex;align-items:center;gap:10px;padding:16px 20px;border-bottom:1px solid var(--border)}
+      .pv-dh h3{margin:0;font-size:1.05rem;flex:1}
+      .pv-x{background:none;border:0;color:var(--text-muted);font-size:1.2rem;cursor:pointer;width:44px;height:44px;border-radius:10px}
+      .pv-x:hover{background:rgba(255,255,255,.06);color:var(--text-main)}
+      .pv-db{flex:1;overflow:auto;padding:16px 20px 30px}
+      .pv-df{display:flex;gap:8px;flex-wrap:wrap;padding:14px 20px;border-top:1px solid var(--border);background:#11151b}
+      .pv-bloco{border:1px solid var(--border);border-radius:12px;padding:14px 16px;margin-bottom:14px;background:var(--bg-card)}
+      .pv-bloco>h4{margin:0 0 12px;font-size:.78rem;text-transform:uppercase;letter-spacing:.06em;color:var(--text-muted);display:flex;align-items:center;gap:8px}
+      .pv-g2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+      @media(max-width:640px){.pv-g2{grid-template-columns:1fr}}
+      .pv-campo{display:flex;flex-direction:column;gap:5px;margin-bottom:10px}
+      .pv-campo label{font-size:.74rem;font-weight:700;color:var(--text-muted)}
+      .pv-campo input,.pv-campo select,.pv-campo textarea{background:#0f1319;border:1px solid var(--border);color:var(--text-main);border-radius:8px;padding:9px 11px;font-size:.88rem;font-family:inherit;min-height:40px}
+      .pv-campo textarea{min-height:110px;resize:vertical;line-height:1.45}
+      .pv-campo input:focus,.pv-campo select:focus,.pv-campo textarea:focus{outline:none;border-color:var(--primary)}
+      .pv-ajuda{font-size:.72rem;color:var(--text-muted)}
+      .pv-auto{font-size:.76rem;color:#60a5fa;margin-top:-4px;margin-bottom:8px}
+      .pv-drop{border:2px dashed var(--border);border-radius:12px;padding:18px;text-align:center;color:var(--text-muted);cursor:pointer;transition:border-color .2s,background .2s}
+      .pv-drop.on,.pv-drop:hover{border-color:var(--primary);background:rgba(230,194,0,.05)}
+      .pv-evs{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;margin-top:12px}
+      .pv-ev{border:1px solid var(--border);border-radius:10px;overflow:hidden;background:#0f1319;display:flex;flex-direction:column}
+      .pv-ev .th{height:104px;background:#0b0e13 center/cover no-repeat;display:flex;align-items:center;justify-content:center;font-size:1.8rem;color:var(--text-muted);position:relative}
+      .pv-ev .tp{position:absolute;left:6px;top:6px;font-size:.62rem;font-weight:800;text-transform:uppercase;background:rgba(0,0,0,.65);color:#fff;border-radius:5px;padding:2px 6px}
+      .pv-ev .nv{position:absolute;right:6px;top:6px;font-size:.62rem;font-weight:800;background:var(--primary);color:#000;border-radius:5px;padding:2px 6px}
+      .pv-ev input{border:0;border-top:1px solid var(--border);background:transparent;color:var(--text-main);padding:8px;font-size:.78rem;min-height:36px}
+      .pv-ev input:focus{outline:none;background:rgba(255,255,255,.03)}
+      .pv-ev .ac{display:flex;border-top:1px solid var(--border)}
+      .pv-ev .ac button,.pv-ev .ac a{flex:1;background:none;border:0;color:var(--text-muted);padding:7px;font-size:.75rem;cursor:pointer;text-align:center;text-decoration:none;min-height:34px}
+      .pv-ev .ac button:hover,.pv-ev .ac a:hover{color:var(--text-main);background:rgba(255,255,255,.04)}
+      .pv-ev .ac .doc{color:#60a5fa}
+      .pv-vazio{padding:40px;text-align:center;color:var(--text-muted)}
+      /* Sub-abas do centro de controle */
+      .pv-sub{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:16px;background:var(--bg-card);border:1px solid var(--border);border-radius:12px;padding:5px}
+      .pv-sub button{background:none;border:0;color:var(--text-muted);border-radius:9px;padding:9px 14px;font-weight:700;font-size:.83rem;cursor:pointer;min-height:40px;display:flex;align-items:center;gap:7px;transition:background .25s var(--ss-suave,ease),color .2s}
+      .pv-sub button:hover{color:var(--text-main);background:rgba(255,255,255,.04)}
+      .pv-sub button.on{background:var(--primary);color:#000}
+      .pv-sub button .fase{font-size:.62rem;font-weight:800;border:1px solid currentColor;border-radius:5px;padding:0 4px;opacity:.7}
+      .pv-sub button .n{background:var(--red);color:#fff;border-radius:999px;font-size:.66rem;padding:0 6px}
+      .pv-sec[hidden]{display:none!important}
+      .pv-h4{margin:0 0 10px;font-size:.8rem;text-transform:uppercase;letter-spacing:.05em;color:var(--text-muted);display:flex;align-items:center;gap:8px}
+      /* Central de pendências: 4 cartões clicáveis */
+      .pv-pends{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-bottom:14px}
+      .pv-pend{text-align:left;background:var(--bg-card);border:1px solid var(--border);border-radius:14px;padding:16px;cursor:pointer;color:var(--text-main);border-top:4px solid var(--c);min-height:110px;display:flex;flex-direction:column;gap:4px}
+      .pv-pend .ic{width:34px;height:34px;border-radius:10px;display:flex;align-items:center;justify-content:center;background:color-mix(in srgb,var(--c) 18%,transparent);color:var(--c)}
+      .pv-pend .t{font-size:.78rem;font-weight:700;color:var(--text-muted);margin-top:6px}
+      .pv-pend .v{font-size:1.7rem;font-weight:800;line-height:1.1}
+      .pv-pend .v small{font-size:.78rem;font-weight:600;color:var(--text-muted)}
+      .pv-pend.zero{opacity:.6}
+      .pv-pend.quente .ic{animation:pvPulso 1.6s var(--ss-suave,ease) infinite}
+      @keyframes pvPulso{0%,100%{transform:scale(1)}45%{transform:scale(1.14,.9)}60%{transform:scale(.95,1.06)}}
+      .pv-prazo{display:inline-flex;align-items:center;gap:5px;font-size:.74rem;font-weight:700;color:var(--c);white-space:nowrap}
+      .pv-prazo.urg{background:color-mix(in srgb,var(--c) 15%,transparent);border-radius:999px;padding:3px 9px}
+      .pv-ckb{display:inline-flex;align-items:center;gap:4px;font-size:.74rem;font-weight:700;color:#f59e0b;white-space:nowrap}
+      .pv-ckb.ok{color:#22c55e}
+      .pv-mot{font-size:.7rem;color:var(--text-muted);display:block;margin-top:2px}
+      tr.urgente td:first-child{box-shadow:inset 3px 0 0 #ef4444}
+      /* Rotina de sexta */
+      .pv-rotina{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;margin-top:10px}
+      .pv-rotina button{display:flex;align-items:center;gap:8px;text-align:left;background:rgba(0,0,0,.18);border:1px solid rgba(245,158,11,.35);color:var(--text-main);border-radius:10px;padding:10px 12px;cursor:pointer;min-height:48px;font-size:.8rem;font-weight:600}
+      .pv-rotina button b{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;background:#f59e0b;color:#000;font-size:.72rem;flex-shrink:0}
+      .pv-rotina button:hover{background:rgba(245,158,11,.12)}
+      .pv-sexta.off{background:var(--bg-card);border-color:var(--border);color:var(--text-main)}
+      .pv-sexta.off .pv-rotina button{border-color:var(--border)}
+      .pv-sexta.off .pv-rotina button b{background:var(--border);color:var(--text-main)}
+      .pv-duas{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;margin-bottom:14px}
+      .pv-duas>.card,.pv-sec>.card{overflow-x:auto;min-width:0}
+      #abaProvas{min-width:0;max-width:100%}
+      @media(max-width:1000px){.pv-duas{grid-template-columns:minmax(0,1fr)}}
+      .pv-mini{width:100%;border-collapse:collapse;font-size:.8rem}
+      .pv-mini th{text-align:left;font-size:.66rem;text-transform:uppercase;letter-spacing:.05em;color:var(--text-muted);padding:6px 8px;border-bottom:1px solid var(--border)}
+      .pv-mini td{padding:8px;border-bottom:1px solid var(--border);vertical-align:middle}
+      .pv-mini tr:last-child td{border-bottom:0}
+      .pv-mini .num{text-align:right;font-variant-numeric:tabular-nums}
+      .pv-mini .trunc{max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .pv-indice{display:inline-flex;align-items:center;gap:6px;font-weight:700}
+      .pv-indice i{display:inline-block;width:46px;height:6px;border-radius:3px;background:rgba(255,255,255,.08);overflow:hidden;position:relative}
+      .pv-indice i::after{content:'';position:absolute;inset:0;width:var(--p);background:#22c55e;border-radius:3px}
+      .pv-fase{border:1px dashed var(--border);border-radius:14px;padding:26px;text-align:center;color:var(--text-muted)}
+      .pv-fase h3{color:var(--text-main);margin:8px 0 6px}
+      .pv-fase ul{text-align:left;display:inline-block;margin:10px 0 0;line-height:1.8}
+      /* Drawer: checklist, histórico, reincidência */
+      .pv-ck{display:grid;grid-template-columns:1fr 1fr;gap:6px 14px}
+      @media(max-width:640px){.pv-ck{grid-template-columns:1fr}}
+      .pv-ck div{display:flex;align-items:center;gap:8px;font-size:.82rem}
+      .pv-ck .fa-circle-check{color:#22c55e}.pv-ck .fa-circle-xmark{color:#ef4444}.pv-ck .fa-circle-minus{color:var(--text-muted)}
+      .pv-alerta{border-radius:10px;padding:9px 12px;font-size:.8rem;margin-bottom:10px;display:flex;gap:8px;align-items:flex-start}
+      .pv-alerta.am{background:rgba(245,158,11,.1);border:1px solid rgba(245,158,11,.4);color:#fbbf24}
+      .pv-alerta.vm{background:rgba(239,68,68,.1);border:1px solid rgba(239,68,68,.4);color:#fca5a5}
+      .pv-hist{list-style:none;margin:0;padding:0 0 0 18px;border-left:2px solid var(--border)}
+      .pv-hist li{position:relative;padding:0 0 12px 8px;font-size:.8rem}
+      .pv-hist li::before{content:'';position:absolute;left:-25px;top:3px;width:10px;height:10px;border-radius:50%;background:var(--c,var(--border));border:2px solid #14181f}
+      .pv-hist .q{font-size:.7rem;color:var(--text-muted)}
+      .pv-hist .dif{font-size:.72rem;color:var(--text-muted);margin-top:2px;word-break:break-word}
+    `;
+    document.head.appendChild(st);
+  }
+
+  // ── Estrutura da aba ─────────────────────────────────────────────────────────────────────────────
+  // Sub-abas (pedido do usuário): Visão geral · Provas · Análise IA · Prejuízos · Relatórios · Pendências e prazos · Configurações.
+  // As de fases futuras aparecem marcadas ("fase 4/5/7") e explicam o que vem — implementação em fases, pedido do usuário.
+  const SUBABAS = [
+    ['geral', 'fa-gauge-high', 'Visão geral'], ['provas', 'fa-folder-open', 'Provas'], ['ia', 'fa-wand-magic-sparkles', 'Análise IA', 5],
+    ['prejuizos', 'fa-sack-dollar', 'Prejuízos'], ['relatorios', 'fa-chart-column', 'Relatórios', 4], ['pendencias', 'fa-hourglass-half', 'Pendências e prazos'],
+    ['config', 'fa-gear', 'Configurações', 7],
+  ];
+  function montar() {
+    const raiz = document.getElementById('abaProvas');
+    const periodos = [['semana', 'Esta semana'], ['semana_passada', 'Semana passada'], ['mes', 'Este mês'], ['90', '90 dias'], ['tudo', 'Tudo']]
+      .map(([k, t]) => `<button class="pv-per ss-press" data-per="${k}" onclick="ProvasDev.periodo('${k}')">${t}</button>`).join('');
+    raiz.innerHTML = `
+      <nav class="pv-sub" role="tablist">${SUBABAS.map(([k, ic, t, fase]) => `<button class="ss-press" data-sub="${k}" role="tab" onclick="ProvasDev.subaba('${k}')"><i class="fas ${ic}"></i>${t}${fase ? `<span class="fase">fase ${fase}</span>` : ''}${k === 'pendencias' ? '<span class="n" id="pvSubPend" hidden></span>' : ''}</button>`).join('')}</nav>
+      <div class="pv-barra" id="pvBarraFiltros">
+        <button class="pv-btn pri alvo-fitts ss-press" onclick="ProvasDev.nova()"><i class="fas fa-plus ss-sec"></i> Nova ocorrência</button>
+        ${periodos}
+        <input type="date" id="pvDe" title="De" onchange="ProvasDev.datas()"> <input type="date" id="pvAte" title="Até" onchange="ProvasDev.datas()">
+        <select id="pvLojaF" onchange="ProvasDev.filtrar()"><option value="">Todas as lojas</option></select>
+      </div>
+
+      <section class="pv-sec" data-sec="geral">
+        <div id="pvSexta"></div>
+        <div class="pv-pends" id="pvPends"></div>
+        <div class="pv-kpis" id="pvKpis"></div>
+        <div class="pv-graf">
+          <div class="card ss-pop"><h4>Prejuízo por loja</h4><div id="pvPorLoja"></div></div>
+          <div class="card ss-pop"><h4>Prejuízo por produto</h4><div id="pvPorProduto"></div></div>
+          <div class="card ss-pop"><h4>Evolução mensal (12 meses)</h4><div id="pvMensal"></div>
+            <div class="pv-leg"><span><b style="background:var(--red)"></b>Prejuízo confirmado</span><span><b style="background:#22c55e"></b>Recuperado</span></div></div>
+        </div>
+        <div class="pv-duas">
+          <div class="card ss-pop" style="padding:14px 16px"><h4 class="pv-h4"><i class="fas fa-triangle-exclamation" style="color:var(--red)"></i> Anúncios que mais geram devolução</h4><div id="pvAnuncios"></div></div>
+          <div class="card ss-pop" style="padding:14px 16px"><h4 class="pv-h4"><i class="fas fa-folder-minus" style="color:#f59e0b"></i> Devoluções sem prova <small id="pvSemProvaN" class="pv-ajuda"></small></h4><div id="pvSemProva"></div></div>
+        </div>
+      </section>
+
+      <section class="pv-sec" data-sec="provas" hidden>
+        <div class="pv-barra">
+          <select id="pvStatusF" onchange="ProvasDev.filtrar()"><option value="">Todos os status</option>
+            ${Object.entries(ST).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('')}</select>
+          <select id="pvMotivoF" onchange="ProvasDev.filtrar()"><option value="">Todos os motivos</option>
+            ${Object.entries(MOTIVOS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select>
+          <select id="pvPendF" onchange="ProvasDev.filtrar()"><option value="">Todas</option><option value="incompletas">Provas incompletas</option>
+            <option value="urgentes">Prazo próximo / vencido</option><option value="aguardando">Aguardando resultado</option><option value="prejuizo_sem_contestacao">Prejuízo sem contestação</option></select>
+          <input type="search" id="pvBusca" placeholder="Pedido, SKU, anúncio, comprador…" style="min-width:180px;flex:1" oninput="ProvasDev.buscar()">
+          <button class="pv-btn alvo-fitts ss-press" id="pvBtnLote" disabled onclick="ProvasDev.pdfSelecionadas()"><i class="fas fa-file-pdf"></i> <span>PDF das marcadas</span></button>
+          <button class="pv-btn alvo-fitts ss-press" onclick="ProvasDev.pdfPeriodo()" title="Todas as ocorrências do filtro, cada uma em página nova"><i class="fas fa-file-arrow-down"></i> PDF do filtro</button>
+        </div>
+        <div class="card">
+          <div class="card-header"><h3><i class="fas fa-folder-open"></i> Ocorrências <small id="pvSub" style="font-weight:400;color:var(--text-muted);font-size:.78rem"></small></h3></div>
+          <div class="table-responsive">
+            <table class="data-table ss-linhas" id="pvTabela">
+              <thead><tr><th style="width:34px"><input type="checkbox" id="pvTodas" title="Marcar todas" onchange="ProvasDev.marcarTodas(this.checked)"></th>
+                <th>Pedido</th><th>Anúncio / motivo</th><th>Status</th><th>Prazo</th><th>Checklist</th><th class="tbl-num">Prejuízo / recup.</th><th>Evid.</th><th style="width:50px"></th></tr></thead>
+              <tbody id="pvCorpo"><tr><td colspan="9" class="pv-vazio">Carregando…</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section class="pv-sec" data-sec="prejuizos" hidden>
+        <div class="pv-kpis" id="pvKpisDinheiro"></div>
+        <div class="pv-duas">
+          <div class="card ss-pop" style="padding:14px 16px"><h4 class="pv-h4"><i class="fas fa-store"></i> Índice de recuperação por loja</h4><div id="pvIndLoja"></div></div>
+          <div class="card ss-pop" style="padding:14px 16px"><h4 class="pv-h4"><i class="fas fa-box"></i> Índice de recuperação por produto</h4><div id="pvIndProduto"></div></div>
+        </div>
+        <div class="card ss-pop" style="padding:14px 16px"><h4 class="pv-h4"><i class="fas fa-tags"></i> Prejuízo por motivo</h4><div id="pvPorMotivo"></div></div>
+      </section>
+
+      <section class="pv-sec" data-sec="pendencias" hidden>
+        <div class="pv-pends" id="pvPends2"></div>
+        <div class="pv-duas">
+          <div class="card ss-pop" style="padding:14px 16px"><h4 class="pv-h4"><i class="fas fa-hourglass-half"></i> Prazos das ocorrências abertas</h4><div id="pvPrazos"></div></div>
+          <div class="card ss-pop" style="padding:14px 16px"><h4 class="pv-h4"><i class="fas fa-fire" style="color:var(--red)"></i> Reclamações com prazo e <u>sem prova</u></h4><div id="pvSemProvaPrazo"></div></div>
+        </div>
+      </section>
+
+      ${fase('ia', 5, 'Análise IA', 'fa-wand-magic-sparkles', ['Argumentação para a contestação', 'Evidências que estão faltando', 'Inconsistências no relato do comprador', 'Texto profissional para o Mercado Livre', 'Probabilidade estimada de a documentação estar completa', 'Regra: a IA não inventa fatos nem garante vitória'])}
+      ${fase('relatorios', 4, 'Relatórios', 'fa-chart-column', ['Exportação Excel das ocorrências', 'Comparativo mês a mês (ocorrências, prejuízo, recuperado)', 'Reincidência por comprador e por anúncio', 'Relatório do índice de recuperação para o financeiro'])}
+      ${fase('config', 7, 'Configurações e automações', 'fa-gear', ['Alertas de prazo no Telegram (vencendo em 48 h)', 'Rotina de sexta completa no Telegram', 'Dias de validade do link de evidência', 'Backup das evidências fora do servidor'])}
+
+      <div class="pv-fundo" id="pvFundo" hidden onclick="ProvasDev.fechar()"></div>
+      <aside class="pv-drawer" id="pvDrawer" hidden aria-label="Ocorrência"></aside>`;
+  }
+  function fase(k, n, titulo, ic, itens) {
+    return `<section class="pv-sec" data-sec="${k}" hidden><div class="pv-fase ss-pop"><i class="fas ${ic}" style="font-size:2rem;color:var(--primary)"></i>
+      <h3>${titulo} — fase ${n}</h3><div>Entra depois que as fases 1–3 (cadastro, PDF, status e prejuízos) forem aprovadas.</div>
+      <ul>${itens.map((t) => `<li>${t}</li>`).join('')}</ul></div></section>`;
+  }
+
+  async function carregarLojas() {
+    try {
+      const l = await DB.getLojas();
+      S.lojas = (Array.isArray(l) ? l : (l && (l.lojas || l.stores)) || []).map((x) => ({ id: String(x.id ?? x.store_id), nome: x.nickname || x.nome || x.name || String(x.id) }));
+    } catch (_) { S.lojas = []; }
+    const sel = document.getElementById('pvLojaF');
+    sel.innerHTML = '<option value="">Todas as lojas</option>' + S.lojas.map((l) => `<option value="${esc(l.id)}">${esc(l.nome)}</option>`).join('');
+  }
+
+  function aplicarPeriodo(chave) {
+    S.filtros.periodo = chave;
+    const [de, ate] = periodo(chave);
+    S.filtros.de = de; S.filtros.ate = ate;
+    document.getElementById('pvDe').value = de; document.getElementById('pvAte').value = ate;
+    document.querySelectorAll('.pv-per').forEach((b) => b.classList.toggle('on', b.dataset.per === chave));
+  }
+  const val = (id) => (document.getElementById(id) || {}).value || '';
+  const params = () => ({ de: S.filtros.de, ate: S.filtros.ate, store_id: val('pvLojaF'), status: val('pvStatusF'), motivo: val('pvMotivoF'),
+    pendencia: val('pvPendF'), q: val('pvBusca').trim() });
+
+  function subaba(k) {
+    S.aba = k;
+    document.querySelectorAll('.pv-sub button').forEach((b) => b.classList.toggle('on', b.dataset.sub === k));
+    document.querySelectorAll('.pv-sec').forEach((sec) => { sec.hidden = sec.dataset.sec !== k; });
+    // filtros de período/loja só fazem sentido onde há dados filtráveis
+    const barra = document.getElementById('pvBarraFiltros');
+    barra.style.display = ['ia', 'relatorios', 'config'].includes(k) ? 'none' : '';
+    barra.classList.toggle('so-nova', k === 'pendencias');   // pendências não dependem do período
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    history.replaceState(null, '', `#provas${k === 'geral' ? '' : '/' + k}`);
+  }
+
+  async function recarregar() {
+    const p = params();
+    try {
+      const [lista, ind, pend] = await Promise.all([DB.getProvas(p), DB.getProvasIndicadores({ de: p.de, ate: p.ate, store_id: p.store_id }), DB.getProvasPendencias()]);
+      S.itens = lista.itens || []; S.ind = ind; S.pend = pend;
+      if (lista.motivos) MOTIVOS = lista.motivos;
+      const ids = new Set(S.itens.map((i) => String(i.id)));
+      [...S.sel].forEach((id) => { if (!ids.has(id)) S.sel.delete(id); });
+      renderKpis(ind); renderGraficos(ind); renderTabela(); renderSexta(pend); renderPendencias(pend); renderControle(ind); renderPrejuizos(ind);
+      atualizarBadge(pend);
+    } catch (e) {
+      document.getElementById('pvCorpo').innerHTML = `<tr><td colspan="9" class="pv-vazio">Erro ao carregar: ${esc(e.message)}</td></tr>`;
+    }
+  }
+
+  function renderKpis(i) {
+    const k = (l, v, s, c) => `<div class="pv-kpi ss-pop"${c ? ` style="--c:${c}"` : ''}><div class="l">${l}</div><div class="v">${v}</div>${s ? `<div class="s">${s}</div>` : ''}</div>`;
+    const pct = i.total_devolucoes ? Math.round(i.ocorrencias / i.total_devolucoes * 100) : 0;
+    const suc = i.sucesso_contestacao || {};
+    document.getElementById('pvKpis').innerHTML = [
+      k('Total de devoluções', (i.total_devolucoes || 0).toLocaleString('pt-BR'), 'reclamações/devoluções do ML no período'),
+      k('Ocorrências documentadas', i.ocorrencias, `${pct}% das devoluções com prova`, '#3b82f6'),
+      k('Contestações', i.contestacoes, suc.taxa_pct != null ? `${String(suc.taxa_pct).replace('.', ',')}% ganhas (${suc.recuperadas} de ${suc.recuperadas + suc.perdidas})` : 'chamados abertos no ML', '#a855f7'),
+      k('Afetaram a reputação', i.afetaram_reputacao || 0, 'reclamações que contaram contra a loja', i.afetaram_reputacao ? 'var(--red)' : null),
+      k('Prejuízo confirmado', BRL(i.prejuizo_confirmado), 'perda consolidada', 'var(--red)'),
+      k('Valor recuperado', BRL(i.valor_recuperado), 'voltou para o caixa', '#22c55e'),
+      k('Saldo de prejuízo', BRL(i.saldo_prejuizo), 'prejuízo − recuperado', i.saldo_prejuizo > 0 ? 'var(--red)' : '#22c55e'),
+    ].join('');
+    document.getElementById('pvKpisDinheiro').innerHTML = [
+      k('Prejuízo confirmado', BRL(i.prejuizo_confirmado), 'perda consolidada no período', 'var(--red)'),
+      k('Valor recuperado', BRL(i.valor_recuperado), 'voltou para o caixa', '#22c55e'),
+      k('Saldo de prejuízo', BRL(i.saldo_prejuizo), 'prejuízo − recuperado', i.saldo_prejuizo > 0 ? 'var(--red)' : '#22c55e'),
+      k('Índice de recuperação', i.indice_recuperacao == null ? '—' : `${String(i.indice_recuperacao).replace('.', ',')}%`, 'recuperado ÷ (recuperado + prejuízo)', '#22c55e'),
+    ].join('');
+  }
+
+  function barras(lista, campoNome) {
+    const max = Math.max(...lista.map((x) => Number(x.prejuizo) || 0), 1);
+    if (!lista.length || !lista.some((x) => Number(x.prejuizo) > 0)) return '<div class="pv-ajuda">Nenhum prejuízo confirmado no período.</div>';
+    return lista.filter((x) => Number(x.prejuizo) > 0).slice(0, 8).map((x) => `<div class="pv-bar" title="${esc(x[campoNome])} — ${x.ocorrencias} ocorrência(s)">
+      <span class="nm">${esc(x[campoNome])}</span><span class="tr"><i style="width:${Math.max(3, Number(x.prejuizo) / max * 100)}%"></i></span><span class="vl">${BRL(x.prejuizo)}</span></div>`).join('');
+  }
+  function renderGraficos(i) {
+    document.getElementById('pvPorLoja').innerHTML = barras(i.por_loja || [], 'loja');
+    document.getElementById('pvPorProduto').innerHTML = barras(i.por_produto || [], 'produto');
+    // 12 meses fixos (mês sem ocorrência = zero), terminando no mês do "até" (ou o atual)
+    const fim = new Date((S.filtros.ate || hojeSP()) + 'T12:00:00');
+    const meses = [];
+    for (let k = 11; k >= 0; k--) { const d = new Date(fim.getFullYear(), fim.getMonth() - k, 1); meses.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`); }
+    const por = Object.fromEntries((i.mensal || []).map((m) => [m.mes, m]));
+    const max = Math.max(...meses.map((m) => Math.max(Number(por[m]?.prejuizo) || 0, Number(por[m]?.recuperado) || 0)), 1);
+    const nomes = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+    document.getElementById('pvMensal').innerHTML = `<div class="pv-mes">${meses.map((m, idx) => {
+      const p = Number(por[m]?.prejuizo) || 0, r = Number(por[m]?.recuperado) || 0;
+      return `<div class="col" title="${nomes[Number(m.slice(5)) - 1]}/${m.slice(2, 4)} — prejuízo ${BRL(p)} · recuperado ${BRL(r)}">
+        <div class="barras"><i style="height:${p ? Math.max(3, p / max * 100) : 0}%;background:var(--red);animation-delay:${idx * 30}ms"></i><i style="height:${r ? Math.max(3, r / max * 100) : 0}%;background:#22c55e;animation-delay:${idx * 30 + 15}ms"></i></div>
+        <span class="m">${nomes[Number(m.slice(5)) - 1]}</span></div>`; }).join('')}</div>`;
+  }
+
+  // Controle de perdas (Visão geral): anúncios que mais geram devolução + devoluções ainda sem prova
+  function renderControle(i) {
+    const an = i.anuncios_devolucao || [];
+    document.getElementById('pvAnuncios').innerHTML = !an.length ? '<div class="pv-ajuda">Sem devoluções no período.</div>' : `<table class="pv-mini ss-linhas">
+      <thead><tr><th>Anúncio</th><th class="num">Devol.</th><th class="num">Taxa</th><th>Motivo mais comum</th><th class="num">Provas</th></tr></thead><tbody>
+      ${an.map((a) => `<tr><td class="trunc" title="${esc(a.titulo || '')}">${esc(a.titulo || a.item_id)}<span class="pv-mot">${esc(a.item_id)} · ${esc(a.loja || '')}</span></td>
+        <td class="num"><b>${a.devolucoes}</b></td><td class="num" style="color:${Number(a.taxa_pct) >= 10 ? 'var(--red)' : 'inherit'};font-weight:700">${a.taxa_pct != null ? String(a.taxa_pct).replace('.', ',') + '%' : '—'}</td>
+        <td class="trunc" style="max-width:170px" title="${esc(a.motivo_comum || '')}">${esc(a.motivo_comum || '—')}</td><td class="num">${a.provas}</td></tr>`).join('')}</tbody></table>`;
+    const sp = i.sem_prova || [];
+    document.getElementById('pvSemProvaN').textContent = sp.length ? `· ${sp.length}${sp.length >= 30 ? '+' : ''}` : '';
+    document.getElementById('pvSemProva').innerHTML = !sp.length ? '<div class="pv-ajuda">Todas as devoluções do período têm ocorrência. ✅</div>' : `<table class="pv-mini ss-linhas">
+      <thead><tr><th>Pedido</th><th>Anúncio / motivo</th><th class="num">Valor</th><th></th></tr></thead><tbody>
+      ${sp.slice(0, 12).map((r) => `<tr><td><code>${esc(r.order_id)}</code><span class="pv-mot">${dataBR(r.data)} · ${r.status === 'opened' ? '<b style="color:#f59e0b">aberta</b>' : r.status === 'closed' ? 'encerrada' : esc(r.status || '')}</span></td>
+        <td class="trunc" title="${esc(r.titulo || '')}">${esc(r.titulo || '—')}<span class="pv-mot">${esc(r.motivo || '')}</span></td><td class="num">${BRL(r.amount)}</td>
+        <td><button class="pv-btn ss-press" style="padding:5px 10px;min-height:34px;font-size:.76rem" onclick="ProvasDev.documentar('${esc(r.order_id)}')"><i class="fas fa-plus"></i> Documentar</button></td></tr>`).join('')}</tbody></table>`;
+  }
+
+  // Prejuízos: índice de recuperação por loja/produto + prejuízo por motivo
+  function tabelaIndice(lista, nome) {
+    if (!lista.length) return '<div class="pv-ajuda">Sem ocorrências no período.</div>';
+    return `<table class="pv-mini ss-linhas"><thead><tr><th>${nome === 'loja' ? 'Loja' : 'Produto'}</th><th class="num">Ocorr.</th><th class="num">Prejuízo</th><th class="num">Recuperado</th><th>Índice</th></tr></thead><tbody>
+      ${lista.map((x) => `<tr><td class="trunc" title="${esc(x[nome])}">${esc(x[nome])}${x.sku ? `<span class="pv-mot">SKU ${esc(x.sku)}</span>` : ''}</td><td class="num">${x.ocorrencias}</td>
+        <td class="num" style="color:var(--red)">${BRL(x.prejuizo)}</td><td class="num" style="color:#22c55e">${BRL(x.recuperado)}</td>
+        <td>${x.indice == null ? '<span class="pv-ajuda">—</span>' : `<span class="pv-indice" style="--p:${x.indice}%"><i></i>${String(x.indice).replace('.', ',')}%</span>`}</td></tr>`).join('')}</tbody></table>`;
+  }
+  function renderPrejuizos(i) {
+    document.getElementById('pvIndLoja').innerHTML = tabelaIndice(i.por_loja || [], 'loja');
+    document.getElementById('pvIndProduto').innerHTML = tabelaIndice(i.por_produto || [], 'produto');
+    const pm = i.por_motivo || [];
+    const max = Math.max(...pm.map((m) => m.ocorrencias), 1);
+    document.getElementById('pvPorMotivo').innerHTML = !pm.length ? '<div class="pv-ajuda">Sem ocorrências no período.</div>' : pm.map((m) => `<div class="pv-bar" style="grid-template-columns:minmax(0,1fr) minmax(60px,160px) auto">
+      <span class="nm">${esc(m.label)}</span><span class="tr"><i style="width:${Math.max(3, m.ocorrencias / max * 100)}%;background:#f59e0b"></i></span><span class="vl">${m.ocorrencias} · ${BRL(m.prejuizo)}</span></div>`).join('');
+  }
+
+  // Central de pendências (Visão geral e Pendências e prazos) — cada cartão leva à lista filtrada
+  function renderPendencias(p) {
+    if (!p) return;
+    const c = (chave, ic, cor, titulo, n, sub) => `<button class="pv-pend ss-press ${n ? (chave === 'urgentes' ? 'quente' : '') : 'zero'}" style="--c:${cor}" onclick="ProvasDev.irPendencia('${chave}')">
+      <span class="ic"><i class="fas ${ic}"></i></span><span class="t">${titulo}</span><span class="v">${n} <small>${sub}</small></span></button>`;
+    const html = [
+      c('incompletas', 'fa-list-check', '#f59e0b', 'Provas incompletas', p.incompletas, 'pendentes'),
+      c('urgentes', 'fa-hourglass-end', '#ef4444', 'Contestação próxima do prazo', p.urgentes + p.sem_prova_urgentes, 'urgentes'),
+      c('aguardando', 'fa-paper-plane', '#a855f7', 'Aguardando resultado', p.aguardando, 'casos'),
+      c('prejuizo_sem_contestacao', 'fa-circle-exclamation', '#ef4444', 'Prejuízo sem contestação', p.prejuizo_sem_contestacao, BRL(p.valor_sem_contestacao)),
+    ].join('');
+    document.getElementById('pvPends').innerHTML = html;
+    document.getElementById('pvPends2').innerHTML = html;
+    const pz = p.prazos || [];
+    document.getElementById('pvPrazos').innerHTML = !pz.length ? '<div class="pv-ajuda">Nenhuma ocorrência aberta com prazo.</div>' : `<table class="pv-mini ss-linhas">
+      <thead><tr><th>Pedido</th><th>Status</th><th>Prazo</th><th>Checklist</th></tr></thead><tbody>
+      ${pz.map((o) => `<tr class="${['vencido', 'urgente'].includes(o.prazo.nivel) ? 'urgente' : ''}" style="cursor:pointer" onclick="ProvasDev.abrir(${o.id})">
+        <td><code>${esc(o.order_id)}</code><span class="pv-mot trunc" style="max-width:200px">${esc(o.titulo || '')}</span></td><td>${chip(o.status)}</td>
+        <td>${prazoBadge(o.prazo)}<span class="pv-mot">${new Date(o.prazo.prazo).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span></td>
+        <td>${ckBadge(o.checklist)}</td></tr>`).join('')}</tbody></table>`;
+    const sp = p.sem_prova_com_prazo || [];
+    document.getElementById('pvSemProvaPrazo').innerHTML = !sp.length ? '<div class="pv-ajuda">Nenhuma reclamação aberta com prazo sem prova. ✅</div>' : `<table class="pv-mini ss-linhas">
+      <thead><tr><th>Pedido</th><th>Prazo</th><th></th></tr></thead><tbody>
+      ${sp.map((r) => `<tr class="${r.prazo && ['vencido', 'urgente'].includes(r.prazo.nivel) ? 'urgente' : ''}"><td><code>${esc(r.order_id)}</code><span class="pv-mot trunc" style="max-width:220px" title="${esc(r.titulo || '')}">${esc(r.titulo || '')} · ${esc(r.motivo || '')}</span></td>
+        <td>${prazoBadge(r.prazo)}</td><td><button class="pv-btn pri ss-press" style="padding:5px 10px;min-height:34px;font-size:.76rem" onclick="ProvasDev.documentar('${esc(r.order_id)}')"><i class="fas fa-plus"></i> Documentar</button></td></tr>`).join('')}</tbody></table>`;
+  }
+
+  // Rotina de sexta-feira (pedido do usuário): 5 passos clicáveis. Na sexta fica destacada em âmbar.
+  function renderSexta(p) {
+    const box = document.getElementById('pvSexta');
+    const sexta = ehSexta();
+    const prontas = (S.ind && (S.ind.por_status || {}).prova_finalizada) || 0;
+    const passo = (n, t, acao) => `<button class="ss-press" onclick="${acao}"><b>${n}</b>${t}</button>`;
+    box.innerHTML = `<div class="pv-sexta ${sexta ? '' : 'off'} ss-pop" style="display:block">
+      <div style="display:flex;align-items:center;gap:10px"><i class="fas ${sexta ? 'fa-bell' : 'fa-calendar-week'}" style="font-size:1.1rem"></i>
+        <div style="flex:1"><b>${sexta ? 'Hoje é sexta — rotina de contestação.' : 'Rotina de sexta-feira'}</b>
+        <span class="pv-ajuda" style="margin-left:6px">${prontas} prova(s) pronta(s) para abrir chamado</span></div></div>
+      <div class="pv-rotina">
+        ${passo(1, 'Revisar casos pendentes', "ProvasDev.irPendencia('incompletas')")}
+        ${passo(2, 'Gerar PDFs das prontas', "ProvasDev.pdfProntas()")}
+        ${passo(3, 'Identificar prazos', "ProvasDev.subaba('pendencias')")}
+        ${passo(4, 'Preparar contestações', "ProvasDev.irStatus('prova_finalizada')")}
+        ${passo(5, 'Casos sem evidência suficiente', "ProvasDev.irPendencia('incompletas')")}
+      </div></div>`;
+  }
+
+  function atualizarBadge(p) {
+    const n = p ? p.incompletas + p.urgentes + p.sem_prova_urgentes : 0;
+    for (const id of ['pvBadge', 'pvSubPend']) { const b = document.getElementById(id); if (b) { b.textContent = n; b.hidden = !n; } }
+  }
+
+  function renderTabela() {
+    const corpo = document.getElementById('pvCorpo');
+    document.getElementById('pvSub').textContent = `· ${S.itens.length} no filtro${S.sel.size ? ` · ${S.sel.size} marcada(s)` : ''}`;
+    if (!S.itens.length) {
+      corpo.innerHTML = '<tr><td colspan="9" class="pv-vazio">Nenhuma ocorrência no filtro. Clique em <b>Nova ocorrência</b> para documentar uma devolução.</td></tr>';
+    } else {
+      corpo.innerHTML = S.itens.map((o) => {
+        const sel = S.sel.has(String(o.id));
+        const urg = o.prazo && ['vencido', 'urgente'].includes(o.prazo.nivel);
+        return `<tr class="${sel ? 'sel' : ''} ${urg ? 'urgente' : ''}" style="--ss-linha-cor:${(ST[o.status] || {}).cor || 'var(--primary)'};cursor:pointer" onclick="ProvasDev.abrir(${o.id}, event)">
+          <td onclick="event.stopPropagation()"><input type="checkbox" ${sel ? 'checked' : ''} onchange="ProvasDev.marcar('${o.id}', this.checked)" aria-label="Marcar pedido ${esc(o.order_id)}"></td>
+          <td><code>${esc(o.order_id)}</code><span class="pv-mot">${esc(o.loja || '—')} · ${dataBR(o.data_ocorrencia)}</span>${o.reincidencia_comprador ? `<span class="pv-mot" style="color:#f59e0b" title="Este comprador tem outras devoluções"><i class="fas fa-repeat"></i> reincidente (${o.reincidencia_comprador})</span>` : ''}</td>
+          <td><div class="pv-anun">${o.capa ? `<img class="pv-capa" loading="lazy" src="${DB.anexoProvaUrl(o.capa)}" alt="">` : ''}<div style="min-width:0"><div class="pv-tit" title="${esc(o.titulo || '')}">${esc(o.titulo || '—')}</div><span class="pv-mot">${esc(o.motivo_label || 'sem motivo')}${o.sku ? ` · SKU ${esc(o.sku)}` : ''}</span></div></div></td>
+          <td>${chip(o.status)}${o.afetou_reputacao === 'sim' ? ' <span class="pv-chip" style="--c:#ef4444" title="Afetou a reputação"><i class="fas fa-star-half-stroke"></i>reputação</span>' : ''}</td>
+          <td>${prazoBadge(o.prazo)}</td><td>${ckBadge(o.checklist)}</td>
+          <td class="tbl-num"><span style="color:${o.status === 'prejuizo_confirmado' ? 'var(--red)' : 'inherit'}">${o.prejuizo != null ? BRL(o.prejuizo) : '—'}</span>${o.valor_recuperado ? `<span class="pv-mot" style="color:#22c55e;font-weight:700">+${BRL(o.valor_recuperado)}</span>` : ''}</td>
+          <td><span class="pv-evid"><span title="Fotos"><i class="fas fa-image"></i> ${o.fotos}</span><span title="Vídeos"><i class="fas fa-video"></i> ${o.videos}</span><span title="Documentos"><i class="fas fa-file-lines"></i> ${o.documentos}</span></span></td>
+          <td onclick="event.stopPropagation()"><a class="pv-btn ss-press alvo-fitts" style="padding:6px 10px;min-height:36px;text-decoration:none" href="${DB.provaPdfUrl(o.id)}" title="Baixar o PDF deste pedido"><i class="fas fa-file-pdf"></i></a></td></tr>`;
+      }).join('');
+    }
+    document.getElementById('pvTodas').checked = S.itens.length > 0 && S.itens.every((o) => S.sel.has(String(o.id)));
+    const btn = document.getElementById('pvBtnLote');
+    btn.disabled = !S.sel.size;
+    btn.querySelector('span').textContent = S.sel.size ? `PDF das marcadas (${S.sel.size})` : 'PDF das marcadas';
+  }
+
+  // ── Painel lateral (cadastro/edição) ────────────────────────────────────────────────────────────
+  function campo(id, rotulo, html, ajuda) { return `<div class="pv-campo"><label for="${id}">${rotulo}</label>${html}${ajuda ? `<span class="pv-ajuda">${ajuda}</span>` : ''}</div>`; }
+  function formHtml(o) {
+    const lojas = S.lojas.map((l) => `<option value="${esc(l.id)}" ${String(o.store_id || '') === l.id ? 'selected' : ''}>${esc(l.nome)}</option>`).join('');
+    return `
+      <div class="pv-bloco ss-pop"><h4><i class="fas fa-receipt"></i> Pedido</h4>
+        <div class="pv-g2">
+          ${campo('pvPedido', 'Número do pedido (ou do pacote)', `<div style="display:flex;gap:6px"><input id="pvPedido" value="${esc(o.order_id || '')}" placeholder="2000019905878288" style="flex:1" onkeydown="if(event.key==='Enter'){event.preventDefault();ProvasDev.buscarPedido()}"><button type="button" class="pv-btn ss-press" onclick="ProvasDev.buscarPedido()" title="Preencher loja e título pelo pedido"><i class="fas fa-magnifying-glass"></i></button></div>`)}
+          ${campo('pvLoja', 'Loja', `<select id="pvLoja"><option value="">—</option>${lojas}</select>`)}
+        </div>
+        <div id="pvAuto" class="pv-auto">${o.claim_id ? `Reclamação ${esc(o.claim_id)}` : ''}${o.sku ? ` · SKU ${esc(o.sku)}` : ''}${o.comprador ? ` · comprador ${esc(o.comprador)}` : ''}</div>
+        ${o.reincidencia_comprador ? `<div class="pv-alerta am"><i class="fas fa-repeat"></i><div><b>Comprador reincidente:</b> ${o.reincidencia_comprador} outra(s) devolução(ões) deste comprador. Vale citar na contestação.</div></div>` : ''}
+        ${campo('pvTitulo', 'Título do anúncio', `<input id="pvTitulo" value="${esc(o.titulo || '')}">`)}
+        <div class="pv-g2">
+          ${campo('pvData', 'Data da ocorrência', `<input id="pvData" type="date" value="${esc(o.data_ocorrencia || hojeSP())}">`)}
+          ${campo('pvPrazo', 'Prazo para contestar', `<input id="pvPrazo" type="date" value="${esc(o.prazo_contestacao ? new Date(o.prazo_contestacao).toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' }) : '')}">`,
+            o.prazo ? `${prazoBadge(o.prazo)}${o.prazo_contestacao ? ' (informado)' : ' (prazo do ML)'}` : 'Vazio = usa o prazo da reclamação no ML, quando houver.')}
+        </div>
+      </div>
+      <div class="pv-bloco ss-pop" style="animation-delay:40ms"><h4><i class="fas fa-file-pen"></i> Descrição da ocorrência</h4>
+        ${campo('pvMotivo', 'Motivo (padronizado)', `<select id="pvMotivo"><option value="">— escolha —</option>${Object.entries(MOTIVOS).map(([k, v]) => `<option value="${k}" ${o.motivo === k ? 'selected' : ''}>${v}</option>`).join('')}</select>`, 'Usado nos relatórios de prejuízo por motivo.')}
+        ${campo('pvOque', 'O que aconteceu e por que ocorreu a devolução?', `<textarea id="pvOque" placeholder="Ex.: comprador abriu reclamação dizendo que a embalagem chegou danificada (motivo do ML: …)">${esc(o.o_que_houve || '')}</textarea>`)}
+        <div class="pv-campo"><label for="pvContra" style="display:flex;align-items:center;gap:8px">Texto da contraprova (argumentação para contestação)
+          <select id="pvModelo" style="margin-left:auto;min-height:32px;padding:4px 8px;font-size:.75rem" onchange="ProvasDev.modelo(this)"><option value="">Usar modelo…</option>
+            <option value="transporte">Avaria no transporte (frágil)</option><option value="desistencia">Desistência (chegou bem)</option><option value="divergencia">Produto conforme o anúncio</option></select></label>
+          <textarea id="pvContra" style="min-height:170px">${esc(o.contra_prova || '')}</textarea>
+          <span class="pv-ajuda">Vai completo no PDF. Troque os trechos entre [colchetes].</span></div>
+        ${campo('pvLink', 'Link do vídeo (Google Drive)', `<input id="pvLink" value="${esc(o.video_link || '')}" placeholder="https://drive.google.com/…" oninput="ProvasDev.checar()">`, 'Vira link + QR Code no PDF. Deixe o vídeo no Drive como "qualquer pessoa com o link".')}
+      </div>
+      <div class="pv-bloco ss-pop" style="animation-delay:80ms"><h4><i class="fas fa-images"></i> Evidências <span style="font-weight:400;text-transform:none;letter-spacing:0">— fotos, vídeos, comprovantes e documentos, cada um com legenda</span></h4>
+        <label class="pv-drop alvo-amplo" id="pvDrop"><input type="file" id="pvArquivos" multiple accept="image/*,video/*,application/pdf" hidden onchange="ProvasDev.adicionar(this.files); this.value=''">
+          <i class="fas fa-cloud-arrow-up" style="font-size:1.6rem"></i><div style="margin-top:6px"><b>Clique ou arraste</b> fotos, vídeos e documentos (PDF)</div>
+          <div class="pv-ajuda">Fotos vão DENTRO do PDF · vídeos e documentos viram link temporário + QR Code · até 300 MB por arquivo · vídeos enviados são apagados após 3 meses (o do Drive fica no link acima)</div></label>
+        <div class="pv-evs" id="pvEvs"></div>
+      </div>
+      <div class="pv-bloco ss-pop" style="animation-delay:120ms"><h4><i class="fas fa-sack-dollar"></i> Controle financeiro e situação</h4>
+        <div class="pv-g2">
+          ${campo('pvStatus', 'Status da ocorrência', `<select id="pvStatus" onchange="ProvasDev.statusMudou()">${Object.entries(ST).map(([k, v]) => `<option value="${k}" ${o.status === k ? 'selected' : ''}>${v.label} — ${v.sig}</option>`).join('')}</select>`)}
+          ${campo('pvConclusao', 'Data de conclusão', `<input id="pvConclusao" type="date" value="${esc(o.data_conclusao || '')}">`, 'Preenchida sozinha ao concluir.')}
+        </div>
+        ${campo('pvReputacao', 'Afetou a reputação?', `<select id="pvReputacao" style="max-width:260px"><option value="" ${!o.afetou_reputacao ? 'selected' : ''}>Ainda não sei</option><option value="sim" ${o.afetou_reputacao === 'sim' ? 'selected' : ''}>Sim — afetou a reputação</option><option value="nao" ${o.afetou_reputacao === 'nao' ? 'selected' : ''}>Não afetou</option></select>`, 'Veja na reclamação do Mercado Livre se ela conta para a reputação.')}
+        <div class="pv-g2">
+          <div id="pvPrejWrap">${campo('pvPrejuizo', 'Valor do prejuízo (R$)', `<input id="pvPrejuizo" inputmode="decimal" value="${o.prejuizo != null ? String(o.prejuizo).replace('.', ',') : ''}" placeholder="0,00">`, 'Obrigatório para finalizar a prova (use 0 se não houve perda) e em "Prejuízo confirmado" — aí também vai para o prejuízo da devolução.')}</div>
+          <div id="pvRecWrap">${campo('pvRecuperado', 'Valor recuperado (R$)', `<input id="pvRecuperado" inputmode="decimal" value="${o.valor_recuperado != null ? String(o.valor_recuperado).replace('.', ',') : ''}" placeholder="0,00">`)}</div>
+        </div>
+        ${o.analisado_por ? `<div class="pv-ajuda"><i class="fas fa-user-check"></i> Analisado por <b>${esc(o.analisado_por)}</b>${o.atualizado_por ? ` · última alteração por ${esc(o.atualizado_por)}` : ''}</div>` : ''}
+      </div>
+      ${o.id ? `<div class="pv-bloco ss-pop" style="animation-delay:200ms"><h4><i class="fas fa-clock-rotate-left"></i> Histórico e chamados</h4>
+        <div class="pv-g2" style="align-items:end">
+          ${campo('pvChamado', 'Nº do chamado no ML', `<input id="pvChamado" placeholder="Ex.: 123456789">`)}
+          ${campo('pvNota', 'Anotação', `<input id="pvNota" placeholder="O que foi pedido / respondido" onkeydown="if(event.key==='Enter'){event.preventDefault();ProvasDev.registrar()}">`)}
+        </div>
+        <button class="pv-btn ss-press" style="margin-bottom:12px" onclick="ProvasDev.registrar()"><i class="fas fa-plus ss-sec"></i> Registrar</button>
+        <ul class="pv-hist" id="pvHist"><li class="pv-ajuda">Carregando…</li></ul></div>` : ''}`;
+  }
+
+  function abrirDrawer(o) {
+    S.atual = o; S.fila = [];
+    const d = document.getElementById('pvDrawer'), f = document.getElementById('pvFundo');
+    d.innerHTML = `
+      <div class="pv-dh"><i class="fas fa-folder-open" style="color:var(--primary)"></i><h3>${o.id ? `Pedido ${esc(o.order_id)}` : 'Nova ocorrência'}</h3>
+        ${o.id ? chip(o.status) : ''}<button class="pv-x" onclick="ProvasDev.fechar()" title="Fechar (Esc)"><i class="fas fa-xmark"></i></button></div>
+      <div class="pv-db"><div class="pv-bloco" id="pvCkBox"></div>${formHtml(o)}</div>
+      <div class="pv-df">
+        <button class="pv-btn pri alvo-fitts ss-press" id="pvSalvar" onclick="ProvasDev.salvar()"><i class="fas fa-floppy-disk ss-sec"></i> Salvar</button>
+        ${o.id ? `<a class="pv-btn alvo-fitts ss-press" href="${DB.provaPdfUrl(o.id)}"><i class="fas fa-file-pdf"></i> Baixar PDF</a>` : ''}
+        <span style="flex:1"></span>
+        ${o.id ? `<button class="pv-btn perigo ss-press" onclick="ProvasDev.excluir()"><i class="fas fa-trash"></i> Excluir</button>` : ''}
+      </div>`;
+    f.hidden = false; d.hidden = false;
+    requestAnimationFrame(() => { f.classList.add('on'); d.classList.add('on'); });
+    renderEvidencias(); statusMudou(); checar();
+    if (o.id) carregarHistorico(o.id);
+    d.querySelectorAll('input,textarea,select').forEach((el) => el.addEventListener('input', () => { clearTimeout(S.tCk); S.tCk = setTimeout(checar, 150); }));
+    const drop = document.getElementById('pvDrop');
+    ['dragenter', 'dragover'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('on'); }));
+    ['dragleave', 'drop'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove('on'); }));
+    drop.addEventListener('drop', (e) => adicionar(e.dataTransfer.files));
+    if (!o.id) setTimeout(() => document.getElementById('pvPedido').focus({ preventScroll: true }), 380);
+  }
+  function fechar() {
+    const d = document.getElementById('pvDrawer'), f = document.getElementById('pvFundo');
+    if (S.fila.length && !confirm(`${S.fila.length} evidência(s) ainda não salva(s). Fechar mesmo assim?`)) return;
+    S.fila.forEach((x) => x.url && URL.revokeObjectURL(x.url)); S.fila = [];
+    d.classList.remove('on'); f.classList.remove('on');
+    setTimeout(() => { d.hidden = true; f.hidden = true; d.innerHTML = ''; }, 420);
+  }
+
+  function statusMudou() {
+    const st = document.getElementById('pvStatus').value;
+    document.getElementById('pvPrejWrap').style.opacity = st === 'prejuizo_confirmado' || EXIGE_CHECKLIST.includes(st) ? 1 : .55;
+    document.getElementById('pvRecWrap').style.opacity = st === 'recuperado' ? 1 : .55;
+    const c = document.getElementById('pvConclusao');
+    if (FECHADOS.includes(st) && !c.value) c.value = hojeSP();
+    if (st === 'prejuizo_confirmado') document.getElementById('pvPrejuizo').focus();
+    if (st === 'recuperado') document.getElementById('pvRecuperado').focus();
+    checar();
+  }
+
+  // Checklist ao vivo (espelho de provasRegras.checklistProva — o servidor é quem bloqueia de verdade).
+  // Conta as evidências já salvas + as da fila (ainda não enviadas, sobem junto no Salvar).
+  function checklistForm() {
+    const v = (id) => (document.getElementById(id) || {}).value || '';
+    const an = (S.atual && S.atual.anexos) || [];
+    const fotos = an.filter((a) => a.tipo === 'foto').length + S.fila.filter((x) => x.tipo === 'foto').length;
+    const videos = an.filter((a) => a.tipo === 'video').length + S.fila.filter((x) => x.tipo === 'video').length;
+    const itens = [
+      ['Número do pedido', !!v('pvPedido').trim(), true], ['Identificação do produto', !!v('pvTitulo').trim(), true],
+      ['Descrição da ocorrência', !!v('pvOque').trim(), true], ['Fotos anexadas', fotos > 0, true],
+      ['Vídeo (quando disponível)', !!v('pvLink').trim() || videos > 0, false], ['Contraprova preenchida', !!v('pvContra').trim(), true],
+      ['Valor financeiro registrado', v('pvPrejuizo').trim() !== '' && UX.numero(v('pvPrejuizo')) != null, true],
+    ];
+    return { itens, faltando: itens.filter(([, ok, ob]) => ob && !ok).map(([t]) => t) };
+  }
+  function checar() {
+    const box = document.getElementById('pvCkBox'); if (!box) return;
+    const ck = checklistForm();
+    const ok = ck.itens.filter(([, o]) => o).length;
+    const st = (document.getElementById('pvStatus') || {}).value;
+    const vaiFinalizar = EXIGE_CHECKLIST.includes(st) && !(S.atual.id && EXIGE_CHECKLIST.includes(S.atual.status));
+    box.innerHTML = `<h4><i class="fas fa-list-check"></i> Checklist de evidências <span style="margin-left:auto;text-transform:none;letter-spacing:0;color:${ck.faltando.length ? '#f59e0b' : '#22c55e'}">${ok}/${ck.itens.length}</span></h4>
+      ${vaiFinalizar && ck.faltando.length ? `<div class="pv-alerta vm"><i class="fas fa-lock"></i><div>Para finalizar falta: <b>${ck.faltando.join(', ')}</b>.</div></div>` : ''}
+      <div class="pv-ck">${ck.itens.map(([t, o, ob]) => `<div><i class="fas ${o ? 'fa-circle-check' : ob ? 'fa-circle-xmark' : 'fa-circle-minus'}"></i>${t}</div>`).join('')}</div>`;
+  }
+
+  const HIST_COR = { criada: '#22c55e', status: '#3b82f6', alteracao: '#64748b', anexo: '#a855f7', chamado: '#f59e0b', nota: '#94a3b8', excluida: '#ef4444' };
+  const NOME_CAMPO = { titulo: 'título', motivo: 'motivo', contra_prova: 'contraprova', o_que_houve: 'descrição', video_link: 'link do vídeo', prejuizo: 'prejuízo',
+    valor_recuperado: 'recuperado', data_ocorrencia: 'data', data_conclusao: 'conclusão', prazo_contestacao: 'prazo', afetou_reputacao: 'reputação', store_id: 'loja', order_id: 'pedido', legenda: 'legenda' };
+  async function carregarHistorico(id) {
+    const ul = document.getElementById('pvHist'); if (!ul) return;
+    try {
+      const r = await DB.getProvaHistorico(id);
+      ul.innerHTML = (r.itens || []).map((h) => {
+        const dif = h.tipo === 'alteracao' && h.dados ? Object.entries(h.dados).map(([k, [a, d]]) => `${NOME_CAMPO[k] || k}: ${esc(a ?? '—')} → ${esc(d ?? '—')}`).join(' · ') : '';
+        return `<li style="--c:${HIST_COR[h.tipo] || 'var(--border)'}"><div>${h.tipo === 'chamado' ? `<b>Chamado ${esc(h.chamado_numero)}</b> ` : ''}${esc(h.descricao || '')}</div>
+          ${dif ? `<div class="dif">${dif}</div>` : ''}<div class="q">${new Date(h.created_at).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}${h.usuario ? ` · ${esc(h.usuario)}` : ''}</div></li>`;
+      }).join('') || '<li class="pv-ajuda">Sem histórico.</li>';
+    } catch (e) { ul.innerHTML = `<li class="pv-ajuda">Erro: ${esc(e.message)}</li>`; }
+  }
+  async function registrar() {
+    const ch = document.getElementById('pvChamado').value.trim(), nota = document.getElementById('pvNota').value.trim();
+    if (!ch && !nota) return toast('aviso', 'Nada para registrar', 'Informe o nº do chamado ou uma anotação.');
+    try {
+      const r = await DB.registrarProvaHistorico(S.atual.id, { tipo: ch ? 'chamado' : 'nota', chamado_numero: ch, descricao: nota });
+      if (r && r.error) throw new Error(r.error);
+      document.getElementById('pvChamado').value = ''; document.getElementById('pvNota').value = '';
+      toast('', ch ? 'Chamado registrado' : 'Anotação registrada', esc(ch || nota));
+      carregarHistorico(S.atual.id);
+    } catch (e) { toast('erro', 'Não registrou', esc(e.message)); }
+  }
+
+  async function buscarPedido() {
+    const num = document.getElementById('pvPedido').value.trim();
+    const auto = document.getElementById('pvAuto');
+    if (!num) return;
+    auto.textContent = 'Buscando…';
+    try {
+      const r = await DB.buscarPedidoProva(num);
+      const p = r.pedidos[0];
+      document.getElementById('pvPedido').value = p.order_id;
+      if (p.store_id) document.getElementById('pvLoja').value = String(p.store_id);
+      if (!document.getElementById('pvTitulo').value) document.getElementById('pvTitulo').value = p.titulo || '';
+      if (p.data_reclamacao && !S.atual.id) document.getElementById('pvData').value = p.data_reclamacao;
+      const oq = document.getElementById('pvOque');
+      if (!oq.value && p.motivo_ml) oq.value = `Motivo informado pelo comprador no Mercado Livre: "${p.motivo_ml}".`;
+      if (p.prazo && !document.getElementById('pvPrazo').value) S.prazoMl = p.prazo;
+      auto.innerHTML = `✔ ${esc(p.loja || '')} · venda de ${dataBR(p.data_venda)} · ${BRL(p.total_amount)}${p.claim_id ? ` · reclamação ${esc(p.claim_id)} (${esc(p.status_reclamacao || '')})` : ' · sem reclamação registrada'}`
+        + (p.sku ? ` · SKU ${esc(p.sku)}` : '') + (p.prazo ? ` · prazo ML ${prazoBadge(p.prazo)}` : '')
+        + (p.reincidencia_comprador ? `<div class="pv-alerta am" style="margin-top:8px"><i class="fas fa-repeat"></i><div>Comprador <b>${esc(p.comprador)}</b> já tem ${p.reincidencia_comprador} outra(s) devolução(ões).</div></div>` : '')
+        + (p.devolucoes_anuncio_90d > 2 ? `<div class="pv-alerta am" style="margin-top:8px"><i class="fas fa-triangle-exclamation"></i><div>Este anúncio teve ${p.devolucoes_anuncio_90d} devoluções em 90 dias.</div></div>` : '')
+        + (p.prova_existente && String(p.prova_existente) !== String(S.atual.id || '') ? `<div class="pv-alerta vm" style="margin-top:8px"><i class="fas fa-copy"></i><div>Já existe uma ocorrência deste pedido. <a href="#" onclick="ProvasDev.abrir(${p.prova_existente});return false" style="color:#fca5a5;font-weight:700">Abrir a existente</a></div></div>` : '');
+      checar();
+    } catch (e) { auto.textContent = e.message || 'Pedido não encontrado — preencha loja e título à mão.'; }
+  }
+
+  function modelo(sel) {
+    const t = MODELOS[sel.value]; sel.value = '';
+    if (!t) return;
+    const ta = document.getElementById('pvContra');
+    ta.value = ta.value.trim() ? `${ta.value.trim()}\n\n${t}` : t;
+    ta.focus();
+  }
+
+  // ── Evidências ──────────────────────────────────────────────────────────────────────────────────
+  // Foto: reduz para JPEG ≤ 1600 px antes de enviar (PDF leve e compatível; o pdfkit só embute JPEG/PNG).
+  async function prepararFoto(file) {
+    if (!/^image\/(jpeg|png|webp)$/i.test(file.type)) return file;
+    try {
+      const bmp = await createImageBitmap(file);
+      const esc = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+      if (esc === 1 && file.type === 'image/jpeg' && file.size < 900 * 1024) return file;
+      const c = document.createElement('canvas'); c.width = Math.round(bmp.width * esc); c.height = Math.round(bmp.height * esc);
+      c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+      const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.85));
+      return blob ? new File([blob], file.name.replace(/\.\w+$/, '') + '.jpg', { type: 'image/jpeg' }) : file;
+    } catch (_) { return file; }
+  }
+  function tipoDe(f) { return f.type.startsWith('image/') ? 'foto' : f.type.startsWith('video/') ? 'video' : 'documento'; }
+  function adicionar(lista) {
+    for (const f of [...(lista || [])]) {
+      if (!/^(image|video)\//.test(f.type) && f.type !== 'application/pdf') { toast('aviso', 'Arquivo não aceito', `${esc(f.name)} — envie foto, vídeo ou PDF`); continue; }
+      if (f.size > 300 * 1024 * 1024) { toast('aviso', 'Arquivo grande demais', `${esc(f.name)} passa de 300 MB`); continue; }
+      S.fila.push({ file: f, tipo: tipoDe(f), legenda: '', url: f.type.startsWith('image/') ? URL.createObjectURL(f) : null });
+    }
+    renderEvidencias();
+  }
+  function cartao({ tipo, url, legenda, nome, novo, idx, aid, link, interno }) {
+    const ico = tipo === 'video' ? 'fa-film' : tipo === 'documento' ? 'fa-file-pdf' : 'fa-image';
+    const th = url ? `style="background-image:url('${url}')"` : '';
+    return `<div class="pv-ev ss-pop"><div class="th" ${th}>${url ? '' : `<i class="fas ${ico}"></i>`}<span class="tp">${tipo}</span>${novo ? '<span class="nv">novo</span>' : ''}</div>
+      <input placeholder="Legenda desta evidência" value="${esc(legenda || '')}" ${novo ? `oninput="ProvasDev.legendaFila(${idx}, this.value)"` : `onchange="ProvasDev.legendaSalva(${aid}, this.value)"`} title="${esc(nome || '')}">
+      <div class="ac">${novo ? (tipo === 'foto' ? `<button onclick="ProvasDev.virarDoc(${idx})" title="Marcar como comprovante/documento">📄 doc</button>` : '') + `<button onclick="ProvasDev.tirarFila(${idx})"><i class="fas fa-xmark"></i> tirar</button>`
+        : `<a href="${DB.anexoProvaUrl(aid)}" target="_blank" rel="noopener"><i class="fas fa-up-right-from-square"></i> abrir</a>${link ? `<button class="doc alvo-amplo" onclick="ProvasDev.copiarLink('${esc(link)}')" title="Copiar link temporário (o mesmo do QR Code, vale ${(S.atual && S.atual.link_validade_dias) || 60} dias)"><i class="fas fa-link"></i></button>` : ''}<button class="alvo-amplo" onclick="ProvasDev.copiarLink('${esc(interno)}')" title="Copiar link interno (sempre funciona, com login)"><i class="fas fa-lock"></i></button><button class="alvo-amplo" onclick="ProvasDev.apagarAnexo(${aid})" title="Remover (fica guardada no histórico)"><i class="fas fa-trash"></i></button>`}</div></div>`;
+  }
+  function renderEvidencias() {
+    const box = document.getElementById('pvEvs'); if (!box) return;
+    const salvos = (S.atual.anexos || []).map((a) => cartao({ tipo: a.tipo, url: a.tipo === 'foto' || /^image\//.test(a.mime) ? DB.anexoProvaUrl(a.id) : null, legenda: a.legenda, nome: a.nome_original, aid: a.id, link: a.link_publico || '', interno: a.link_interno }));
+    const novos = S.fila.map((x, i) => cartao({ tipo: x.tipo, url: x.url, legenda: x.legenda, nome: x.file.name, novo: true, idx: i }));
+    box.innerHTML = salvos.concat(novos).join('') || '<div class="pv-ajuda">Nenhuma evidência ainda.</div>';
+    checar();
+  }
+
+  async function salvar() {
+    const btn = document.getElementById('pvSalvar');
+    const num = (id) => { const v = document.getElementById(id).value.trim(); if (!v) return ''; const n = UX.numero(v); return n == null ? v : n; };
+    const body = {
+      order_id: document.getElementById('pvPedido').value.trim(), store_id: document.getElementById('pvLoja').value || null,
+      titulo: document.getElementById('pvTitulo').value, data_ocorrencia: UX.data(document.getElementById('pvData').value) || hojeSP(),
+      motivo: document.getElementById('pvMotivo').value || null, prazo_contestacao: UX.data(document.getElementById('pvPrazo').value) || null,
+      o_que_houve: document.getElementById('pvOque').value, contra_prova: document.getElementById('pvContra').value,
+      video_link: document.getElementById('pvLink').value.trim(), status: document.getElementById('pvStatus').value,
+      prejuizo: num('pvPrejuizo'), valor_recuperado: num('pvRecuperado'),
+      data_conclusao: UX.data(document.getElementById('pvConclusao').value) || null,
+      afetou_reputacao: document.getElementById('pvReputacao').value || '',
+    };
+    // Checklist antes de finalizar: avisa na hora (o servidor confere de novo)
+    const ck = checklistForm();
+    const finalizando = EXIGE_CHECKLIST.includes(body.status) && !(S.atual.id && EXIGE_CHECKLIST.includes(S.atual.status));
+    if (finalizando && ck.faltando.length) { checar(); document.getElementById('pvCkBox').scrollIntoView({ behavior: 'smooth' }); return toast('aviso', 'Checklist incompleto', `Falta: ${ck.faltando.join(', ')}`); }
+    const enviados = S.fila.length;
+    try {
+      const salvo = await UX.aguardar(btn, (async () => {
+        // Nova ocorrência já finalizada: grava "em análise", sobe as fotos e só então finaliza (o servidor exige fotos).
+        const doisPassos = !S.atual.id && finalizando;
+        let r = S.atual.id ? await DB.atualizarProva(S.atual.id, body) : await DB.criarProva(doisPassos ? { ...body, status: 'em_analise' } : body);
+        if (r && r.error) { const e = new Error(r.error); e.existente = r.prova_existente; throw e; }
+        if (S.fila.length) {
+          const fd = new FormData();
+          fd.append('legendas', JSON.stringify(S.fila.map((x) => x.legenda)));
+          fd.append('tipos', JSON.stringify(S.fila.map((x) => x.tipo)));
+          for (const x of S.fila) fd.append('arquivos', x.tipo === 'foto' ? await prepararFoto(x.file) : x.file);
+          const up = await DB.enviarAnexosProva(r.id, fd);
+          if (up && up.error) throw new Error('Ocorrência salva, mas as evidências falharam: ' + up.error);
+          S.fila.forEach((x) => x.url && URL.revokeObjectURL(x.url)); S.fila = [];
+        }
+        if (doisPassos) { r = await DB.atualizarProva(r.id, { status: body.status }); if (r && r.error) throw new Error(r.error); }
+        return r;
+      })());
+      toast('', S.atual.id ? 'Ocorrência atualizada' : 'Ocorrência criada', `Pedido <b>${esc(salvo.order_id)}</b> · ${ST[salvo.status].label}${enviados ? ` · ${enviados} evidência(s) enviada(s)` : ''}`);
+      abrirDrawer(await DB.getProva(salvo.id));
+      recarregar();
+    } catch (e) {
+      if (e.existente) { toast('aviso', 'Pedido já documentado', `${esc(e.message)} — abrindo a ocorrência existente.`); return ProvasDev.abrir(e.existente); }
+      toast('erro', 'Não salvou', esc(e.message));
+    }
+  }
+
+  async function excluir() {
+    if (!S.atual.id || !confirm(`Excluir a ocorrência do pedido ${S.atual.order_id}? Ela sai da tela, mas fica guardada no banco com o histórico.`)) return;
+    try { await DB.apagarProva(S.atual.id); S.fila = []; fechar(); toast('', 'Ocorrência excluída', `Pedido ${esc(S.atual.order_id)}`); recarregar(); }
+    catch (e) { toast('erro', 'Não excluiu', esc(e.message)); }
+  }
+
+  // ── API pública do módulo (chamada pelos onclick) ───────────────────────────────────────────────
+  let tBusca = null, iniciado = false;
+  window.ProvasDev = {
+    async iniciar() {
+      if (iniciado) return recarregar();
+      iniciado = true; estilos(); montar(); aplicarPeriodo('mes');
+      const sub = (location.hash.match(/^#provas\/(\w+)/) || [])[1];
+      subaba(SUBABAS.some(([k]) => k === sub) ? sub : 'geral');
+      await carregarLojas(); await recarregar();
+      document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !document.getElementById('pvDrawer').hidden) fechar(); });
+    },
+    periodo(k) { aplicarPeriodo(k); recarregar(); },
+    subaba,
+    // Contador da aba (pendências) mesmo antes de abrir a aba
+    async contarPendencias() { try { atualizarBadge(await DB.getProvasPendencias()); } catch (_) {} },
+    irPendencia(k) { subaba('provas'); document.getElementById('pvPendF').value = k; document.getElementById('pvStatusF').value = ''; aplicarPeriodo('tudo'); recarregar(); },
+    irStatus(st) { subaba('provas'); document.getElementById('pvStatusF').value = st; document.getElementById('pvPendF').value = ''; aplicarPeriodo('tudo'); recarregar(); },
+    pdfProntas() { location.href = DB.provasPdfUrl({ status: 'prova_finalizada' }); },
+    documentar(orderId) { abrirDrawer({ status: 'em_analise', data_ocorrencia: hojeSP(), anexos: [], order_id: orderId }); buscarPedido(); },
+    checar, registrar,
+    datas() { S.filtros.de = document.getElementById('pvDe').value; S.filtros.ate = document.getElementById('pvAte').value; S.filtros.periodo = ''; document.querySelectorAll('.pv-per').forEach((b) => b.classList.remove('on')); recarregar(); },
+    filtrar() { recarregar(); },
+    buscar() { clearTimeout(tBusca); tBusca = setTimeout(recarregar, 300); },
+    marcar(id, on) { on ? S.sel.add(String(id)) : S.sel.delete(String(id)); renderTabela(); },
+    marcarTodas(on) { S.itens.forEach((o) => (on ? S.sel.add(String(o.id)) : S.sel.delete(String(o.id)))); renderTabela(); },
+    marcarFinalizadas() { S.itens.forEach((o) => o.status === 'prova_finalizada' && S.sel.add(String(o.id))); renderTabela(); },
+    pdfSelecionadas() { if (S.sel.size) location.href = DB.provasPdfUrl({ ids: [...S.sel].join(',') }); },
+    pdfPeriodo() { location.href = DB.provasPdfUrl(params()); },
+    nova() { abrirDrawer({ status: 'em_analise', data_ocorrencia: hojeSP(), anexos: [] }); },
+    async abrir(id, ev) {
+      if (ev && ev.target.closest('a,button,input')) return;
+      try { abrirDrawer(await DB.getProva(id)); } catch (e) { toast('erro', 'Não abriu', esc(e.message)); }
+    },
+    fechar, salvar, excluir, buscarPedido, modelo, statusMudou, adicionar,
+    legendaFila(i, v) { if (S.fila[i]) S.fila[i].legenda = v; },
+    tirarFila(i) { const x = S.fila.splice(i, 1)[0]; if (x && x.url) URL.revokeObjectURL(x.url); renderEvidencias(); },
+    virarDoc(i) { if (S.fila[i]) { S.fila[i].tipo = 'documento'; renderEvidencias(); } },
+    async legendaSalva(aid, v) {
+      try { await DB.legendaAnexoProva(aid, v); const a = (S.atual.anexos || []).find((x) => x.id === aid || String(x.id) === String(aid)); if (a) a.legenda = v; toast('', 'Legenda salva', esc(v || '(vazia)')); }
+      catch (e) { toast('erro', 'Legenda não salvou', esc(e.message)); }
+    },
+    async apagarAnexo(aid) {
+      if (!confirm('Remover esta evidência? Ela sai do PDF e o link para de abrir (o registro fica no histórico).')) return;
+      try { await DB.apagarAnexoProva(aid); S.atual.anexos = (S.atual.anexos || []).filter((a) => String(a.id) !== String(aid)); renderEvidencias(); recarregar(); }
+      catch (e) { toast('erro', 'Não apagou', esc(e.message)); }
+    },
+    async copiarLink(url) { try { await navigator.clipboard.writeText(url); toast('', 'Link copiado', esc(url)); } catch (_) { prompt('Copie o link:', url); } },
+  };
+})();

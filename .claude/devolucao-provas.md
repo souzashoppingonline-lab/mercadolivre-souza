@@ -1,0 +1,123 @@
+# Devoluções → Provas / Recuperação (v197.57)
+
+Centro de controle de perdas com devoluções. O pedido do usuário (07/12/2026) foi: "estamos perdendo muito dinheiro em devolução". Objetivos:
+- reduzir prejuízos;
+- melhorar as contestações;
+- identificar os anúncios que mais geram devolução.
+
+Não é só um arquivo de fotos.
+
+**Implementação em fases** (sequência do usuário):
+
+| Fase | Conteúdo | Situação |
+|---|---|---|
+| 1 | Cadastro + armazenamento seguro | **feito** |
+| 2 | PDF com fotos + filtros por período | **feito** |
+| 3 | Status e prejuízos | **feito** |
+| 4 | Painel financeiro e relatórios | parcial: KPIs, índice, gráficos. Falta Excel, comparativo mês a mês e reincidência |
+| 5 | IA para análise e contraprova | pendente |
+| 6 | Integração com pedidos do ML | feito via banco (autopreenchimento + prazo da reclamação) |
+| 7 | Alertas e automações | parcial: lembrete de sexta 9h e retenção de vídeos. Falta alerta de prazo no Telegram |
+
+## Onde fica
+
+| Parte | Arquivo |
+|---|---|
+| Tela | `pages/devolucoes.html`: abas **Devoluções \| Provas / Recuperação** (`trocarAbaDev`, hash `#provas[/subaba]`) |
+| Front | `js/devolucaoProvas.js` (`window.ProvasDev`), que só usa `DB.*` |
+| Rotas | `server/src/routes/devolucaoProvas.js`: `/api/devolucao-provas` (login) e `/api/publico/prova` (link do QR) |
+| Regras puras | `server/src/provasRegras.js` (testado em `test/provas.test.js`) |
+| PDF | `server/src/provaPdf.js` (pdfkit + qrcode) |
+| Jobs | `server/src/provasAlerta.js`: sexta 9h e limpeza de vídeos 03:40, agendados no `worker.js` |
+| Tabelas | `devolucao_provas`, `devolucao_prova_anexos`, `devolucao_prova_historico` (`migrate-v144.sql`, ver `database.md`) |
+
+Nada chama a API do ML. O prazo da reclamação é lido de `returns.raw_data`, que o sync de claims já grava.
+
+## Sub-abas
+
+| Sub-aba | O que mostra |
+|---|---|
+| **Visão geral** | Rotina de sexta (5 passos clicáveis), Central de pendências (4 cartões), 7 KPIs, prejuízo por loja e por produto, evolução de 12 meses, anúncios que mais geram devolução (taxa = devoluções ÷ vendas do período), devoluções sem prova (botão "Documentar") |
+| **Provas** | Lista com checkbox (PDF em lote), filtros de status/motivo/pendência e busca (pedido, SKU, anúncio, comprador, reclamação). Colunas: prazo (dias restantes), checklist x/7, R$, evidências e PDF por linha |
+| **Prejuízos** | Prejuízo, recuperado, saldo e **índice de recuperação** (geral, por loja e por produto) + prejuízo por motivo |
+| **Pendências e prazos** | Os 4 cartões, prazos das ocorrências abertas (da mais urgente) e reclamações abertas com prazo **sem prova** |
+| Análise IA, Relatórios, Configurações | Marcadas "fase 5/4/7". Explicam o que vem |
+
+O cadastro abre num painel lateral com estes blocos:
+- checklist ao vivo;
+- pedido (autopreenche loja, título, SKU, comprador, reclamação e prazo; avisa duplicidade e reincidência);
+- descrição (motivo padronizado, o que houve, contraprova com 3 modelos, link do vídeo no Google Drive);
+- evidências;
+- financeiro/situação;
+- histórico e chamados.
+
+## Regras (detalhe em `business-rules.md`)
+
+**Duplicidade**
+- Um pedido tem uma ocorrência ativa: índice único parcial `order_id WHERE apagado_em IS NULL`.
+- POST de pedido já documentado → 409 com `prova_existente`. A tela abre a existente.
+
+**Checklist de evidências** (7 itens): pedido, produto, descrição, fotos, vídeo, contraprova e valor financeiro.
+- O vídeo é "quando disponível" e não bloqueia.
+- Entrar em `prova_finalizada` ou `contestacao_aberta` com item obrigatório faltando → 400 "Antes de finalizar, falta: …".
+- A trava vale só na transição. Editar uma prova já finalizada não trava.
+- Prova nova já marcada como finalizada: o front grava como "em análise", sobe as fotos e depois finaliza.
+
+**Prazo**
+- Vale o `prazo_contestacao` informado à mão (só data → 23:59 de São Paulo).
+- Sem ele, vale o prazo do ML: menor `due_date` das ações do vendedor (`role = respondent`) numa reclamação `opened` de `returns.raw_data`.
+- Níveis: vencido, urgente (≤ 2 dias), atenção (≤ 5 dias), ok.
+- Só conta para caso aberto (status não fechado).
+
+**Quem analisou**
+- `analisado_por` = quem levou a prova para finalizada ou contestação.
+- `criado_por` e `atualizado_por` também ficam gravados.
+
+**Auditoria**
+- Todo POST/PATCH, envio/remoção de evidência e troca de legenda grava em `devolucao_prova_historico`, com `{campo: [antes, depois]}`.
+- Texto longo fica cortado em 120 caracteres.
+- Chamados (nº + anotação) e notas entram por `POST /:id/historico`.
+
+**Nada some**
+- Excluir ocorrência ou evidência é **exclusão lógica** (`apagado_em`/`apagado_por`).
+- Some da tela, do PDF e o link para de abrir, mas a linha, o histórico e o arquivo ficam.
+
+**Retenção de vídeo**
+- Vídeo **enviado** é apagado do disco 3 meses após o envio (`limparVideosProvas`, 03:40).
+- A linha fica marcada com `expurgado_em` e `apagado_por='retencao-3-meses'`, e o histórico registra a exclusão.
+- O vídeo "oficial" fica no **Google Drive**, pelo link do campo (decisão do usuário).
+- Fotos e documentos não expiram.
+
+**Prejuízo**
+- `prejuizo_confirmado` exige R$ > 0 e copia o valor para `returns.prejuizo` (os relatórios antigos continuam batendo).
+- `recuperado` exige o valor recuperado.
+- Prejuízo 0 é "registrado" (sem perda), diferente de vazio.
+
+**Índice de recuperação** = recuperado ÷ (recuperado + prejuízo confirmado).
+
+**Motivos padronizados** (`MOTIVOS`, mesmo CHECK no banco):
+- avaria_transporte, embalagem_violada, produto_diferente, defeito, faltando_peca;
+- arrependimento, nao_recebido, devolvido_errado, uso_indevido, outro.
+
+## Armazenamento e links (decisão do usuário: VPS privado + link temporário)
+
+**Onde ficam os arquivos**
+- Em `server/storage/devolucao-provas/AAAA-MM-DD/`, fora da pasta pública.
+- `servirAnexo` recusa caminho fora dessa raiz.
+- Cada arquivo grava `sha256` (integridade) e `enviado_por`.
+
+**Link interno** (`/api/devolucao-provas/anexos/:id/arquivo`)
+- Exige login e sempre funciona enquanto o arquivo existir.
+- É o "link interno para buscar o vídeo" pedido pelo usuário.
+
+**Link temporário** (QR Code do PDF e "copiar link"): `/api/publico/prova/<token>?e=<validade>&s=<HMAC>`.
+- Vale `LINK_DIAS` = 60 dias a partir de quando o PDF ou o link foi gerado.
+- Expirado → 410. Assinatura errada → 404.
+- A chave HMAC vem de `PROVAS_LINK_SECRET`. Na falta dela, usa `STAFF_JWT_SECRET` ou `ML_CLIENT_SECRET`.
+- Sem nenhum segredo, o PDF mostra só o nome do arquivo, sem QR.
+
+## Alertas
+
+- **Sexta 9h** (`tg_devolucoes`): provas finalizadas esperando chamado, contestações abertas e casos em análise.
+- **Na tela**: a Rotina de sexta fica âmbar na sexta. O badge da aba conta incompletas + urgentes (com e sem prova).
+- **Falta (fase 7)**: alerta de prazo vencendo no Telegram e rotina de sexta completa no Telegram.

@@ -1,0 +1,554 @@
+// Devoluções → aba "Provas / Recuperação" (v197.57, pedido do usuário 07/12/2026: "estamos perdendo muito dinheiro em devolução").
+// Monta, item a item, a contestação de cada devolução: contraprova, o que houve, evidências (fotos/vídeos/documentos
+// com legenda), status e o dinheiro (prejuízo confirmado / recuperado) + indicadores e PDF para enviar ao ML.
+// Montado em /api/devolucao-provas (login) e /api/publico/prova (link/QR do PDF, sem login — token + assinatura com validade).
+// Tabelas devolucao_provas / devolucao_prova_anexos (migrate-v144.sql). Regras puras em ../provasRegras.js,
+// PDF em ../provaPdf.js. Só banco — nada chama a API do ML. Ver .claude/devolucao-provas.md.
+const express = require('express');
+const path = require('path');
+const fs = require('fs');
+const fsp = require('fs/promises');
+const crypto = require('crypto');
+const multer = require('multer');
+const pool = require('../db/pool');
+const { STATUS, FECHADOS, EXIGE_CHECKLIST, MOTIVOS, ProvaInvalida, normalizarProva, tipoAnexo, comDatasTexto, checklistProva,
+  validarFinalizacao, situacaoPrazo, diferencas, LINK_DIAS, linkPublico, conferirLink } = require('../provasRegras');
+const { gerarPdfProvas } = require('../provaPdf');
+
+const router = express.Router();
+const publicRouter = express.Router();
+const STORAGE_ROOT = path.join(__dirname, '..', '..', 'storage', 'devolucao-provas');
+const MAX_ARQUIVOS = 20;
+
+const upload = multer({
+  storage: multer.diskStorage({
+    destination: (req, file, cb) => {
+      const dir = path.join(STORAGE_ROOT, new Date().toISOString().slice(0, 10));
+      fs.mkdirSync(dir, { recursive: true });
+      cb(null, dir);
+    },
+    filename: (req, file, cb) => {
+      const ext = (path.extname(file.originalname || '').toLowerCase().match(/^\.[a-z0-9]{1,5}$/) || [''])[0];
+      cb(null, `prova_${String(req.params.id).replace(/\D/g, '')}_${Date.now()}_${crypto.randomBytes(4).toString('hex')}${ext}`);
+    },
+  }),
+  limits: { fileSize: 300 * 1024 * 1024, files: MAX_ARQUIVOS },   // 300MB = limite do nginx (client_max_body_size)
+  fileFilter: (req, file, cb) => cb(tipoAnexo(file.mimetype) ? null : new Error(`tipo de arquivo não aceito: ${file.mimetype}`), !!tipoAnexo(file.mimetype)),
+});
+
+const erro = (res, rota, e) => {
+  if (e instanceof ProvaInvalida) return res.status(400).json({ error: e.message });
+  if (e.code === '23505') return res.status(409).json({ error: 'já existe uma ocorrência para este pedido' });
+  console.error(`[api/devolucao-provas] ${rota}`, e.message);
+  return res.status(500).json({ error: e.message });
+};
+const baseUrl = (req) => process.env.PUBLIC_BASE_URL || `${req.protocol}://${req.get('host')}`;
+const DATA = /^\d{4}-\d{2}-\d{2}$/;
+const usuarioDe = (req) => (req.staffUser && req.staffUser.username) || null;
+const FECH_SQL = `(${FECHADOS.map((s) => `'${s}'`).join(',')})`;
+
+// Prazo da reclamação no ML: menor due_date das ações do vendedor (respondent) numa reclamação ABERTA (returns.raw_data).
+// jsonb_path_query em modo lax não quebra se a estrutura mudar. `alias` = tabela que tem claim_id.
+const prazoMl = (claimExpr) => `(SELECT min((d #>> '{}')::timestamptz) FROM returns r2,
+    jsonb_path_query(r2.raw_data, '$.players[*] ? (@.role == "respondent").available_actions[*].due_date ? (@ != null)') d
+   WHERE r2.claim_id = ${claimExpr} AND r2.status = 'opened')`;
+const PRAZO_EFETIVO = `COALESCE(pv.prazo_contestacao, ${prazoMl('pv.claim_id')})`;
+
+// Filtro comum (lista/indicadores/PDF): período pela DATA DA OCORRÊNCIA, loja, status, motivo, busca e pendência.
+// Excluídas (apagado_em) nunca aparecem.
+function filtro(q) {
+  const w = ['pv.apagado_em IS NULL'], p = [];
+  if (DATA.test(q.de || '')) { p.push(q.de); w.push(`pv.data_ocorrencia >= $${p.length}::date`); }
+  if (DATA.test(q.ate || '')) { p.push(q.ate); w.push(`pv.data_ocorrencia <= $${p.length}::date`); }
+  if (/^\d+$/.test(q.store_id || '')) { p.push(q.store_id); w.push(`pv.store_id = $${p.length}::bigint`); }
+  if (STATUS[q.status]) { p.push(q.status); w.push(`pv.status = $${p.length}`); }
+  // Seleção manual (checkbox na lista → PDF em lote só das marcadas)
+  const ids = String(q.ids || '').split(',').map((x) => x.trim()).filter((x) => /^\d+$/.test(x)).slice(0, 200);
+  if (ids.length) { p.push(ids); w.push(`pv.id = ANY($${p.length}::bigint[])`); }
+  if (MOTIVOS[q.motivo]) { p.push(q.motivo); w.push(`pv.motivo = $${p.length}`); }
+  if (q.q && String(q.q).trim()) {
+    p.push(`%${String(q.q).trim()}%`);
+    w.push(`(pv.order_id ILIKE $${p.length} OR pv.titulo ILIKE $${p.length} OR pv.claim_id ILIKE $${p.length} OR pv.sku ILIKE $${p.length}
+             OR pv.item_id ILIKE $${p.length} OR pv.comprador ILIKE $${p.length})`);
+  }
+  // Central de pendências ("incompletas" depende do checklist → filtrada em JS na lista, aqui só tira as fechadas)
+  if (q.pendencia === 'urgentes') w.push(`pv.status NOT IN ${FECH_SQL} AND ${PRAZO_EFETIVO} <= now() + interval '2 days'`);
+  if (q.pendencia === 'aguardando') w.push(`pv.status = 'contestacao_aberta'`);
+  if (q.pendencia === 'prejuizo_sem_contestacao') w.push(`pv.status = 'prejuizo_confirmado' AND pv.contestacao_em IS NULL`);
+  if (q.pendencia === 'incompletas') w.push(`pv.status NOT IN ${FECH_SQL}`);
+  return { where: 'WHERE ' + w.join(' AND '), params: p };
+}
+
+
+// Link temporário das evidências (null se o servidor não tiver segredo configurado — a tela avisa).
+const linkDe = (req) => (token) => { try { return linkPublico(baseUrl(req), token); } catch (_) { return null; } };
+
+// Linha da lista/detalhe → datas em texto + checklist + situação do prazo (só conta prazo de caso ainda aberto).
+function enriquecer(r) {
+  const p = comDatasTexto(r);
+  p.checklist = checklistProva(p, { fotos: Number(r.fotos || 0), videos: Number(r.videos || 0) });
+  p.prazo = FECHADOS.includes(p.status) ? null : situacaoPrazo(r.prazo_efetivo);
+  p.motivo_label = p.motivo ? MOTIVOS[p.motivo] : null;
+  return p;
+}
+
+// Histórico/auditoria: só INSERT. `client` pode ser o pool ou a transação.
+function registrar(client, provaId, tipo, descricao, { dados = null, chamado = null, usuario = null } = {}) {
+  return client.query(
+    `INSERT INTO devolucao_prova_historico (prova_id, tipo, descricao, chamado_numero, dados, usuario) VALUES ($1,$2,$3,$4,$5,$6)`,
+    [provaId, tipo, descricao || null, chamado, dados ? JSON.stringify(dados) : null, usuario]);
+}
+
+// ── Autopreencher pelo nº do pedido (aceita o pack/"pedido de venda" e o nº do envio) ─────────────────
+// Também devolve: ocorrência já existente (evita duplicidade), reincidência do comprador e prazo da reclamação.
+router.get('/buscar-pedido/:num', async (req, res) => {
+  try {
+    const num = String(req.params.num || '').trim().replace(/[^0-9A-Za-z-]/g, '');
+    if (!num) return res.status(400).json({ error: 'número inválido' });
+    const { rows } = await pool.query(
+      `SELECT o.ml_id AS order_id, o.store_id, s.nickname AS loja, o.item_id, o.title AS titulo, o.total_amount,
+              o.raw_data->'order_items'->0->'item'->>'seller_sku' AS sku, o.buyer_nickname AS comprador,
+              to_char(o.date_created AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM-DD') AS data_venda,
+              r.id AS return_id, r.claim_id, r.amount AS valor_devolucao, r.status AS status_reclamacao,
+              COALESCE(cr.detail, r.reason) AS motivo_ml, to_char(r.date AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM-DD') AS data_reclamacao,
+              ${prazoMl('r.claim_id')} AS prazo_ml,
+              (SELECT id FROM devolucao_provas WHERE order_id = o.ml_id AND apagado_em IS NULL ORDER BY id DESC LIMIT 1) AS prova_existente,
+              (SELECT count(*)::int FROM returns rr JOIN orders oo ON oo.ml_id = rr.order_id
+                WHERE o.buyer_nickname IS NOT NULL AND oo.buyer_nickname = o.buyer_nickname AND rr.order_id <> o.ml_id) AS reincidencia_comprador,
+              (SELECT count(*)::int FROM returns rr JOIN orders oo ON oo.ml_id = rr.order_id
+                WHERE oo.item_id = o.item_id AND rr.date >= now() - interval '90 days') AS devolucoes_anuncio_90d
+         FROM orders o
+         LEFT JOIN stores s ON s.id = o.store_id
+         LEFT JOIN LATERAL (SELECT * FROM returns r WHERE r.order_id = o.ml_id ORDER BY r.date DESC NULLS LAST LIMIT 1) r ON true
+         LEFT JOIN claim_reasons cr ON cr.id = r.reason
+        WHERE o.ml_id = $1 OR o.raw_data->>'pack_id' = $1 OR o.shipping_id = $1
+        ORDER BY o.date_created DESC LIMIT 5`, [num]);
+    if (!rows.length) return res.status(404).json({ error: 'pedido não encontrado no sistema — preencha loja e título à mão' });
+    res.json({ pedidos: rows.map((r) => ({ ...r, prazo: situacaoPrazo(r.prazo_ml) })) });
+  } catch (e) { erro(res, 'GET /buscar-pedido', e); }
+});
+
+// ── Lista ────────────────────────────────────────────────────────────────────────────────────────────
+const SELECT_LISTA = `
+  SELECT pv.*, s.nickname AS loja, ${PRAZO_EFETIVO} AS prazo_efetivo,
+         COALESCE(a.fotos, 0) AS fotos, COALESCE(a.videos, 0) AS videos, COALESCE(a.documentos, 0) AS documentos, a.capa,
+         (SELECT count(*)::int FROM returns rr JOIN orders oo ON oo.ml_id = rr.order_id
+           WHERE pv.comprador IS NOT NULL AND oo.buyer_nickname = pv.comprador AND rr.order_id <> pv.order_id) AS reincidencia_comprador
+    FROM devolucao_provas pv
+    LEFT JOIN stores s ON s.id = pv.store_id
+    LEFT JOIN LATERAL (
+      SELECT count(*) FILTER (WHERE tipo = 'foto') AS fotos, count(*) FILTER (WHERE tipo = 'video') AS videos,
+             count(*) FILTER (WHERE tipo = 'documento') AS documentos,
+             (array_agg(id ORDER BY ordem, id) FILTER (WHERE tipo = 'foto'))[1] AS capa
+        FROM devolucao_prova_anexos WHERE prova_id = pv.id AND apagado_em IS NULL) a ON true`;
+
+router.get('/', async (req, res) => {
+  try {
+    const { where, params } = filtro(req.query);
+    const { rows } = await pool.query(`${SELECT_LISTA} ${where} ORDER BY pv.data_ocorrencia DESC, pv.id DESC LIMIT 500`, params);
+    let itens = rows.map(enriquecer);
+    if (req.query.pendencia === 'incompletas') itens = itens.filter((p) => !p.checklist.completa);
+    if (req.query.pendencia === 'urgentes') itens.sort((a, b) => (a.prazo ? a.prazo.dias : 1e9) - (b.prazo ? b.prazo.dias : 1e9));
+    res.json({ itens, status: STATUS, motivos: MOTIVOS });
+  } catch (e) { erro(res, 'GET /', e); }
+});
+
+// ── Central de pendências e prazos ───────────────────────────────────────────────────────────────────
+// Contagens dos 4 cartões + devoluções com prazo correndo SEM ocorrência (o caso mais perigoso: ninguém documentou).
+router.get('/pendencias', async (req, res) => {
+  try {
+    const [abertas, c, semProva] = await Promise.all([
+      pool.query(`${SELECT_LISTA} WHERE pv.apagado_em IS NULL AND pv.status NOT IN ${FECH_SQL}`),
+      pool.query(`SELECT count(*) FILTER (WHERE status = 'contestacao_aberta')::int AS aguardando,
+                         count(*) FILTER (WHERE status = 'prejuizo_confirmado' AND contestacao_em IS NULL)::int AS prejuizo_sem_contestacao,
+                         COALESCE(sum(prejuizo) FILTER (WHERE status = 'prejuizo_confirmado' AND contestacao_em IS NULL), 0) AS valor_sem_contestacao
+                    FROM devolucao_provas WHERE apagado_em IS NULL`),
+      pool.query(`SELECT * FROM (
+                    SELECT r.order_id, r.claim_id, COALESCE(o.title, r.title) AS titulo, s.nickname AS loja, r.amount,
+                           COALESCE(cr.detail, r.reason) AS motivo, ${prazoMl('r.claim_id')} AS prazo_ml
+                      FROM returns r LEFT JOIN orders o ON o.ml_id = r.order_id
+                      LEFT JOIN stores s ON s.id = COALESCE(o.store_id, r.store_id) LEFT JOIN claim_reasons cr ON cr.id = r.reason
+                     WHERE r.status = 'opened' AND r.order_id IS NOT NULL
+                       AND NOT EXISTS (SELECT 1 FROM devolucao_provas pv WHERE pv.order_id = r.order_id AND pv.apagado_em IS NULL)) x
+                   WHERE prazo_ml IS NOT NULL ORDER BY prazo_ml LIMIT 50`),
+    ]);
+    const lista = abertas.rows.map(enriquecer);
+    const incompletas = lista.filter((p) => !p.checklist.completa);
+    const urgentes = lista.filter((p) => p.prazo && ['vencido', 'urgente'].includes(p.prazo.nivel));
+    const semProvaComPrazo = semProva.rows.map((r) => ({ ...r, prazo: situacaoPrazo(r.prazo_ml) }));
+    res.json({
+      incompletas: incompletas.length, urgentes: urgentes.length, aguardando: c.rows[0].aguardando,
+      prejuizo_sem_contestacao: c.rows[0].prejuizo_sem_contestacao, valor_sem_contestacao: Number(c.rows[0].valor_sem_contestacao),
+      // prazos: casos abertos com prazo, do mais perto de vencer ao mais longe
+      prazos: lista.filter((p) => p.prazo).sort((a, b) => a.prazo.dias - b.prazo.dias).slice(0, 50)
+        .map((p) => ({ id: p.id, order_id: p.order_id, loja: p.loja, titulo: p.titulo, status: p.status, prazo: p.prazo, checklist: p.checklist })),
+      sem_prova_com_prazo: semProvaComPrazo,
+      sem_prova_urgentes: semProvaComPrazo.filter((r) => r.prazo && ['vencido', 'urgente'].includes(r.prazo.nivel)).length,
+    });
+  } catch (e) { erro(res, 'GET /pendencias', e); }
+});
+
+// ── Indicadores ──────────────────────────────────────────────────────────────────────────────────────
+// Dinheiro conta pela data de CONCLUSÃO (quando o prejuízo/recuperação se consolidou); sem conclusão, pela ocorrência.
+// Índice de recuperação = recuperado ÷ (recuperado + prejuízo confirmado) — quanto do dinheiro em disputa voltou.
+const INDICE = `round(100.0 * COALESCE(sum(pv.valor_recuperado), 0)
+  / NULLIF(COALESCE(sum(pv.valor_recuperado), 0) + COALESCE(sum(pv.prejuizo) FILTER (WHERE pv.status = 'prejuizo_confirmado'), 0), 0), 1)`;
+router.get('/indicadores', async (req, res) => {
+  try {
+    const { where, params } = filtro({ ...req.query, status: '', q: '', pendencia: '' });
+    const base = `FROM devolucao_provas pv LEFT JOIN stores s ON s.id = pv.store_id ${where}`;
+    const totalDevParams = [];
+    const wDev = [];
+    if (DATA.test(req.query.de || '')) { totalDevParams.push(req.query.de); wDev.push(`r.date >= ($${totalDevParams.length}::date)::timestamp AT TIME ZONE 'America/Sao_Paulo'`); }
+    if (DATA.test(req.query.ate || '')) { totalDevParams.push(req.query.ate); wDev.push(`r.date < ($${totalDevParams.length}::date + 1)::timestamp AT TIME ZONE 'America/Sao_Paulo'`); }
+    if (/^\d+$/.test(req.query.store_id || '')) { totalDevParams.push(req.query.store_id); wDev.push(`r.store_id = $${totalDevParams.length}::bigint`); }
+    const wDevSql = wDev.length ? 'AND ' + wDev.join(' AND ') : '';
+    const [tot, porStatus, porLoja, porProduto, porMotivo, mensal, devs, anuncios, pendentes] = await Promise.all([
+      pool.query(`SELECT count(*)::int AS ocorrencias,
+                         count(*) FILTER (WHERE pv.contestacao_em IS NOT NULL OR pv.status = 'contestacao_aberta')::int AS contestacoes,
+                         COALESCE(sum(pv.prejuizo) FILTER (WHERE pv.status = 'prejuizo_confirmado'), 0) AS prejuizo_confirmado,
+                         COALESCE(sum(pv.valor_recuperado), 0) AS valor_recuperado, ${INDICE} AS indice_recuperacao,
+                         count(*) FILTER (WHERE pv.afetou_reputacao = 'sim')::int AS afetaram_reputacao ${base}`, params),
+      pool.query(`SELECT pv.status, count(*)::int AS qtd ${base} GROUP BY 1`, params),
+      pool.query(`SELECT COALESCE(s.nickname, '(sem loja)') AS loja, count(*)::int AS ocorrencias,
+                         COALESCE(sum(pv.prejuizo) FILTER (WHERE pv.status = 'prejuizo_confirmado'), 0) AS prejuizo,
+                         COALESCE(sum(pv.valor_recuperado), 0) AS recuperado, ${INDICE} AS indice ${base} GROUP BY 1 ORDER BY 3 DESC, 2 DESC LIMIT 20`, params),
+      pool.query(`SELECT COALESCE(NULLIF(pv.titulo, ''), '(sem título)') AS produto, max(pv.sku) AS sku, count(*)::int AS ocorrencias,
+                         COALESCE(sum(pv.prejuizo) FILTER (WHERE pv.status = 'prejuizo_confirmado'), 0) AS prejuizo,
+                         COALESCE(sum(pv.valor_recuperado), 0) AS recuperado, ${INDICE} AS indice ${base} GROUP BY 1 ORDER BY 4 DESC, 3 DESC LIMIT 10`, params),
+      pool.query(`SELECT COALESCE(pv.motivo, 'sem_motivo') AS motivo, count(*)::int AS ocorrencias,
+                         COALESCE(sum(pv.prejuizo) FILTER (WHERE pv.status = 'prejuizo_confirmado'), 0) AS prejuizo ${base} GROUP BY 1 ORDER BY 2 DESC`, params),
+      pool.query(`SELECT to_char(date_trunc('month', COALESCE(pv.data_conclusao, pv.data_ocorrencia)), 'YYYY-MM') AS mes, count(*)::int AS ocorrencias,
+                         COALESCE(sum(pv.prejuizo) FILTER (WHERE pv.status = 'prejuizo_confirmado'), 0) AS prejuizo,
+                         COALESCE(sum(pv.valor_recuperado), 0) AS recuperado
+                    FROM devolucao_provas pv
+                   WHERE pv.apagado_em IS NULL
+                     AND COALESCE(pv.data_conclusao, pv.data_ocorrencia) >= date_trunc('month', COALESCE($1::date, CURRENT_DATE)) - interval '11 months'
+                     AND COALESCE(pv.data_conclusao, pv.data_ocorrencia) < date_trunc('month', COALESCE($1::date, CURRENT_DATE)) + interval '1 month'
+                     AND ($2::bigint IS NULL OR pv.store_id = $2::bigint)
+                   GROUP BY 1 ORDER BY 1`, [DATA.test(req.query.ate || '') ? req.query.ate : null, /^\d+$/.test(req.query.store_id || '') ? req.query.store_id : null]),
+      pool.query(`SELECT count(*)::int AS total FROM returns r ${wDev.length ? 'WHERE ' + wDev.join(' AND ') : ''}`, totalDevParams),
+      // Controle de perdas: anúncios que MAIS geram devolução no período (devoluções do ML × vendas do anúncio no período,
+      // prejuízo lançado na devolução e motivo mais comum). Base = returns (todas as devoluções, documentadas ou não).
+      pool.query(`WITH d AS (
+                    SELECT o.item_id, max(COALESCE(o.title, r.title)) AS titulo, max(s.nickname) AS loja, count(*)::int AS devolucoes,
+                           COALESCE(sum(r.prejuizo), 0) AS prejuizo, COALESCE(sum(r.amount), 0) AS valor_devolvido,
+                           mode() WITHIN GROUP (ORDER BY COALESCE(cr.detail, r.reason)) AS motivo_comum
+                      FROM returns r JOIN orders o ON o.ml_id = r.order_id
+                      LEFT JOIN stores s ON s.id = o.store_id LEFT JOIN claim_reasons cr ON cr.id = r.reason
+                     WHERE o.item_id IS NOT NULL
+                       AND ($1::date IS NULL OR r.date >= ($1::date)::timestamp AT TIME ZONE 'America/Sao_Paulo')
+                       AND ($2::date IS NULL OR r.date < ($2::date + 1)::timestamp AT TIME ZONE 'America/Sao_Paulo')
+                       AND ($3::bigint IS NULL OR o.store_id = $3::bigint)
+                     GROUP BY o.item_id ORDER BY devolucoes DESC, prejuizo DESC LIMIT 10)
+                  SELECT d.*, v.vendas, round(100.0 * d.devolucoes / NULLIF(v.vendas, 0), 1) AS taxa_pct,
+                         (SELECT count(*)::int FROM devolucao_provas pv WHERE pv.item_id = d.item_id AND pv.apagado_em IS NULL) AS provas
+                    FROM d LEFT JOIN LATERAL (
+                      SELECT count(*)::int AS vendas FROM orders o WHERE o.item_id = d.item_id AND o.status <> 'cancelled'
+                         AND o.date_created >= COALESCE(($1::date)::timestamp AT TIME ZONE 'America/Sao_Paulo', now() - interval '90 days')
+                         AND o.date_created < COALESCE(($2::date + 1)::timestamp AT TIME ZONE 'America/Sao_Paulo', now())) v ON true
+                   ORDER BY d.devolucoes DESC, d.prejuizo DESC`,
+        [DATA.test(req.query.de || '') ? req.query.de : null, DATA.test(req.query.ate || '') ? req.query.ate : null,
+         /^\d+$/.test(req.query.store_id || '') ? req.query.store_id : null]),
+      // Devoluções do período SEM ocorrência documentada (o que ainda falta contestar), abertas primeiro.
+      pool.query(`SELECT r.order_id, COALESCE(o.title, r.title) AS titulo, s.nickname AS loja, COALESCE(cr.detail, r.reason) AS motivo,
+                         r.status, r.amount, r.claim_id, to_char(r.date AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM-DD') AS data
+                    FROM returns r LEFT JOIN orders o ON o.ml_id = r.order_id LEFT JOIN stores s ON s.id = COALESCE(o.store_id, r.store_id)
+                    LEFT JOIN claim_reasons cr ON cr.id = r.reason
+                   WHERE r.order_id IS NOT NULL
+                     AND NOT EXISTS (SELECT 1 FROM devolucao_provas pv WHERE pv.order_id = r.order_id AND pv.apagado_em IS NULL) ${wDevSql}
+                   ORDER BY (r.status = 'opened') DESC, r.date DESC LIMIT 30`, totalDevParams),
+    ]);
+    const t = tot.rows[0];
+    const prej = Number(t.prejuizo_confirmado), rec = Number(t.valor_recuperado);
+    const qtd = (st) => (porStatus.rows.find((r) => r.status === st) || {}).qtd || 0;
+    res.json({
+      total_devolucoes: devs.rows[0].total, ocorrencias: t.ocorrencias, contestacoes: t.contestacoes, afetaram_reputacao: t.afetaram_reputacao,
+      prejuizo_confirmado: prej, valor_recuperado: rec, saldo_prejuizo: Math.round((prej - rec) * 100) / 100,
+      indice_recuperacao: t.indice_recuperacao == null ? null : Number(t.indice_recuperacao),
+      por_status: Object.fromEntries(porStatus.rows.map((r) => [r.status, r.qtd])),
+      por_loja: porLoja.rows, por_produto: porProduto.rows, mensal: mensal.rows,
+      por_motivo: porMotivo.rows.map((r) => ({ ...r, label: MOTIVOS[r.motivo] || 'Sem motivo informado' })),
+      anuncios_devolucao: anuncios.rows, sem_prova: pendentes.rows,
+      sucesso_contestacao: { recuperadas: qtd('recuperado'), perdidas: qtd('prejuizo_confirmado'),
+        taxa_pct: qtd('recuperado') + qtd('prejuizo_confirmado') ? Math.round(qtd('recuperado') / (qtd('recuperado') + qtd('prejuizo_confirmado')) * 1000) / 10 : null },
+    });
+  } catch (e) { erro(res, 'GET /indicadores', e); }
+});
+
+// ── PDF de várias ocorrências (filtro de período/loja/status): cada uma começa em página nova ─────────
+async function carregarCompletas(where, params) {
+  const { rows: provas } = await pool.query(
+    `SELECT pv.*, s.nickname AS loja FROM devolucao_provas pv LEFT JOIN stores s ON s.id = pv.store_id ${where}
+      ORDER BY pv.data_ocorrencia, pv.id LIMIT 200`, params);
+  if (!provas.length) return [];
+  const { rows: anexos } = await pool.query(
+    `SELECT * FROM devolucao_prova_anexos WHERE prova_id = ANY($1::bigint[]) AND apagado_em IS NULL ORDER BY ordem, id`, [provas.map((p) => p.id)]);
+  return provas.map((p) => ({ ...comDatasTexto(p), motivo_label: p.motivo ? MOTIVOS[p.motivo] : null,
+    anexos: anexos.filter((a) => String(a.prova_id) === String(p.id)) }));
+}
+function enviarPdf(res, nome) {
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `attachment; filename="${nome}"`);
+}
+const opcoesPdf = (req) => ({ linkDe: linkDe(req), validadeDias: LINK_DIAS });
+router.get('/pdf', async (req, res) => {
+  try {
+    const { where, params } = filtro(req.query);
+    let ocorr = await carregarCompletas(where, params);
+    if (req.query.pendencia === 'incompletas') ocorr = ocorr.filter((p) => !checklistProva(p, { fotos: p.anexos.filter((a) => a.tipo === 'foto').length }).completa);
+    // Nome do arquivo = nº do(s) pedido(s) (pedido do usuário); muitos → "pedidos_<1º>_e_mais_N".
+    const nums = ocorr.map((o) => String(o.order_id).replace(/[^0-9A-Za-z-]/g, ''));
+    enviarPdf(res, nums.length === 1 ? `${nums[0]}.pdf` : nums.length && nums.length <= 3 ? `${nums.join('_')}.pdf`
+      : nums.length ? `pedidos_${nums[0]}_e_mais_${nums.length - 1}.pdf` : 'provas_devolucao.pdf');
+    await gerarPdfProvas(res, ocorr, opcoesPdf(req));
+  } catch (e) { if (!res.headersSent) erro(res, 'GET /pdf', e); else { console.error('[api/devolucao-provas] PDF', e.message); res.end(); } }
+});
+router.get('/:id(\\d+)/pdf', async (req, res) => {
+  try {
+    const ocorr = await carregarCompletas('WHERE pv.id = $1 AND pv.apagado_em IS NULL', [req.params.id]);
+    if (!ocorr.length) return res.status(404).json({ error: 'ocorrência não encontrada' });
+    enviarPdf(res, `${String(ocorr[0].order_id).replace(/[^0-9A-Za-z-]/g, '')}.pdf`);   // título = nº do pedido
+    await gerarPdfProvas(res, ocorr, opcoesPdf(req));
+  } catch (e) { if (!res.headersSent) erro(res, 'GET /:id/pdf', e); else { console.error('[api/devolucao-provas] PDF', e.message); res.end(); } }
+});
+
+// ── Uma ocorrência ───────────────────────────────────────────────────────────────────────────────────
+router.get('/:id(\\d+)', async (req, res) => {
+  try {
+    const { rows } = await pool.query(`${SELECT_LISTA} WHERE pv.id = $1 AND pv.apagado_em IS NULL`, [req.params.id]);
+    if (!rows.length) return res.status(404).json({ error: 'ocorrência não encontrada' });
+    const o = enriquecer(rows[0]);
+    const { rows: anexos } = await pool.query(
+      `SELECT id, prova_id, tipo, mime, nome_original, file_size, sha256, legenda, ordem, token, enviado_por, created_at
+         FROM devolucao_prova_anexos WHERE prova_id = $1 AND apagado_em IS NULL ORDER BY ordem, id`, [req.params.id]);
+    const link = linkDe(req);
+    // link_publico = temporário (QR/ML); link_interno = sempre disponível com login (achar o vídeo depois, pedido do usuário)
+    o.anexos = anexos.map(({ token, ...a }) => ({ ...a, link_publico: link(token),
+      link_interno: `${baseUrl(req)}/api/devolucao-provas/anexos/${a.id}/arquivo` }));
+    o.link_validade_dias = LINK_DIAS;
+    res.json(o);
+  } catch (e) { erro(res, 'GET /:id', e); }
+});
+
+// Histórico do pedido: auditoria + chamados, do mais novo ao mais antigo.
+router.get('/:id(\\d+)/historico', async (req, res) => {
+  try {
+    const { rows } = await pool.query(
+      `SELECT id, tipo, descricao, chamado_numero, dados, usuario, created_at FROM devolucao_prova_historico
+        WHERE prova_id = $1 ORDER BY created_at DESC, id DESC LIMIT 300`, [req.params.id]);
+    res.json({ itens: rows });
+  } catch (e) { erro(res, 'GET /:id/historico', e); }
+});
+// Registrar chamado aberto no ML (nº + anotação) ou anotação livre.
+router.post('/:id(\\d+)/historico', async (req, res) => {
+  try {
+    const b = req.body || {};
+    const tipo = b.tipo === 'chamado' ? 'chamado' : 'nota';
+    const descricao = String(b.descricao || '').trim().slice(0, 2000);
+    const chamado = String(b.chamado_numero || '').trim().slice(0, 60) || null;
+    if (tipo === 'chamado' && !chamado) throw new ProvaInvalida('informe o número do chamado');
+    if (tipo === 'nota' && !descricao) throw new ProvaInvalida('escreva a anotação');
+    const { rows } = await pool.query(`SELECT id FROM devolucao_provas WHERE id = $1 AND apagado_em IS NULL`, [req.params.id]);
+    if (!rows.length) return res.status(404).json({ error: 'ocorrência não encontrada' });
+    await registrar(pool, req.params.id, tipo, descricao, { chamado, usuario: usuarioDe(req) });
+    res.json({ ok: true });
+  } catch (e) { erro(res, 'POST /:id/historico', e); }
+});
+
+// Prejuízo confirmado também vai para returns.prejuizo (decisão do usuário: os relatórios atuais continuam batendo).
+async function sincronizarPrejuizoDevolucao(client, p) {
+  if (p.status !== 'prejuizo_confirmado' || !p.prejuizo) return;
+  await client.query(
+    `UPDATE returns SET prejuizo = $1, updated_at = now()
+      WHERE id = COALESCE($2::bigint, (SELECT id FROM returns WHERE order_id = $3 ORDER BY date DESC NULLS LAST LIMIT 1))`,
+    [p.prejuizo, p.return_id || null, p.order_id]);
+}
+
+// Liga a ocorrência à devolução/reclamação do pedido (se existir) e pega loja/título/anúncio/SKU/comprador do pedido.
+async function completarDoPedido(client, dados) {
+  const { rows } = await client.query(
+    `SELECT o.ml_id, o.store_id, o.item_id, o.title, o.buyer_nickname, o.raw_data->'order_items'->0->'item'->>'seller_sku' AS sku,
+            r.id AS return_id, r.claim_id
+       FROM orders o LEFT JOIN LATERAL (SELECT id, claim_id FROM returns WHERE order_id = o.ml_id ORDER BY date DESC NULLS LAST LIMIT 1) r ON true
+      WHERE o.ml_id = $1 OR o.raw_data->>'pack_id' = $1 LIMIT 1`, [dados.order_id]);
+  if (!rows.length) return { ...dados, return_id: null, claim_id: null, item_id: null, sku: null, comprador: null };
+  const o = rows[0];
+  return { ...dados, order_id: o.ml_id, store_id: dados.store_id || (o.store_id != null ? String(o.store_id) : null),
+    titulo: dados.titulo || o.title, item_id: o.item_id, sku: o.sku, comprador: o.buyer_nickname, return_id: o.return_id, claim_id: o.claim_id };
+}
+
+const COLS = ['return_id', 'store_id', 'order_id', 'claim_id', 'item_id', 'sku', 'comprador', 'titulo', 'motivo', 'contra_prova', 'o_que_houve',
+  'video_link', 'status', 'prejuizo', 'valor_recuperado', 'data_ocorrencia', 'data_conclusao', 'prazo_contestacao', 'contestacao_em', 'afetou_reputacao'];
+// Campos que entram na auditoria (os automáticos do pedido ficam de fora — não são escolha do usuário).
+const AUDITADOS = ['order_id', 'store_id', 'titulo', 'motivo', 'contra_prova', 'o_que_houve', 'video_link', 'prejuizo', 'valor_recuperado',
+  'data_ocorrencia', 'data_conclusao', 'prazo_contestacao', 'afetou_reputacao'];
+const TEXTO_LONGO = ['contra_prova', 'o_que_houve'];
+const resumoAuditoria = (dif) => Object.fromEntries(Object.entries(dif).map(([k, [a, d]]) =>
+  [k, TEXTO_LONGO.includes(k) ? [a ? `${String(a).slice(0, 120)}${String(a).length > 120 ? '…' : ''}` : null, d ? `${String(d).slice(0, 120)}${String(d).length > 120 ? '…' : ''}` : null] : [a, d]]));
+
+router.post('/', async (req, res) => {
+  const client = await pool.connect();
+  try {
+    const dados = await completarDoPedido(client, normalizarProva(req.body || {}));
+    validarFinalizacao(dados, null, { fotos: 0, videos: 0 });
+    const { rows: ja } = await client.query(`SELECT id FROM devolucao_provas WHERE order_id = $1 AND apagado_em IS NULL LIMIT 1`, [dados.order_id]);
+    if (ja.length) return res.status(409).json({ error: `já existe uma ocorrência para o pedido ${dados.order_id}`, prova_existente: ja[0].id });
+    const usuario = usuarioDe(req);
+    await client.query('BEGIN');
+    const { rows } = await client.query(
+      `INSERT INTO devolucao_provas (${COLS.join(', ')}, criado_por, atualizado_por, analisado_por)
+       VALUES (${COLS.map((_, i) => `$${i + 1}`).join(', ')}, $${COLS.length + 1}, $${COLS.length + 1}, $${COLS.length + 2}) RETURNING *`,
+      [...COLS.map((c) => dados[c] ?? null), usuario, EXIGE_CHECKLIST.includes(dados.status) ? usuario : null]);
+    await registrar(client, rows[0].id, 'criada', `Ocorrência criada (${STATUS[rows[0].status].label})`, { usuario });
+    await sincronizarPrejuizoDevolucao(client, rows[0]);
+    await client.query('COMMIT');
+    res.json(comDatasTexto(rows[0]));
+  } catch (e) { await client.query('ROLLBACK').catch(() => {}); erro(res, 'POST /', e); } finally { client.release(); }
+});
+
+router.patch('/:id(\\d+)', async (req, res) => {
+  const client = await pool.connect();
+  try {
+    const { rows: atual } = await client.query(`SELECT * FROM devolucao_provas WHERE id = $1 AND apagado_em IS NULL`, [req.params.id]);
+    if (!atual.length) return res.status(404).json({ error: 'ocorrência não encontrada' });
+    const ant = atual[0];
+    let dados = normalizarProva(req.body || {}, ant);
+    if (dados.order_id !== ant.order_id) dados = await completarDoPedido(client, dados);
+    else dados = { ...dados, return_id: ant.return_id, claim_id: ant.claim_id, item_id: ant.item_id, sku: ant.sku, comprador: ant.comprador };
+    const { rows: [cont] } = await client.query(
+      `SELECT count(*) FILTER (WHERE tipo = 'foto')::int AS fotos, count(*) FILTER (WHERE tipo = 'video')::int AS videos
+         FROM devolucao_prova_anexos WHERE prova_id = $1 AND apagado_em IS NULL`, [req.params.id]);
+    validarFinalizacao(dados, ant, cont);
+    const usuario = usuarioDe(req);
+    // Quem analisou = quem levou a prova para "finalizada"/"contestação" (responsabilidade operacional).
+    const analisadoPor = EXIGE_CHECKLIST.includes(dados.status) && !EXIGE_CHECKLIST.includes(ant.status) ? usuario : ant.analisado_por;
+    await client.query('BEGIN');
+    const { rows } = await client.query(
+      `UPDATE devolucao_provas SET ${COLS.map((c, i) => `${c} = $${i + 1}`).join(', ')}, atualizado_por = $${COLS.length + 1},
+              analisado_por = $${COLS.length + 2}, updated_at = now()
+        WHERE id = $${COLS.length + 3} RETURNING *`, [...COLS.map((c) => dados[c] ?? null), usuario, analisadoPor, req.params.id]);
+    if (rows[0].status !== ant.status) {
+      await registrar(client, ant.id, 'status', `${STATUS[ant.status].label} → ${STATUS[rows[0].status].label}`,
+        { dados: { status: [ant.status, rows[0].status] }, usuario });
+    }
+    const dif = diferencas(ant, rows[0], AUDITADOS);
+    if (Object.keys(dif).length) await registrar(client, ant.id, 'alteracao', `Alterado: ${Object.keys(dif).join(', ')}`, { dados: resumoAuditoria(dif), usuario });
+    await sincronizarPrejuizoDevolucao(client, rows[0]);
+    await client.query('COMMIT');
+    res.json(comDatasTexto(rows[0]));
+  } catch (e) { await client.query('ROLLBACK').catch(() => {}); erro(res, 'PATCH /:id', e); } finally { client.release(); }
+});
+
+// Exclusão LÓGICA: a ocorrência some da tela, mas linha, histórico e arquivos ficam (auditoria / evita perda).
+router.delete('/:id(\\d+)', async (req, res) => {
+  try {
+    const usuario = usuarioDe(req);
+    const { rowCount } = await pool.query(
+      `UPDATE devolucao_provas SET apagado_em = now(), apagado_por = $2 WHERE id = $1 AND apagado_em IS NULL`, [req.params.id, usuario]);
+    if (!rowCount) return res.status(404).json({ error: 'ocorrência não encontrada' });
+    await registrar(pool, req.params.id, 'excluida', 'Ocorrência excluída (fica guardada no banco)', { usuario });
+    res.json({ ok: true });
+  } catch (e) { erro(res, 'DELETE /:id', e); }
+});
+
+// ── Evidências ───────────────────────────────────────────────────────────────────────────────────────
+const sha256Arquivo = (arq) => new Promise((ok, falha) => {
+  const h = crypto.createHash('sha256');
+  fs.createReadStream(arq).on('data', (d) => h.update(d)).on('error', falha).on('end', () => ok(h.digest('hex')));
+});
+// multipart: arquivos em `arquivos` + campos `legendas` e `tipos` (JSON, na mesma ordem dos arquivos).
+router.post('/:id(\\d+)/anexos', (req, res, next) => upload.array('arquivos', MAX_ARQUIVOS)(req, res, (err) => {
+  if (!err) return next();
+  res.status(err.code === 'LIMIT_FILE_SIZE' ? 413 : 400).json({ error: 'Falha ao receber os arquivos: ' + err.message });
+}), async (req, res) => {
+  const files = req.files || [];
+  const apagar = () => Promise.all(files.map((f) => fsp.unlink(f.path).catch(() => {})));
+  try {
+    if (!files.length) return res.status(400).json({ error: 'nenhum arquivo recebido' });
+    const { rows: ex } = await pool.query(`SELECT id FROM devolucao_provas WHERE id = $1 AND apagado_em IS NULL`, [req.params.id]);
+    if (!ex.length) { await apagar(); return res.status(404).json({ error: 'ocorrência não encontrada' }); }
+    const lista = (k) => { try { const v = JSON.parse(req.body[k] || '[]'); return Array.isArray(v) ? v : []; } catch (_) { return []; } };
+    const legendas = lista('legendas'), tipos = lista('tipos');
+    const usuario = usuarioDe(req);
+    const { rows: o } = await pool.query(`SELECT COALESCE(max(ordem), 0) AS m FROM devolucao_prova_anexos WHERE prova_id = $1`, [req.params.id]);
+    let ordem = Number(o[0].m);
+    const criados = [];
+    for (const [i, f] of files.entries()) {
+      const { rows } = await pool.query(
+        `INSERT INTO devolucao_prova_anexos (prova_id, tipo, file_path, mime, nome_original, file_size, sha256, legenda, ordem, token, enviado_por)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id, prova_id, tipo, mime, nome_original, file_size, legenda, ordem, created_at`,
+        [req.params.id, tipoAnexo(f.mimetype, tipos[i]), f.path, f.mimetype, String(f.originalname || '').slice(0, 200), f.size,
+         await sha256Arquivo(f.path), String(legendas[i] || '').trim().slice(0, 300) || null, ++ordem, crypto.randomBytes(16).toString('hex'), usuario]);
+      criados.push(rows[0]);
+    }
+    const porTipo = criados.reduce((m, a) => ({ ...m, [a.tipo]: (m[a.tipo] || 0) + 1 }), {});
+    await registrar(pool, req.params.id, 'anexo', `Evidências enviadas: ${Object.entries(porTipo).map(([t, n]) => `${n} ${t}${n > 1 ? 's' : ''}`).join(', ')}`,
+      { dados: { arquivos: criados.map((a) => a.nome_original) }, usuario });
+    await pool.query(`UPDATE devolucao_provas SET updated_at = now() WHERE id = $1`, [req.params.id]);
+    res.json({ ok: true, anexos: criados });
+  } catch (e) { await apagar(); erro(res, 'POST /:id/anexos', e); }
+});
+
+router.patch('/anexos/:aid(\\d+)', async (req, res) => {
+  try {
+    const nova = String((req.body && req.body.legenda) || '').trim().slice(0, 300) || null;
+    const { rows: ant } = await pool.query(`SELECT prova_id, legenda FROM devolucao_prova_anexos WHERE id = $1 AND apagado_em IS NULL`, [req.params.aid]);
+    if (!ant.length) return res.status(404).json({ error: 'evidência não encontrada' });
+    const { rows } = await pool.query(`UPDATE devolucao_prova_anexos SET legenda = $1 WHERE id = $2 RETURNING id, legenda`, [nova, req.params.aid]);
+    if ((ant[0].legenda || null) !== nova) {
+      await registrar(pool, ant[0].prova_id, 'alteracao', 'Legenda de evidência alterada', { dados: { legenda: [ant[0].legenda, nova] }, usuario: usuarioDe(req) });
+    }
+    res.json(rows[0]);
+  } catch (e) { erro(res, 'PATCH /anexos/:aid', e); }
+});
+
+// Exclusão LÓGICA da evidência: some da tela/PDF e o link para de abrir, mas o arquivo fica no disco.
+router.delete('/anexos/:aid(\\d+)', async (req, res) => {
+  try {
+    const usuario = usuarioDe(req);
+    const { rows } = await pool.query(
+      `UPDATE devolucao_prova_anexos SET apagado_em = now(), apagado_por = $2 WHERE id = $1 AND apagado_em IS NULL
+       RETURNING prova_id, tipo, nome_original, legenda`, [req.params.aid, usuario]);
+    if (!rows.length) return res.status(404).json({ error: 'evidência não encontrada' });
+    const a = rows[0];
+    await registrar(pool, a.prova_id, 'anexo', `Evidência removida: ${a.tipo}${a.legenda ? ` — ${a.legenda}` : ''}`, { dados: { arquivo: a.nome_original }, usuario });
+    res.json({ ok: true });
+  } catch (e) { erro(res, 'DELETE /anexos/:aid', e); }
+});
+
+function servirAnexo(res, a, download) {
+  const abs = path.resolve(a.file_path);
+  if (!abs.startsWith(path.resolve(STORAGE_ROOT) + path.sep)) return res.status(404).send('Arquivo não encontrado.');
+  const fim = (err) => { if (err && !res.headersSent) res.status(404).send('Arquivo não encontrado.'); };
+  res.type(a.mime);
+  if (download) return res.download(abs, a.nome_original || path.basename(abs), fim);
+  res.sendFile(abs, fim);
+}
+router.get('/anexos/:aid(\\d+)/arquivo', async (req, res) => {
+  try {
+    const { rows } = await pool.query(`SELECT * FROM devolucao_prova_anexos WHERE id = $1 AND apagado_em IS NULL`, [req.params.aid]);
+    if (!rows.length) return res.status(404).json({ error: 'evidência não encontrada' });
+    servirAnexo(res, rows[0], req.query.download === '1');
+  } catch (e) { erro(res, 'GET /anexos/:aid/arquivo', e); }
+});
+
+// ── Público (link/QR Code do PDF, sem login): GET /api/publico/prova/:token?e=<validade>&s=<assinatura> ──
+// Link TEMPORÁRIO: só abre com a assinatura certa e antes de vencer (LINK_DIAS a partir de quando o PDF/link foi gerado).
+publicRouter.get('/:token([0-9a-f]{32})', async (req, res) => {
+  try {
+    res.set('X-Robots-Tag', 'noindex');
+    res.set('Cache-Control', 'private, no-store');
+    const situacao = conferirLink(req.params.token, req.query.e, req.query.s);
+    if (situacao === 'expirado') return res.status(410).send('Este link expirou. Peça ao vendedor um link novo.');
+    if (situacao !== 'ok') return res.status(404).send('Link inválido.');
+    const { rows } = await pool.query(`SELECT * FROM devolucao_prova_anexos WHERE token = $1 AND apagado_em IS NULL`, [req.params.token]);
+    if (!rows.length) return res.status(404).send('Link inválido ou evidência removida.');
+    servirAnexo(res, rows[0], req.query.download === '1');
+  } catch (e) {
+    console.error('[api/publico/prova]', e.message);
+    res.status(500).send('Erro ao abrir a evidência.');
+  }
+});
+
+module.exports = { router, publicRouter };

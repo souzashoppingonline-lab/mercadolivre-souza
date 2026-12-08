@@ -526,3 +526,35 @@ Extensão (fora do gate de login, mas **exige o header `X-Extension-Key` = `EXTE
 | `GET /api/ml-ads/analise-ia?periodo…` · `POST /api/ml-ads/analise-ia {periodo, de, ate, store_id}` | última análise salva do escopo · gera (IA só interpreta os números; `ads_ia_analises`). Sem `ANTHROPIC_API_KEY` → 400 |
 | `GET /api/ml-ads/metas` · `PATCH /api/ml-ads/metas {acos_max, roas_meta, gasto_min_sem_venda, cpc_alta_pct, conv_queda_pct}` | metas (`app_config.ads_metas`; padrão ROAS 20 / ACOS 5%) |
 | `POST /api/ml-ads/sync` | publica `worker:cmd` `ads-sync` (sincroniza agora) |
+
+## Devoluções → Provas / Recuperação (v197.57) — `/api/devolucao-provas` (`routes/devolucaoProvas.js`)
+
+Lê só o banco. O detalhe está em `devolucao-provas.md`.
+
+**Leitura**
+
+| Rota | O que faz |
+|---|---|
+| `GET /` | Lista. Filtros: `de`, `ate`, `store_id`, `status`, `motivo`, `q` (pedido/SKU/anúncio/comprador/reclamação), `ids`, `pendencia` (incompletas/urgentes/aguardando/prejuizo_sem_contestacao). Cada item traz `checklist`, `prazo`, `motivo_label`, `reincidencia_comprador` e contagem de evidências. A resposta inclui `motivos` |
+| `GET /pendencias` | Contagem dos 4 cartões, `prazos` e `sem_prova_com_prazo` |
+| `GET /indicadores` | KPIs, `indice_recuperacao`, `por_loja`/`por_produto` (com `indice`), `por_motivo`, `mensal`, `anuncios_devolucao`, `sem_prova` e `sucesso_contestacao` |
+| `GET /buscar-pedido/:num` | Autopreenche pelo pedido, pack ou envio. Traz SKU, comprador, prazo do ML, `prova_existente`, `reincidencia_comprador` e `devolucoes_anuncio_90d` |
+| `GET /:id` | Uma ocorrência. Cada anexo traz `link_publico` (temporário) e `link_interno` |
+| `GET /:id/historico` | Histórico da ocorrência |
+| `GET /pdf` | PDF em lote, com os mesmos filtros da lista |
+| `GET /:id/pdf` | PDF de uma ocorrência. O arquivo se chama `<pedido>.pdf` |
+| `GET /anexos/:aid/arquivo` | Arquivo da evidência, com login |
+
+**Escrita**
+
+| Rota | O que faz |
+|---|---|
+| `POST /` | Cria. Pedido já documentado → 409 `{prova_existente}`. Finalizar com checklist incompleto → 400 |
+| `PATCH /:id` | Atualiza. Grava a auditoria e mantém `analisado_por` |
+| `DELETE /:id` | Exclusão lógica |
+| `POST /:id/historico` | Registra `{tipo:'chamado'\|'nota', chamado_numero, descricao}` |
+| `POST /:id/anexos` | multipart `arquivos` + `legendas`/`tipos` em JSON. Até 20 arquivos de 300 MB |
+| `PATCH /anexos/:aid` | Troca a legenda |
+| `DELETE /anexos/:aid` | Exclusão lógica |
+
+**Público**: `GET /api/publico/prova/:token?e=&s=` é o link temporário assinado (60 dias). Expirado → 410. Assinatura inválida → 404.

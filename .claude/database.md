@@ -931,3 +931,27 @@ Mesmo padrão de cache-por-categoria de `category_attributes_cache` (v25), mas S
 - `ads_item_dia` (PK `(dia, item_id)`; store_id, campaign_id, prints, clicks, cost, direct_amount, indirect_amount, total_amount, direct_units, indirect_units, units, atualizado_em) — métricas DIÁRIAS por anúncio. Reprocessar um dia apaga e regrava a loja/dia numa transação (nunca duplica); linhas com tudo zerado não são gravadas. Índices `(store_id, dia)`, `(campaign_id, dia)`. Campanha = soma dos anúncios dela.
 - `ads_sync_dias` (PK `(store_id, dia)`; anuncios, erro, atualizado_em) — última sincronização de cada loja/dia (data/hora mostrada na tela; base do backfill: só busca o que falta).
 - `ads_ia_analises` (escopo PK `de|ate|loja`, analise JSONB, base JSONB, modelo, gerado_em) — última análise do Analista de ADS.
+
+### `devolucao_provas` / `devolucao_prova_anexos` / `devolucao_prova_historico` — v144: Devoluções → Provas / Recuperação (v197.57)
+
+`migrate-v144.sql`. O detalhe das regras está em `devolucao-provas.md`.
+
+**`devolucao_provas`**: uma ocorrência por pedido. Índice único parcial `uidx_devprovas_order (order_id) WHERE apagado_em IS NULL`.
+- Ligação com o pedido: `return_id` (sem FK), `store_id`, `order_id`, `claim_id`, `item_id`, `sku`, `comprador`.
+- Conteúdo: `titulo`, `motivo` (CHECK, 10 motivos), `contra_prova`, `o_que_houve`, `video_link` (Google Drive).
+- `status`: CHECK com 6 valores.
+- Dinheiro: `prejuizo`, `valor_recuperado`.
+- Datas: `data_ocorrencia` e `data_conclusao` (DATE), `prazo_contestacao` (timestamptz, manual), `contestacao_em`.
+- `afetou_reputacao` ('sim'/'nao'/NULL).
+- Pessoas: `criado_por`, `analisado_por`, `atualizado_por`.
+- Exclusão lógica: `apagado_em`, `apagado_por`.
+
+**`devolucao_prova_anexos`**: evidências, com FK em cascata.
+- Tipo e arquivo: `tipo` ('foto'/'video'/'documento'), `file_path`, `mime`, `sha256`, `legenda`, `ordem`.
+- `token` UNIQUE: identifica o arquivo no link temporário.
+- Exclusão lógica: `apagado_em`, `apagado_por`.
+- `expurgado_em`: o arquivo foi apagado do disco (vídeo após 3 meses).
+
+**`devolucao_prova_historico`**: auditoria e chamados. Só recebe INSERT.
+- `tipo`: criada/alteracao/status/anexo/chamado/nota/excluida.
+- Também grava `descricao`, `chamado_numero`, `dados` (jsonb `{campo:[antes,depois]}`) e `usuario`.

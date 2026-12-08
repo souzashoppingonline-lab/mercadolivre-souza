@@ -4390,6 +4390,18 @@ async function checkCancelamentosML() {
   finally { scheduleEveryMinutes(15, checkCancelamentosML, 'cancelamentos-ml'); }
 }
 
+// ── Devoluções → Provas (v197.57): toda SEXTA às 09:00 lembra no Telegram (tg_devolucoes) de abrir chamado das
+// provas finalizadas. Roda todo dia às 9h e só envia na sexta (ehSextaSP). Ver provasAlerta.js / devolucao-provas.md.
+// Vídeos das Provas: apagados do disco 3 meses após o envio (provasAlerta.limparVideosProvas). 03:40 diário.
+function agendarLimpezaVideosProvas() {
+  scheduleAt(3, 40, () => require('./provasAlerta').limparVideosProvas({ pool, fsp })
+    .catch((e) => console.error('[provas-videos] erro:', e.message)).finally(agendarLimpezaVideosProvas), 'provas-videos');
+}
+function agendarSextaProvas() {
+  scheduleAt(9, 0, () => require('./provasAlerta').alertaSextaProvas({ pool, tgNotify })
+    .catch((e) => console.error('[provas-sexta] erro:', e.message)).finally(agendarSextaProvas), 'provas-sexta');
+}
+
 function agendarCanceladosDia() {
   scheduleEvery(3, () => checkCanceladosDia().finally(agendarCanceladosDia), 'cancelados-dia');
 }
@@ -4635,6 +4647,8 @@ scheduleEveryMinutes(10, financeReconciliationJob, 'finance-reconciliation');
 scheduleAt(5, 25,  checkConciliacaoDivergencias, 'conciliacao-divergencias');
 agendarMemoriaMargem();
 agendarCanceladosDia();
+agendarSextaProvas();
+agendarLimpezaVideosProvas();
 scheduleEveryMinutes(15, checkCancelamentosML, 'cancelamentos-ml');   // v191
 scheduleEveryMinutes(30, checkPromocoes, 'promo-monitor');               // v193
 setTimeout(() => gravarMemoriaMargem(), 2 * 60 * 1000);

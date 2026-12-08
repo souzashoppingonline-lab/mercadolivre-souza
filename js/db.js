@@ -586,6 +586,7 @@ const DB = {
   async criarAnuncioFeedback(body)       { return this._post('/devolucao-provas/feedbacks', body); },
   async atualizarAnuncioFeedback(id, b)  { return this._patch(`/devolucao-provas/feedbacks/${id}`, b); },
   async getProvaModelos(params={})       { return this._get('/devolucao-provas/modelos', params); },
+  async criarSituacaoProva(label, status_base) { return this._post('/devolucao-provas/situacoes', { label, status_base }); },
   async criarMotivoProva(label)          { return this._post('/devolucao-provas/motivos', { label }); },
   async getProvaIa(id)                   { return this._get(`/devolucao-provas/${id}/ia`); },
   async analisarProvaIa(id)              { return this._post(`/devolucao-provas/${id}/ia`, {}); },

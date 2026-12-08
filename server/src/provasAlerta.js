@@ -93,12 +93,12 @@ async function limparVideosProvas({ pool, fsp = require('fs/promises') }) {
 async function garantirOcorrencias({ pool }) {
   const { rows } = await pool.query(
     `INSERT INTO devolucao_provas (return_id, store_id, order_id, claim_id, item_id, sku, comprador, titulo, o_que_houve,
-                                   status, data_ocorrencia, criado_por)
+                                   status, situacao, data_ocorrencia, criado_por)
      SELECT DISTINCT ON (r.order_id) r.id, COALESCE(o.store_id, r.store_id), r.order_id, r.claim_id, o.item_id,
             o.raw_data->'order_items'->0->'item'->>'seller_sku', COALESCE(r.buyer_nickname, o.buyer_nickname), COALESCE(o.title, r.title),
             CASE WHEN COALESCE(cr.detail, r.reason) IS NOT NULL
                  THEN 'Motivo informado pelo comprador no Mercado Livre: "' || COALESCE(cr.detail, r.reason) || '".' END,
-            'em_analise', COALESCE((r.date AT TIME ZONE 'America/Sao_Paulo')::date, CURRENT_DATE), 'sistema'
+            'em_analise', 'em_analise', COALESCE((r.date AT TIME ZONE 'America/Sao_Paulo')::date, CURRENT_DATE), 'sistema'
        FROM returns r
        LEFT JOIN orders o ON o.ml_id = r.order_id
        LEFT JOIN claim_reasons cr ON cr.id = r.reason

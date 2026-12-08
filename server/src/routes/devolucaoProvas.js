@@ -11,7 +11,7 @@ const fsp = require('fs/promises');
 const crypto = require('crypto');
 const multer = require('multer');
 const pool = require('../db/pool');
-const { STATUS, FECHADOS, EXIGE_CHECKLIST, MOTIVOS, ProvaInvalida, normalizarProva, novoMotivo, tipoAnexo, comDatasTexto, checklistProva,
+const { STATUS, FECHADOS, EXIGE_CHECKLIST, MOTIVOS, ProvaInvalida, normalizarProva, novoMotivo, novaSituacao, tipoAnexo, comDatasTexto, checklistProva,
   validarFinalizacao, situacaoPrazo, sqlPrazoMl, diferencas, variacao, LINK_DIAS, linkPublico, conferirLink } = require('../provasRegras');
 const { gerarPdfProvas } = require('../provaPdf');
 
@@ -74,6 +74,9 @@ function filtro(q) {
   if (q.pendencia === 'prejuizo_sem_contestacao') w.push(`pv.status = 'prejuizo_confirmado' AND pv.contestacao_em IS NULL`);
   if (q.pendencia === 'incompletas') w.push(`pv.status NOT IN ${FECH_SQL} AND NOT ${SQL_AGUARDANDO}`);
   if (q.pendencia === 'aguardando_voce') w.push(SQL_AGUARDANDO);
+  // Fase (08/12): aba Provas = abertas; aba Finalizados = encerradas (devolução concluída / recuperado / prejuízo).
+  if (q.fase === 'abertas') w.push(`pv.status NOT IN ${FECH_SQL}`);
+  if (q.fase === 'finalizadas') w.push(`pv.status IN ${FECH_SQL}`);
   if (q.pendencia === 'encerradas_ml') w.push(`pv.status NOT IN ${FECH_SQL} AND pv.ml_resultado IS NOT NULL`);
   return { where: 'WHERE ' + w.join(' AND '), params: p };
 }
@@ -97,12 +100,28 @@ async function carregarMotivos() {
   }
 }
 
+// Situações = status personalizados (v152). { chave: { label, status_base } }; cache 60 s, limpo ao cadastrar.
+let cacheSituacoes = null;
+async function carregarSituacoes() {
+  if (cacheSituacoes && cacheSituacoes.ate > Date.now()) return cacheSituacoes.mapa;
+  try {
+    const { rows } = await pool.query(`SELECT chave, label, status_base FROM devolucao_situacoes WHERE ativo ORDER BY ordem, label`);
+    cacheSituacoes = { mapa: Object.fromEntries(rows.map((r) => [r.chave, { label: r.label, status_base: r.status_base }])), ate: Date.now() + 60000 };
+    return cacheSituacoes.mapa;
+  } catch (e) {
+    if (e.code === '42P01') return Object.fromEntries(Object.entries(STATUS).map(([k, v]) => [k, { label: v.label, status_base: k }]));
+    throw e;
+  }
+}
+const labelSituacao = (sit, chave, status) => (sit[chave] && sit[chave].label) || (STATUS[status] || {}).label || status;
+
 // Linha da lista/detalhe → datas em texto + checklist + situação do prazo (só conta prazo de caso ainda aberto).
-function enriquecer(r, motivos = MOTIVOS) {
+function enriquecer(r, motivos = MOTIVOS, situacoes = {}) {
   const p = comDatasTexto(r);
   p.checklist = checklistProva(p, { fotos: Number(r.fotos || 0), videos: Number(r.videos || 0) });
   p.prazo = FECHADOS.includes(p.status) ? null : situacaoPrazo(r.prazo_efetivo);
   p.motivo_label = p.motivo ? (motivos[p.motivo] || p.motivo) : null;
+  p.situacao_label = labelSituacao(situacoes, r.situacao, r.status);
   p.aguardando_intervencao = r.criado_por === 'sistema' && !r.intervencao_em;
   return p;
 }
@@ -250,11 +269,35 @@ async function buscarContraprovasRecuperadas(motivo, excetoId, limite) {
 }
 router.get('/modelos', async (req, res) => {
   try {
-    const motivos = await carregarMotivos();
+    const [motivos, situacoes] = await Promise.all([carregarMotivos(), carregarSituacoes()]);
     const rows = await buscarContraprovasRecuperadas(/^[a-z0-9_]{1,40}$/.test(req.query.motivo || '') ? req.query.motivo : null,
       /^\d+$/.test(req.query.exceto || '') ? req.query.exceto : null, 8);
     res.json({ itens: rows.map((r) => ({ ...r, motivo_label: r.motivo ? (motivos[r.motivo] || r.motivo) : null, mesmo_motivo: !!req.query.motivo && r.motivo === req.query.motivo })) });
   } catch (e) { erro(res, 'GET /modelos', e); }
+});
+
+// ── Situações / status personalizados (v152) ────────────────────────────────────────────────────────
+router.get('/situacoes', async (req, res) => {
+  try { res.json({ situacoes: await carregarSituacoes(), base: STATUS }); } catch (e) { erro(res, 'GET /situacoes', e); }
+});
+router.post('/situacoes', async (req, res) => {
+  try {
+    const n = novaSituacao(req.body && req.body.label, req.body && req.body.status_base);
+    const { rows: ja } = await pool.query(`SELECT chave, label, ativo FROM devolucao_situacoes WHERE chave = $1 OR lower(label) = lower($2)`, [n.chave, n.label]);
+    if (ja.length) {
+      if (!ja[0].ativo) await pool.query(`UPDATE devolucao_situacoes SET ativo = true WHERE chave = $1`, [ja[0].chave]);
+      cacheSituacoes = null;
+      return res.json({ chave: ja[0].chave, label: ja[0].label, existente: true, situacoes: await carregarSituacoes() });
+    }
+    await pool.query(`INSERT INTO devolucao_situacoes (chave, label, status_base, ordem, criado_por)
+                      VALUES ($1, $2, $3, (SELECT COALESCE(max(ordem), 0) + 1 FROM devolucao_situacoes WHERE status_base = $3), $4)`,
+      [n.chave, n.label, n.status_base, usuarioDe(req)]);
+    cacheSituacoes = null;
+    res.json({ ...n, situacoes: await carregarSituacoes() });
+  } catch (e) {
+    if (e.code === '42P01') return res.status(503).json({ error: 'rode a migration (node src/db/migrate.js) para cadastrar status' });
+    erro(res, 'POST /situacoes', e);
+  }
 });
 
 // ── Autopreencher pelo nº do pedido (aceita o pack/"pedido de venda" e o nº do envio) ─────────────────
@@ -307,11 +350,11 @@ router.get('/', async (req, res) => {
   try {
     const { where, params } = filtro(req.query);
     const { rows } = await pool.query(`${SELECT_LISTA} ${where} ORDER BY pv.data_ocorrencia DESC, pv.id DESC LIMIT 500`, params);
-    const motivos = await carregarMotivos();
-    let itens = rows.map((r) => enriquecer(r, motivos));
+    const [motivos, situacoes] = await Promise.all([carregarMotivos(), carregarSituacoes()]);
+    let itens = rows.map((r) => enriquecer(r, motivos, situacoes));
     if (req.query.pendencia === 'incompletas') itens = itens.filter((p) => !p.checklist.completa);
     if (req.query.pendencia === 'urgentes') itens.sort((a, b) => (a.prazo ? a.prazo.dias : 1e9) - (b.prazo ? b.prazo.dias : 1e9));
-    res.json({ itens, status: STATUS, motivos });
+    res.json({ itens, status: STATUS, motivos, situacoes });
   } catch (e) { erro(res, 'GET /', e); }
 });
 
@@ -337,10 +380,10 @@ router.get('/pendencias', async (req, res) => {
                                           AND NOT ${SQL_AGUARDANDO})) x
                    WHERE prazo_ml IS NOT NULL ORDER BY prazo_ml LIMIT 50`),
     ]);
-    const motivos = await carregarMotivos();
+    const [motivos, situacoes] = await Promise.all([carregarMotivos(), carregarSituacoes()]);
     // Só entram nos cartões/prazos as ocorrências em que alguém já interveio; as criadas pelo sistema e ainda
     // intocadas ficam em "Reclamações com prazo e sem prova" (semProva, abaixo).
-    const lista = abertas.rows.map((r) => enriquecer(r, motivos)).filter((p) => !p.aguardando_intervencao);
+    const lista = abertas.rows.map((r) => enriquecer(r, motivos, situacoes)).filter((p) => !p.aguardando_intervencao);
     const incompletas = lista.filter((p) => !p.checklist.completa);
     const urgentes = lista.filter((p) => p.prazo && ['vencido', 'urgente'].includes(p.prazo.nivel));
     const semProvaComPrazo = semProva.rows.map((r) => ({ ...r, prazo: situacaoPrazo(r.prazo_ml) }));
@@ -350,7 +393,7 @@ router.get('/pendencias', async (req, res) => {
       encerradas_ml: c.rows[0].encerradas_ml,   // reclamação fechada no ML com sugestão de resultado esperando confirmação
       // prazos: casos abertos com prazo, do mais perto de vencer ao mais longe
       prazos: lista.filter((p) => p.prazo).sort((a, b) => a.prazo.dias - b.prazo.dias).slice(0, 50)
-        .map((p) => ({ id: p.id, order_id: p.order_id, loja: p.loja, titulo: p.titulo, status: p.status, prazo: p.prazo, checklist: p.checklist })),
+        .map((p) => ({ id: p.id, order_id: p.order_id, loja: p.loja, titulo: p.titulo, status: p.status, situacao_label: p.situacao_label, prazo: p.prazo, checklist: p.checklist })),
       sem_prova_com_prazo: semProvaComPrazo,
       sem_prova_urgentes: semProvaComPrazo.filter((r) => r.prazo && ['vencido', 'urgente'].includes(r.prazo.nivel)).length,
     });
@@ -365,7 +408,7 @@ const INDICE = `round(100.0 * COALESCE(sum(pv.valor_recuperado), 0)
 router.get('/indicadores', async (req, res) => {
   try {
     const { where, params } = filtro({ ...req.query, status: '', q: '', pendencia: '' });
-    const motivos = await carregarMotivos();
+    const [motivos, situacoes] = await Promise.all([carregarMotivos(), carregarSituacoes()]);
     const base = `FROM devolucao_provas pv LEFT JOIN stores s ON s.id = pv.store_id ${where}`;
     const totalDevParams = [];
     const wDev = [];
@@ -522,8 +565,8 @@ router.get('/excel', async (req, res) => {
     const XLSX = require('xlsx');
     const { where, params } = filtro(req.query);
     const { rows } = await pool.query(`${SELECT_LISTA} ${where} ORDER BY pv.data_ocorrencia DESC, pv.id DESC LIMIT 5000`, params);
-    const motivos = await carregarMotivos();
-    let itens = rows.map((r) => enriquecer(r, motivos));
+    const [motivos, situacoes] = await Promise.all([carregarMotivos(), carregarSituacoes()]);
+    let itens = rows.map((r) => enriquecer(r, motivos, situacoes));
     if (req.query.pendencia === 'incompletas') itens = itens.filter((p) => !p.checklist.completa);
     const n = (v) => (v == null || v === '' ? null : Number(v));
     const dataBR = (d) => (d ? `${String(d).slice(8, 10)}/${String(d).slice(5, 7)}/${String(d).slice(0, 4)}` : '');
@@ -587,8 +630,9 @@ async function carregarCompletas(where, params) {
   if (!provas.length) return [];
   const { rows: anexos } = await pool.query(
     `SELECT * FROM devolucao_prova_anexos WHERE prova_id = ANY($1::bigint[]) AND apagado_em IS NULL ORDER BY ordem, id`, [provas.map((p) => p.id)]);
-  const motivos = await carregarMotivos();
+  const [motivos, situacoes] = await Promise.all([carregarMotivos(), carregarSituacoes()]);
   return provas.map((p) => ({ ...comDatasTexto(p), motivo_label: p.motivo ? (motivos[p.motivo] || p.motivo) : null,
+    situacao_label: labelSituacao(situacoes, p.situacao, p.status),
     anexos: anexos.filter((a) => String(a.prova_id) === String(p.id)) }));
 }
 function enviarPdf(res, nome) {
@@ -622,7 +666,7 @@ router.get('/:id(\\d+)', async (req, res) => {
   try {
     const { rows } = await pool.query(`${SELECT_LISTA} WHERE pv.id = $1 AND pv.apagado_em IS NULL`, [req.params.id]);
     if (!rows.length) return res.status(404).json({ error: 'ocorrência não encontrada' });
-    const o = enriquecer(rows[0], await carregarMotivos());
+    const o = enriquecer(rows[0], await carregarMotivos(), await carregarSituacoes());
     const { rows: anexos } = await pool.query(
       `SELECT id, prova_id, tipo, mime, nome_original, file_size, sha256, legenda, ordem, token, enviado_por, created_at
          FROM devolucao_prova_anexos WHERE prova_id = $1 AND apagado_em IS NULL ORDER BY ordem, id`, [req.params.id]);
@@ -653,7 +697,7 @@ router.post('/:id(\\d+)/ia', async (req, res) => {
     if (!llm.isConfigured()) return res.status(503).json({ error: 'IA não configurada — defina ANTHROPIC_API_KEY no .env do servidor e reinicie.' });
     const { rows } = await pool.query(`${SELECT_LISTA} WHERE pv.id = $1 AND pv.apagado_em IS NULL`, [req.params.id]);
     if (!rows.length) return res.status(404).json({ error: 'ocorrência não encontrada' });
-    const p = enriquecer(rows[0], await carregarMotivos());
+    const p = enriquecer(rows[0], await carregarMotivos(), await carregarSituacoes());
     const [{ rows: anexos }, { rows: recl }, { rows: hist }] = await Promise.all([
       pool.query(`SELECT tipo, mime, file_path, legenda FROM devolucao_prova_anexos WHERE prova_id = $1 AND apagado_em IS NULL ORDER BY ordem, id`, [p.id]),
       pool.query(`SELECT COALESCE(cr.detail, r.reason) AS motivo, r.status, r.amount AS valor,
@@ -734,7 +778,7 @@ async function completarDoPedido(client, dados) {
     titulo: dados.titulo || o.title, item_id: o.item_id, sku: o.sku, comprador: o.buyer_nickname, return_id: o.return_id, claim_id: o.claim_id };
 }
 
-const COLS = ['return_id', 'store_id', 'order_id', 'claim_id', 'item_id', 'sku', 'comprador', 'titulo', 'motivo', 'contra_prova', 'o_que_houve', 'anotacoes_internas',
+const COLS = ['return_id', 'store_id', 'order_id', 'claim_id', 'item_id', 'sku', 'comprador', 'titulo', 'motivo', 'contra_prova', 'o_que_houve', 'anotacoes_internas', 'situacao',
   'video_link', 'status', 'prejuizo', 'valor_recuperado', 'data_ocorrencia', 'data_conclusao', 'prazo_contestacao', 'contestacao_em', 'afetou_reputacao'];
 // Campos que entram na auditoria (os automáticos do pedido ficam de fora — não são escolha do usuário).
 const AUDITADOS = ['order_id', 'store_id', 'titulo', 'motivo', 'contra_prova', 'o_que_houve', 'anotacoes_internas', 'video_link', 'prejuizo', 'valor_recuperado',
@@ -746,7 +790,7 @@ const resumoAuditoria = (dif) => Object.fromEntries(Object.entries(dif).map(([k,
 router.post('/', async (req, res) => {
   const client = await pool.connect();
   try {
-    const dados = await completarDoPedido(client, normalizarProva(req.body || {}, null, undefined, await carregarMotivos()));
+    const dados = await completarDoPedido(client, normalizarProva(req.body || {}, null, undefined, await carregarMotivos(), await carregarSituacoes()));
     validarFinalizacao(dados, null, { fotos: 0, videos: 0 });
     const { rows: ja } = await client.query(`SELECT id FROM devolucao_provas WHERE order_id = $1 AND apagado_em IS NULL LIMIT 1`, [dados.order_id]);
     if (ja.length) return res.status(409).json({ error: `já existe uma ocorrência para o pedido ${dados.order_id}`, prova_existente: ja[0].id });
@@ -769,7 +813,7 @@ router.patch('/:id(\\d+)', async (req, res) => {
     const { rows: atual } = await client.query(`SELECT * FROM devolucao_provas WHERE id = $1 AND apagado_em IS NULL`, [req.params.id]);
     if (!atual.length) return res.status(404).json({ error: 'ocorrência não encontrada' });
     const ant = atual[0];
-    let dados = normalizarProva(req.body || {}, ant, undefined, await carregarMotivos());
+    let dados = normalizarProva(req.body || {}, ant, undefined, await carregarMotivos(), await carregarSituacoes());
     if (dados.order_id !== ant.order_id) dados = await completarDoPedido(client, dados);
     else dados = { ...dados, return_id: ant.return_id, claim_id: ant.claim_id, item_id: ant.item_id, sku: ant.sku, comprador: ant.comprador };
     const { rows: [cont] } = await client.query(
@@ -784,9 +828,10 @@ router.patch('/:id(\\d+)', async (req, res) => {
       `UPDATE devolucao_provas SET ${COLS.map((c, i) => `${c} = $${i + 1}`).join(', ')}, atualizado_por = $${COLS.length + 1},
               analisado_por = $${COLS.length + 2}, updated_at = now(), intervencao_em = COALESCE(intervencao_em, now())
         WHERE id = $${COLS.length + 3} RETURNING *`, [...COLS.map((c) => dados[c] ?? null), usuario, analisadoPor, req.params.id]);
-    if (rows[0].status !== ant.status) {
-      await registrar(client, ant.id, 'status', `${STATUS[ant.status].label} → ${STATUS[rows[0].status].label}`,
-        { dados: { status: [ant.status, rows[0].status] }, usuario });
+    if (rows[0].status !== ant.status || (rows[0].situacao || null) !== (ant.situacao || null)) {
+      const sit = await carregarSituacoes();
+      await registrar(client, ant.id, 'status', `${labelSituacao(sit, ant.situacao, ant.status)} → ${labelSituacao(sit, rows[0].situacao, rows[0].status)}`,
+        { dados: { status: [ant.status, rows[0].status], situacao: [ant.situacao, rows[0].situacao] }, usuario });
     }
     const dif = diferencas(ant, rows[0], AUDITADOS);
     if (Object.keys(dif).length) await registrar(client, ant.id, 'alteracao', `Alterado: ${Object.keys(dif).join(', ')}`, { dados: resumoAuditoria(dif), usuario });

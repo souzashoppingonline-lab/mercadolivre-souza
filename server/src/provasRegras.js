@@ -61,8 +61,16 @@ const hojeSP = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'America
 
 // Normaliza o corpo do formulário. `anterior` = linha atual (edição) → datas automáticas só na transição de status.
 // `motivos` = mapa chave → nome vindo do banco (devolucao_motivos); sem ele vale a base fixa.
-function normalizarProva(body = {}, anterior = null, hoje = hojeSP(), motivos = MOTIVOS) {
+// `situacoes` = { chave: { label, status_base } } (v152, status personalizados). A situação escolhida DEFINE o status base.
+function normalizarProva(body = {}, anterior = null, hoje = hojeSP(), motivos = MOTIVOS, situacoes = null) {
+  let situacao = body.situacao !== undefined ? (body.situacao || null) : null;
+  if (situacao) {
+    if (!situacoes || !situacoes[situacao]) throw new ProvaInvalida(`status inválido: ${situacao}`);
+    body = { ...body, status: situacoes[situacao].status_base };
+  }
   const status = body.status || (anterior && anterior.status) || 'em_analise';
+  // Sem situação escolhida: mantém a anterior se ainda bate com o status; senão volta para a situação base (mesma chave do status).
+  if (!situacao) situacao = anterior && anterior.situacao && (!situacoes || (situacoes[anterior.situacao] && situacoes[anterior.situacao].status_base === status)) ? anterior.situacao : status;
   if (!STATUS[status]) throw new ProvaInvalida(`status inválido: ${status}`);
   const orderId = texto(body.order_id ?? (anterior && anterior.order_id), 40);
   if (!orderId || !/^[0-9A-Za-z-]+$/.test(orderId)) throw new ProvaInvalida('informe o número do pedido');
@@ -115,6 +123,7 @@ function normalizarProva(body = {}, anterior = null, hoje = hojeSP(), motivos = 
     titulo: campo('titulo', 300),
     contra_prova: campo('contra_prova', 20000),
     anotacoes_internas: campo('anotacoes_internas', 20000),   // só interno: não vai para PDF nem IA
+    situacao,
     o_que_houve: campo('o_que_houve', 10000),
     video_link: link,
     status,
@@ -136,6 +145,16 @@ function novoMotivo(nome) {
   const chave = label.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40);
   if (!chave) throw new ProvaInvalida('use letras ou números no nome do motivo');
   return { chave, label: label[0].toUpperCase() + label.slice(1) };
+}
+
+// Situação (status personalizado) nova: nome 3–30 caracteres + com qual status base funciona.
+function novaSituacao(nome, statusBase) {
+  const label = String(nome || '').replace(/\s+/g, ' ').trim();
+  if (label.length < 3 || label.length > 30) throw new ProvaInvalida('o status precisa ter de 3 a 30 caracteres');
+  if (!STATUS[statusBase]) throw new ProvaInvalida('escolha como esse status funciona (Em análise, Prova finalizada…)');
+  const chave = label.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40);
+  if (!chave) throw new ProvaInvalida('use letras ou números no nome do status');
+  return { chave, label: label[0].toUpperCase() + label.slice(1), status_base: statusBase };
 }
 
 // Checklist de evidências (pedido do usuário, 07/12/2026). `cont` = { fotos, videos } da ocorrência.
@@ -272,4 +291,4 @@ function tipoAnexo(mime, pedido) {
 }
 
 module.exports = { STATUS, FECHADOS, EXIGE_CHECKLIST, MOTIVOS, ProvaInvalida, normalizarProva, valorBR, tipoAnexo, hojeSP, dataLocal,
-  comDatasTexto, novoMotivo, checklistProva, validarFinalizacao, situacaoPrazo, sqlPrazoMl, sugestaoResultadoMl, reputacaoDaRespostaMl, diferencas, variacao, LINK_DIAS, linkPublico, conferirLink };
+  comDatasTexto, novoMotivo, novaSituacao, checklistProva, validarFinalizacao, situacaoPrazo, sqlPrazoMl, sugestaoResultadoMl, reputacaoDaRespostaMl, diferencas, variacao, LINK_DIAS, linkPublico, conferirLink };

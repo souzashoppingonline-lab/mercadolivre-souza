@@ -1018,3 +1018,8 @@ Status personalizados. Colunas:
 - `ordem`, `ativo`, `criado_por`.
 
 `devolucao_provas.situacao` tem FK para a tabela (ON UPDATE CASCADE). O retroativo preenche `situacao = status`.
+
+### Status `aguardando_devolucao` + `devolucao_provas.aguardando_desde` — v153
+- 7º status base `aguardando_devolucao` (CHECK de `devolucao_provas.status` e de `devolucao_situacoes.status_base` recriados com ele).
+- Situações novas: `aguardando_devolucao` "Aguardando devolução" e `produto_recebido` "Produto recebido" (→ devolução concluída).
+- `aguardando_desde DATE`: dia em que entrou em aguardando devolução (preenchido pela regra; fica como histórico).

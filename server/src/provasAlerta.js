@@ -37,7 +37,7 @@ function mensagemSextaProvas({ prontas = [], prazos = [], semEvidencia = [], enc
 
 async function alertaSextaProvas({ pool, tgNotify, agora = new Date(), forcar = false }) {
   if (!forcar && !ehSextaSP(agora)) return false;
-  const { checklistProva, sqlPrazoMl, FECHADOS } = require('./provasRegras');
+  const { checklistProva, sqlPrazoMl, SEM_PENDENCIA } = require('./provasRegras');   // aguardando devolução não é pendência (v153)
   const base = process.env.DASH_URL || 'https://multimixvendas.duckdns.org';
   const { rows } = await pool.query(
     `SELECT pv.id, pv.order_id, pv.titulo, pv.status, pv.prejuizo, pv.contra_prova, pv.o_que_houve, pv.item_id, pv.sku, pv.ml_resultado,
@@ -46,7 +46,7 @@ async function alertaSextaProvas({ pool, tgNotify, agora = new Date(), forcar = 
             (SELECT count(*) FILTER (WHERE tipo = 'video') FROM devolucao_prova_anexos a WHERE a.prova_id = pv.id AND a.apagado_em IS NULL)::int AS videos
        FROM devolucao_provas pv LEFT JOIN stores s ON s.id = pv.store_id LEFT JOIN orders o ON o.ml_id = pv.order_id
       WHERE pv.apagado_em IS NULL AND pv.status <> ALL($1::text[])
-      ORDER BY pv.data_ocorrencia`, [FECHADOS]);
+      ORDER BY pv.data_ocorrencia`, [SEM_PENDENCIA]);
   const agoraMs = agora.getTime();
   const horas = (p) => (new Date(p.prazo_efetivo).getTime() - agoraMs) / 3600000;
   const dados = {
@@ -131,7 +131,7 @@ function mensagemPrazo(casos, nivel) {
 }
 
 async function alertaPrazos({ pool, tgNotify, tgNotifyForce }) {
-  const { checklistProva, sqlPrazoMl, FECHADOS } = require('./provasRegras');
+  const { checklistProva, sqlPrazoMl, SEM_PENDENCIA } = require('./provasRegras');   // aguardando devolução não é pendência (v153)
   const { rows } = await pool.query(
     `SELECT * FROM (
        SELECT pv.*, s.nickname AS loja, COALESCE(pv.prazo_contestacao, ${sqlPrazoMl('pv.claim_id')}) AS prazo_efetivo,
@@ -141,7 +141,7 @@ async function alertaPrazos({ pool, tgNotify, tgNotifyForce }) {
         WHERE pv.apagado_em IS NULL AND pv.status <> ALL($1::text[])
           AND (pv.alerta_48h_em IS NULL OR pv.alerta_12h_em IS NULL)) x
       WHERE prazo_efetivo IS NOT NULL AND prazo_efetivo <= now() + interval '48 hours' AND prazo_efetivo >= now() - interval '24 hours'
-      ORDER BY prazo_efetivo`, [FECHADOS]);
+      ORDER BY prazo_efetivo`, [SEM_PENDENCIA]);
   const caso = (p) => ({ id: p.id, loja: p.loja, order_id: p.order_id, titulo: p.titulo,
     horas: (new Date(p.prazo_efetivo).getTime() - Date.now()) / 3600000, faltando: checklistProva(p, { fotos: p.fotos, videos: p.videos }).faltando });
   const n12 = rows.filter((p) => !p.alerta_12h_em && new Date(p.prazo_efetivo).getTime() - Date.now() <= 12 * 3600000).map(caso);

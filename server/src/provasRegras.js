@@ -7,6 +7,7 @@ const STATUS = {
   em_analise:          { label: 'Em análise',          significado: 'Ocorrência sendo documentada' },
   prova_finalizada:    { label: 'Prova finalizada',    significado: 'Documentação pronta' },
   contestacao_aberta:  { label: 'Contestação aberta',  significado: 'Chamado enviado ao Mercado Livre' },
+  aguardando_devolucao: { label: 'Aguardando devolução', significado: 'Decidido: o produto está voltando — conferir o recebimento' },
   devolucao_concluida: { label: 'Devolução concluída', significado: 'Processo encerrado' },
   recuperado:          { label: 'Recuperado',          significado: 'Valor recuperado' },
   prejuizo_confirmado: { label: 'Prejuízo confirmado', significado: 'Perda financeira consolidada' },
@@ -14,6 +15,9 @@ const STATUS = {
 const FECHADOS = ['devolucao_concluida', 'recuperado', 'prejuizo_confirmado'];
 // Status que exigem o checklist de evidências completo (pedido do usuário: "antes de finalizar, verificar").
 const EXIGE_CHECKLIST = ['prova_finalizada', 'contestacao_aberta'];
+// Aguardando devolução (v153): já decidido, só falta o produto chegar — não é encerrado, mas sai das pendências e prazos.
+const AGUARDANDO_DEV = 'aguardando_devolucao';
+const SEM_PENDENCIA = [...FECHADOS, AGUARDANDO_DEV];
 
 // Motivos padronizados (análise estatística). Estes 10 são a BASE: desde a v146 a lista vive na tabela
 // devolucao_motivos (o usuário pode adicionar novos); este mapa é o fallback e a semente da migration.
@@ -56,7 +60,8 @@ const dataLocal = (d) => {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 };
 // Linha do banco → datas como texto AAAA-MM-DD (resposta da API e PDF).
-const comDatasTexto = (r) => r && ({ ...r, data_ocorrencia: dataLocal(r.data_ocorrencia), data_conclusao: dataLocal(r.data_conclusao), contestacao_em: dataLocal(r.contestacao_em) });
+const comDatasTexto = (r) => r && ({ ...r, data_ocorrencia: dataLocal(r.data_ocorrencia), data_conclusao: dataLocal(r.data_conclusao), contestacao_em: dataLocal(r.contestacao_em),
+  aguardando_desde: dataLocal(r.aguardando_desde) });
 const hojeSP = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
 
 // Normaliza o corpo do formulário. `anterior` = linha atual (edição) → datas automáticas só na transição de status.
@@ -95,6 +100,9 @@ function normalizarProva(body = {}, anterior = null, hoje = hojeSP(), motivos = 
   // Contestação: guarda a 1ª vez que entrou em "Contestação aberta" (o indicador conta mesmo depois de fechar).
   let contestacaoEm = anterior ? dataLocal(anterior.contestacao_em) : null;
   if (status === 'contestacao_aberta' && !contestacaoEm) contestacaoEm = hoje;
+  // Aguardando devolução: guarda o dia em que entrou (conta os dias de espera); fica como histórico depois.
+  let aguardandoDesde = anterior ? dataLocal(anterior.aguardando_desde) : null;
+  if (status === AGUARDANDO_DEV && !(anterior && anterior.status === AGUARDANDO_DEV && aguardandoDesde)) aguardandoDesde = hoje;
 
   const link = texto(body.video_link !== undefined ? body.video_link : anterior && anterior.video_link, 600);
   if (link && !/^https?:\/\//i.test(link)) throw new ProvaInvalida('o link do vídeo precisa começar com http:// ou https://');
@@ -132,6 +140,7 @@ function normalizarProva(body = {}, anterior = null, hoje = hojeSP(), motivos = 
     data_ocorrencia: dataOcorrencia,
     data_conclusao: dataConclusao ? String(dataConclusao).slice(0, 10) : null,
     contestacao_em: contestacaoEm,
+    aguardando_desde: aguardandoDesde,
     afetou_reputacao: rep || null,
     motivo,
     prazo_contestacao: prazo,
@@ -290,5 +299,5 @@ function tipoAnexo(mime, pedido) {
   return null;
 }
 
-module.exports = { STATUS, FECHADOS, EXIGE_CHECKLIST, MOTIVOS, ProvaInvalida, normalizarProva, valorBR, tipoAnexo, hojeSP, dataLocal,
+module.exports = { STATUS, FECHADOS, EXIGE_CHECKLIST, AGUARDANDO_DEV, SEM_PENDENCIA, MOTIVOS, ProvaInvalida, normalizarProva, valorBR, tipoAnexo, hojeSP, dataLocal,
   comDatasTexto, novoMotivo, novaSituacao, checklistProva, validarFinalizacao, situacaoPrazo, sqlPrazoMl, sugestaoResultadoMl, reputacaoDaRespostaMl, diferencas, variacao, LINK_DIAS, linkPublico, conferirLink };

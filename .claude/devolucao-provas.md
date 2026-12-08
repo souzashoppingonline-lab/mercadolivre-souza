@@ -299,6 +299,17 @@ Primeiro retrato da produção (90 dias, 08/12): Jogo 12 Xícaras Porcelana MLB7
 - O filtro de status da aba Provas, quando escolhe um status de encerramento, ainda mostra os encerrados.
 - Ao salvar como encerrada (status final definido naquele clique), o painel fecha, a linha sai da lista (`ss-sai`) e a tela vai **sozinha** para a aba Finalizados com a ocorrência destacada; o toast avisa "foi para a aba Finalizados". Daí em diante ela conta no relatório "Por status".
 
+**Botão Finalizar + aba Aguardando devolução** (v153, pedido do usuário 08/12/2026)
+- Rodapé do painel: botão verde **Finalizar** (some quando já está encerrada). Abre "Como terminou este chamado?" com 3 desfechos:
+  - **Prejuízo assumido** → prejuízo confirmado (pede o valor; status final "Finalizado assumido prejuízo" ou outro do mesmo grupo).
+  - **Revertido — valor retomado** → recuperado (pede o valor recuperado).
+  - **Devolução do produto** → novo status base **Aguardando devolução**.
+- Confirmar preenche status + valor e salva pelo fluxo normal; a ocorrência vai sozinha para Finalizados ou para Aguardando devolução.
+- **Aguardando devolução** não é encerrado, mas sai da aba Provas, das pendências, dos prazos e dos alertas do Telegram (`SEM_PENDENCIA`). A sincronização do resultado do ML continua valendo para ele.
+- Sub-aba **Aguardando devolução**: todas (sem filtro de período), as mais antigas primeiro, "aguardando há N dias" (âmbar ≥ 7, vermelho ≥ 15, a partir de `aguardando_desde`).
+  - **Recebi o produto** → "Produto recebido" (devolução concluída) e vai para Finalizados.
+  - **Não chegou** → abre o Finalizar já em Prejuízo assumido.
+
 **Filtro e relatório por status** (08/12/2026, pedido do usuário: "levantamento final do mês")
 - Filtro de status nas abas **Provas** e **Finalizados** (este só com status finais). Um grupo por status base: "X — todos" (manda `status`) + cada status personalizado (`situacao=<chave>`). Ao criar um status novo o filtro se atualiza.
 - **Relatórios → "Por status"**: no período escolhido (ex.: "Este mês"), cada status (inclusive os personalizados) com "funciona como", ocorrências, % do total, prejuízo confirmado e recuperado, mais a linha Total. Clicar na linha abre a lista filtrada (Provas ou Finalizados).

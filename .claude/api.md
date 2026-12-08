@@ -535,7 +535,7 @@ Lê só o banco. O detalhe está em `devolucao-provas.md`.
 
 | Rota | O que faz |
 |---|---|
-| `GET /` | Lista. Filtros: `de`, `ate`, `store_id`, `status`, `situacao` (status personalizado), `motivo`, `q` (pedido/SKU/anúncio/comprador/reclamação), `ids`, `fase` (abertas/finalizadas), `pendencia` (incompletas/urgentes/aguardando/prejuizo_sem_contestacao). Cada item traz `checklist`, `prazo`, `motivo_label`, `reincidencia_comprador` e contagem de evidências. A resposta inclui `motivos` |
+| `GET /` | Lista. Filtros: `de`, `ate`, `store_id`, `status`, `situacao` (status personalizado), `motivo`, `q` (pedido/SKU/anúncio/comprador/reclamação), `ids`, `fase` (abertas = sem as encerradas e sem aguardando devolução / finalizadas / aguardando_devolucao), `pendencia` (incompletas/urgentes/aguardando/prejuizo_sem_contestacao). Cada item traz `checklist`, `prazo`, `motivo_label`, `reincidencia_comprador` e contagem de evidências. A resposta inclui `motivos` |
 | `GET /pendencias` | Contagem dos 5 cartões (inclui `encerradas_ml`), `prazos` e `sem_prova_com_prazo` |
 | `GET /indicadores` | KPIs, `indice_recuperacao`, `por_loja`/`por_produto` (com `indice`), `por_motivo`, `mensal`, `anuncios_devolucao`, `sem_prova` e `sucesso_contestacao` |
 | `GET /buscar-pedido/:num` | Autopreenche pelo pedido, pack ou envio. Traz SKU, comprador, prazo do ML, `prova_existente`, `reincidencia_comprador` e `devolucoes_anuncio_90d` |

@@ -277,3 +277,16 @@ test('provas: resultado do ML vira sugestão (vendedor/garantia → Recuperado; 
   assert.equal(reputacaoDaRespostaMl({ affects_reputation: 'pending' }), null);
   assert.equal(reputacaoDaRespostaMl(null), null);
 });
+
+test('anúncios: anotação de erro (validação, categorias, corrigido exige a correção)', () => {
+  const fb = require('../src/anuncioFeedback');
+  const ok = fb.normalizarFeedback({ item_id: 'mlb1234567890', categoria: 'foto', descricao: 'Foto mostra 2 unidades', prova_id: '5', origem: 'claude' });
+  assert.deepEqual(ok, { item_id: 'MLB1234567890', categoria: 'foto', descricao: 'Foto mostra 2 unidades', origem: 'claude', order_id: null, prova_id: '5' });
+  assert.equal(fb.normalizarFeedback({ item_id: '23456789012', descricao: 'Shopee: medida errada' }).origem, 'equipe');
+  assert.throws(() => fb.normalizarFeedback({ item_id: 'x', descricao: 'erro qualquer' }), /código do anúncio/);
+  assert.throws(() => fb.normalizarFeedback({ item_id: 'MLB1234567890', descricao: 'ab' }), /descreva/);
+  assert.throws(() => fb.normalizarFeedback({ item_id: 'MLB1234567890', descricao: 'erro qualquer', categoria: 'nada' }), /categoria/);
+  assert.throws(() => fb.mudancaFeedback({ status: 'corrigido' }, { status: 'pendente' }), /o que foi corrigido/);
+  assert.deepEqual(fb.mudancaFeedback({ status: 'corrigido', correcao: 'Troquei a foto' }, {}), { status: 'corrigido', correcao: 'Troquei a foto', fechado: true });
+  assert.equal(fb.mudancaFeedback({ status: 'pendente' }, { status: 'corrigido', correcao: 'x' }).fechado, false);
+});

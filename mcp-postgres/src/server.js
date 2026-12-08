@@ -15,10 +15,11 @@ import { registrarVendas } from './tools/vendas.js';
 import { registrarEstoque } from './tools/estoque.js';
 import { registrarDesempenho } from './tools/desempenho.js';
 import { registrarCorrecoes } from './tools/correcoes.js';
+import { registrarAnuncios } from './tools/anuncios.js';
 import { carregarGeo, paisDoIp } from './geo.js';
 import { criarBloqueio } from './bloqueio.js';
 
-const VERSAO = '1.3.0';
+const VERSAO = '1.4.0';
 const cfg = carregarConfig();
 const pools = criarPools(cfg);
 const audit = criarAuditoria(cfg.auditoria);
@@ -45,6 +46,7 @@ function criarServidorMcp(ip, cliente, via) {
     instructions: 'Banco PostgreSQL de produção do ML Dashboard (vendas ML/Shopee/TikTok). Consultas são somente leitura, '
       + `máx. ${cfg.limites.maxLinhas} linhas e ${cfg.limites.timeoutMs / 1000}s. Comece por db_list_tables/db_describe_table antes de escrever SQL. `
       + 'Datas: timestamptz, use America/Sao_Paulo. Faturamento = SUM(total_amount) com status <> \'cancelled\'. '
+      + 'Anúncios com erro (devolução/cancelamento/prejuízo): anuncios_com_problema; erros anotados: anuncio_feedbacks. '
       + (cfg.escrita ? 'Correções: db_write_preview → mostrar ao usuário → só após aprovação explícita, db_write_apply.' : 'Correções desligadas.'),
   });
   const executar = criarExecutor({ audit: (ev) => auditComStats({ ip, cliente, via, ...ev }) });
@@ -53,6 +55,7 @@ function criarServidorMcp(ip, cliente, via) {
   registrarVendas(server, ctx, executar);
   registrarEstoque(server, ctx, executar);
   registrarDesempenho(server, ctx, executar);
+  registrarAnuncios(server, ctx, executar);
   registrarCorrecoes(server, { ...ctx, audit: (ev) => auditComStats({ ip, cliente, via, ...ev }) }, executar);
   return server;
 }

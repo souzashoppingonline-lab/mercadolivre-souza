@@ -45,7 +45,7 @@ sudo -u postgres psql -d ml_dashboard -f 00-conferir-estrutura.sql
 # 2) usuários do banco (as SENHAS o instalar.sh gera sozinho no passo 4 — nunca aparecem na tela)
 sudo -u postgres psql -d ml_dashboard -v ON_ERROR_STOP=1 -f 01-usuarios.sql
 # 3) permissões (a conferência no fim tem que voltar 0 linhas)
-sudo -u postgres psql -d ml_dashboard -v ON_ERROR_STOP=1 -v tabelas_escrita='items,sku_costs,shopee_item_cost,orders,tasks' -f 02-permissoes.sql
+sudo -u postgres psql -d ml_dashboard -v ON_ERROR_STOP=1 -v tabelas_escrita='items,sku_costs,shopee_item_cost,orders,tasks,anuncio_feedbacks' -f 02-permissoes.sql
 # 4) serviço
 sudo bash /opt/ml-dashboard-novo/mcp-postgres/deploy/instalar.sh   # cria usuário mcp, env com token/senhas, systemd; já sobe
 curl -s http://127.0.0.1:8765/health

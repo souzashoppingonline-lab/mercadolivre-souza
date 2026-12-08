@@ -36,8 +36,9 @@ const upload = multer({
   fileFilter: (req, file, cb) => cb(tipoAnexo(file.mimetype) ? null : new Error(`tipo de arquivo não aceito: ${file.mimetype}`), !!tipoAnexo(file.mimetype)),
 });
 
+const fb = require('../anuncioFeedback');
 const erro = (res, rota, e) => {
-  if (e instanceof ProvaInvalida) return res.status(400).json({ error: e.message });
+  if (e instanceof ProvaInvalida || e instanceof fb.FeedbackInvalido) return res.status(400).json({ error: e.message });
   if (e.code === '23505') return res.status(409).json({ error: 'já existe uma ocorrência para este pedido' });
   console.error(`[api/devolucao-provas] ${rota}`, e.message);
   return res.status(500).json({ error: e.message });
@@ -131,6 +132,100 @@ router.post('/motivos', async (req, res) => {
     if (e.code === '42P01') return res.status(503).json({ error: 'rode a migration (node src/db/migrate.js) para cadastrar motivos' });
     erro(res, 'POST /motivos', e);
   }
+});
+
+// ── Anúncios (v149): relatório por anúncio + feedback de erros (equipe/devolução/Claude) ─────────────
+// Fonte única: função SQL relatorio_anuncios(de, ate, loja) — a mesma que o Claude lê pela MCP (vw_anuncio_problemas).
+const periodoAnuncios = (q) => {
+  const hoje = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
+  const ate = DATA.test(q.ate || '') ? q.ate : hoje;
+  const de = DATA.test(q.de || '') ? q.de : new Date(Date.parse(ate + 'T12:00:00Z') - 89 * 86400000).toISOString().slice(0, 10);
+  return { de, ate, store: /^\d+$/.test(q.store_id || '') ? q.store_id : null };
+};
+async function relatorioAnuncios(q, limite = 300) {
+  const p = periodoAnuncios(q);
+  const so = q.todos === '1' ? '' : 'WHERE pontos > 0';
+  const busca = q.q && String(q.q).trim() ? String(q.q).trim() : null;
+  const { rows } = await pool.query(
+    `SELECT * FROM relatorio_anuncios($1::date, $2::date, $3::bigint) ${so ? so + ' AND' : 'WHERE'}
+       ($4::text IS NULL OR item_id ILIKE '%' || $4 || '%' OR titulo ILIKE '%' || $4 || '%' OR sku ILIKE '%' || $4 || '%')
+      ORDER BY pontos DESC, devolucoes DESC, cancelados DESC LIMIT ${Number(limite)}`, [p.de, p.ate, p.store, busca]);
+  return { periodo: p, itens: rows };
+}
+router.get('/anuncios', async (req, res) => {
+  try {
+    const r = await relatorioAnuncios(req.query);
+    const soma = (k) => r.itens.reduce((t, x) => t + Number(x[k] || 0), 0);
+    const { rows: [fbs] } = await pool.query(`SELECT count(*) FILTER (WHERE status IN ('pendente','em_correcao'))::int AS pendentes,
+                                                     count(*) FILTER (WHERE status = 'corrigido')::int AS corrigidos FROM anuncio_feedbacks`);
+    res.json({ ...r, categorias: fb.CATEGORIAS, status_feedback: fb.STATUS_FB,
+      resumo: { anuncios: r.itens.length, com_diagnostico: r.itens.filter((x) => x.diagnostico).length, vendas: soma('vendas'),
+        cancelados: soma('cancelados'), cancel_comprador: soma('cancel_comprador'), cancel_mediacao: soma('cancel_mediacao'), cancel_envio: soma('cancel_envio'),
+        valor_cancelado: Math.round(soma('valor_cancelado') * 100) / 100, devolucoes: soma('devolucoes'), prejuizo: Math.round(soma('prejuizo') * 100) / 100,
+        recuperado: Math.round(soma('recuperado') * 100) / 100, feedbacks_pendentes: fbs.pendentes, feedbacks_corrigidos: fbs.corrigidos } });
+  } catch (e) { erro(res, 'GET /anuncios', e); }
+});
+router.get('/anuncios/excel', async (req, res) => {
+  try {
+    const XLSX = require('xlsx');
+    const r = await relatorioAnuncios(req.query, 5000);
+    const { rows: fbs } = await pool.query(`SELECT * FROM anuncio_feedbacks ORDER BY created_at DESC LIMIT 5000`);
+    const wb = XLSX.utils.book_new();
+    const aba = (d, nome, w) => { const ws = XLSX.utils.json_to_sheet(d.length ? d : [{ '': 'Sem dados' }]); ws['!cols'] = w.map((x) => ({ wch: x })); XLSX.utils.book_append_sheet(wb, ws, nome); };
+    const n = (v) => (v == null ? null : Number(v));
+    aba(r.itens.map((a) => ({ 'Anúncio': a.item_id, Loja: a.loja || '', SKU: a.sku || '', 'Título': a.titulo || '', 'Pedidos': a.pedidos_total, 'Vendas': a.vendas,
+      'Unidades': a.unidades, 'Faturamento (R$)': n(a.faturamento), 'Cancelados': a.cancelados, '% cancel.': n(a.cancel_pct), 'Cancel. comprador': a.cancel_comprador,
+      'Cancel. mediação': a.cancel_mediacao, 'Cancel. envio': a.cancel_envio, 'Cancel. outros': a.cancel_outros, 'Valor cancelado (R$)': n(a.valor_cancelado),
+      'Devoluções': a.devolucoes, 'Devol. abertas': a.devolucoes_abertas, '% devol.': n(a.devolucao_pct), 'Motivo mais comum': a.motivo_devolucao || '',
+      'Valor devolvido (R$)': n(a.valor_devolvido), 'Prejuízo (R$)': n(a.prejuizo), 'Recuperado (R$)': n(a.recuperado), 'Provas abertas': a.provas_abertas,
+      'Erros anotados': a.feedbacks, 'Erros pendentes': a.feedbacks_pendentes, 'Pontos': a.pontos, 'Diagnóstico': a.diagnostico || '' })), 'Anúncios',
+    [16, 20, 14, 45, 8, 8, 8, 14, 10, 8, 10, 10, 10, 10, 14, 10, 10, 8, 40, 14, 12, 12, 10, 10, 10, 8, 60]);
+    aba(fbs.map((f) => ({ 'Anúncio': f.item_id, SKU: f.sku || '', 'Título': f.titulo || '', Categoria: fb.CATEGORIAS[f.categoria] || f.categoria, 'Erro': f.descricao,
+      Origem: f.origem, Pedido: f.order_id || '', Status: fb.STATUS_FB[f.status] || f.status, 'Correção': f.correcao || '', 'Criado por': f.criado_por || '',
+      'Criado em': new Date(f.created_at).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }), 'Resolvido por': f.resolvido_por || '',
+      'Resolvido em': f.resolvido_em ? new Date(f.resolvido_em).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : '' })), 'Erros anotados',
+    [16, 14, 40, 24, 60, 10, 18, 12, 50, 14, 18, 14, 18]);
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', `attachment; filename="anuncios_perdas_${r.periodo.de}_a_${r.periodo.ate}.xlsx"`);
+    res.send(XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }));
+  } catch (e) { erro(res, 'GET /anuncios/excel', e); }
+});
+router.get('/feedbacks', async (req, res) => {
+  try {
+    const w = [], p = [];
+    if (req.query.item_id) { p.push(String(req.query.item_id).toUpperCase()); w.push(`f.item_id = $${p.length}`); }
+    if (fb.STATUS_FB[req.query.status]) { p.push(req.query.status); w.push(`f.status = $${p.length}`); }
+    if (req.query.abertos === '1') w.push(`f.status IN ('pendente','em_correcao')`);
+    const { rows } = await pool.query(
+      `SELECT f.*, s.nickname AS loja FROM anuncio_feedbacks f LEFT JOIN stores s ON s.id = f.store_id
+        ${w.length ? 'WHERE ' + w.join(' AND ') : ''} ORDER BY (f.status IN ('pendente','em_correcao')) DESC, f.created_at DESC LIMIT 500`, p);
+    res.json({ itens: rows, categorias: fb.CATEGORIAS, status: fb.STATUS_FB });
+  } catch (e) { erro(res, 'GET /feedbacks', e); }
+});
+router.post('/feedbacks', async (req, res) => {
+  try {
+    const f = fb.normalizarFeedback(req.body || {});
+    const { rows: [o] } = await pool.query(
+      `SELECT store_id, title, raw_data->'order_items'->0->'item'->>'seller_sku' AS sku FROM orders WHERE item_id = $1 ORDER BY date_created DESC LIMIT 1`, [f.item_id]);
+    const { rows } = await pool.query(
+      `INSERT INTO anuncio_feedbacks (item_id, store_id, sku, titulo, categoria, descricao, origem, order_id, prova_id, criado_por)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
+      [f.item_id, o ? o.store_id : null, o ? o.sku : null, o ? o.title : null, f.categoria, f.descricao, f.origem, f.order_id, f.prova_id, usuarioDe(req)]);
+    if (f.prova_id) await registrar(pool, f.prova_id, 'nota', `Erro anotado no anúncio ${f.item_id}: ${fb.CATEGORIAS[f.categoria]} — ${f.descricao.slice(0, 200)}`, { usuario: usuarioDe(req) });
+    res.json(rows[0]);
+  } catch (e) { erro(res, 'POST /feedbacks', e); }
+});
+router.patch('/feedbacks/:fid(\\d+)', async (req, res) => {
+  try {
+    const { rows: [ant] } = await pool.query(`SELECT * FROM anuncio_feedbacks WHERE id = $1`, [req.params.fid]);
+    if (!ant) return res.status(404).json({ error: 'anotação não encontrada' });
+    const m = fb.mudancaFeedback(req.body || {}, ant);
+    const { rows } = await pool.query(
+      `UPDATE anuncio_feedbacks SET status = $2, correcao = $3, updated_at = now(),
+              resolvido_por = CASE WHEN $4 THEN $5 ELSE NULL END, resolvido_em = CASE WHEN $4 THEN COALESCE(resolvido_em, now()) ELSE NULL END
+        WHERE id = $1 RETURNING *`, [ant.id, m.status, m.correcao, m.fechado, usuarioDe(req)]);
+    res.json(rows[0]);
+  } catch (e) { erro(res, 'PATCH /feedbacks/:fid', e); }
 });
 
 // ── Contraprovas que funcionaram (08/12/2026): textos de casos "Recuperado", os do mesmo motivo primeiro ──

@@ -541,6 +541,11 @@ Lê só o banco. O detalhe está em `devolucao-provas.md`.
 | `GET /buscar-pedido/:num` | Autopreenche pelo pedido, pack ou envio. Traz SKU, comprador, prazo do ML, `prova_existente`, `reincidencia_comprador` e `devolucoes_anuncio_90d` |
 | `GET /:id` | Uma ocorrência. Cada anexo traz `link_publico` (temporário) e `link_interno` |
 | `GET /modelos?motivo=&exceto=` | Contraprovas de casos Recuperado (mesmo motivo primeiro, até 8) — modelos do painel |
+| `GET /anuncios?de&ate&store_id&q&todos=1` | Relatório por anúncio (`relatorio_anuncios`) + `resumo` (KPIs) + categorias/status de anotação. Padrão: 90 dias, só com problema |
+| `GET /anuncios/excel` | Planilha: Anúncios + Erros anotados |
+| `GET /feedbacks?item_id&status&abertos=1` | Erros anotados nos anúncios |
+| `POST /feedbacks` | `{item_id, categoria, descricao, order_id?, prova_id?, origem?}` → anota erro (com `prova_id` também vai para o histórico da prova) |
+| `PATCH /feedbacks/:id` | `{status, correcao?}` — `corrigido` exige a correção; fechar grava quem/quando |
 | `GET /motivos` | Lista de motivos ativos `{chave: label}` |
 | `GET /:id/ia` | Últimas 5 análises da IA + `configurada` (se há `ANTHROPIC_API_KEY`) |
 | `GET /relatorios` | Fase 4: `mensal` (12 meses), `comparativo` (mês atual × anterior, com `variacao_pct`) e `reincidencia` (`compradores`, `anuncios`). Filtros: período e loja |

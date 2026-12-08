@@ -213,7 +213,7 @@
   // As de fases futuras aparecem marcadas ("fase 4/5/7") e explicam o que vem — implementação em fases, pedido do usuário.
   const SUBABAS = [
     ['geral', 'fa-gauge-high', 'Visão geral'], ['provas', 'fa-folder-open', 'Provas'], ['ia', 'fa-wand-magic-sparkles', 'Análise IA', 5],
-    ['prejuizos', 'fa-sack-dollar', 'Prejuízos'], ['relatorios', 'fa-chart-column', 'Relatórios', 4], ['pendencias', 'fa-hourglass-half', 'Pendências e prazos'],
+    ['prejuizos', 'fa-sack-dollar', 'Prejuízos'], ['relatorios', 'fa-chart-column', 'Relatórios'], ['pendencias', 'fa-hourglass-half', 'Pendências e prazos'],
     ['config', 'fa-gear', 'Configurações', 7],
   ];
   function montar() {
@@ -256,6 +256,7 @@
           <input type="search" id="pvBusca" placeholder="Pedido, SKU, anúncio, comprador…" style="min-width:180px;flex:1" oninput="ProvasDev.buscar()">
           <button class="pv-btn alvo-fitts ss-press" id="pvBtnLote" disabled onclick="ProvasDev.pdfSelecionadas()"><i class="fas fa-file-pdf"></i> <span>PDF das marcadas</span></button>
           <button class="pv-btn alvo-fitts ss-press" onclick="ProvasDev.pdfPeriodo()" title="Todas as ocorrências do filtro, cada uma em página nova"><i class="fas fa-file-arrow-down"></i> PDF do filtro</button>
+          <button class="pv-btn alvo-fitts ss-press" onclick="ProvasDev.excel()" title="Planilha com as ocorrências do filtro + resumos"><i class="fas fa-file-excel"></i> Excel</button>
         </div>
         <div class="card">
           <div class="card-header"><h3><i class="fas fa-folder-open"></i> Ocorrências <small id="pvSub" style="font-weight:400;color:var(--text-muted);font-size:.78rem"></small></h3></div>
@@ -287,7 +288,19 @@
       </section>
 
       ${fase('ia', 5, 'Análise IA', 'fa-wand-magic-sparkles', ['Argumentação para a contestação', 'Evidências que estão faltando', 'Inconsistências no relato do comprador', 'Texto profissional para o Mercado Livre', 'Probabilidade estimada de a documentação estar completa', 'Regra: a IA não inventa fatos nem garante vitória'])}
-      ${fase('relatorios', 4, 'Relatórios', 'fa-chart-column', ['Exportação Excel das ocorrências', 'Comparativo mês a mês (ocorrências, prejuízo, recuperado)', 'Reincidência por comprador e por anúncio', 'Relatório do índice de recuperação para o financeiro'])}
+      <section class="pv-sec" data-sec="relatorios" hidden>
+        <div class="pv-barra">
+          <button class="pv-btn pri alvo-fitts ss-press" onclick="ProvasDev.excel()"><i class="fas fa-file-excel ss-sec"></i> Baixar Excel do período</button>
+          <span class="pv-ajuda">7 abas: ocorrências (todos os campos), por loja, por produto, por motivo, mês a mês, compradores e anúncios reincidentes — respeita período e loja acima.</span>
+        </div>
+        <h4 class="pv-h4" id="pvCompTit"><i class="fas fa-scale-balanced"></i> Comparativo mensal</h4>
+        <div class="pv-kpis" id="pvComp"></div>
+        <div class="card ss-pop" style="padding:14px 16px;margin-bottom:14px"><h4 class="pv-h4"><i class="fas fa-calendar-days"></i> Mês a mês (12 meses)</h4><div id="pvMesAMes"></div></div>
+        <div class="pv-duas">
+          <div class="card ss-pop" style="padding:14px 16px"><h4 class="pv-h4"><i class="fas fa-user-clock" style="color:#f59e0b"></i> Compradores reincidentes <small class="pv-ajuda">2+ devoluções no período</small></h4><div id="pvReincCompr"></div></div>
+          <div class="card ss-pop" style="padding:14px 16px"><h4 class="pv-h4"><i class="fas fa-repeat" style="color:var(--red)"></i> Anúncios com devolução repetida</h4><div id="pvReincAnun"></div></div>
+        </div>
+      </section>
       ${fase('config', 7, 'Configurações e automações', 'fa-gear', ['Alertas de prazo no Telegram (vencendo em 48 h)', 'Rotina de sexta completa no Telegram', 'Dias de validade do link de evidência', 'Backup das evidências fora do servidor'])}
 
       <div class="pv-fundo" id="pvFundo" hidden onclick="ProvasDev.fechar()"></div>
@@ -325,7 +338,7 @@
     document.querySelectorAll('.pv-sec').forEach((sec) => { sec.hidden = sec.dataset.sec !== k; });
     // filtros de período/loja só fazem sentido onde há dados filtráveis
     const barra = document.getElementById('pvBarraFiltros');
-    barra.style.display = ['ia', 'relatorios', 'config'].includes(k) ? 'none' : '';
+    barra.style.display = ['ia', 'config'].includes(k) ? 'none' : '';
     barra.classList.toggle('so-nova', k === 'pendencias');   // pendências não dependem do período
     window.scrollTo({ top: 0, behavior: 'smooth' });
     history.replaceState(null, '', `#provas${k === 'geral' ? '' : '/' + k}`);
@@ -334,12 +347,13 @@
   async function recarregar() {
     const p = params();
     try {
-      const [lista, ind, pend] = await Promise.all([DB.getProvas(p), DB.getProvasIndicadores({ de: p.de, ate: p.ate, store_id: p.store_id }), DB.getProvasPendencias()]);
+      const per = { de: p.de, ate: p.ate, store_id: p.store_id };
+      const [lista, ind, pend, rel] = await Promise.all([DB.getProvas(p), DB.getProvasIndicadores(per), DB.getProvasPendencias(), DB.getProvasRelatorios(per)]);
       S.itens = lista.itens || []; S.ind = ind; S.pend = pend;
       if (lista.motivos) MOTIVOS = lista.motivos;
       const ids = new Set(S.itens.map((i) => String(i.id)));
       [...S.sel].forEach((id) => { if (!ids.has(id)) S.sel.delete(id); });
-      renderKpis(ind); renderGraficos(ind); renderTabela(); renderSexta(pend); renderPendencias(pend); renderControle(ind); renderPrejuizos(ind);
+      renderKpis(ind); renderGraficos(ind); renderTabela(); renderSexta(pend); renderPendencias(pend); renderControle(ind); renderPrejuizos(ind); renderRelatorios(rel);
       atualizarBadge(pend);
     } catch (e) {
       document.getElementById('pvCorpo').innerHTML = `<tr><td colspan="9" class="pv-vazio">Erro ao carregar: ${esc(e.message)}</td></tr>`;
@@ -422,6 +436,43 @@
     const max = Math.max(...pm.map((m) => m.ocorrencias), 1);
     document.getElementById('pvPorMotivo').innerHTML = !pm.length ? '<div class="pv-ajuda">Sem ocorrências no período.</div>' : pm.map((m) => `<div class="pv-bar" style="grid-template-columns:minmax(0,1fr) minmax(60px,160px) auto">
       <span class="nm">${esc(m.label)}</span><span class="tr"><i style="width:${Math.max(3, m.ocorrencias / max * 100)}%;background:#f59e0b"></i></span><span class="vl">${m.ocorrencias} · ${BRL(m.prejuizo)}</span></div>`).join('');
+  }
+
+  // Relatórios (fase 4): comparativo mês atual × anterior, mês a mês e reincidência
+  const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+  const mesTxt = (m) => `${MESES[Number(m.slice(5)) - 1]}/${m.slice(2, 4)}`;
+  function renderRelatorios(r) {
+    if (!r || !r.comparativo) return;
+    const c = r.comparativo;
+    document.getElementById('pvCompTit').innerHTML = `<i class="fas fa-scale-balanced"></i> Comparativo — ${mesTxt(c.mes_atual)} × ${mesTxt(c.mes_anterior)}`;
+    // menor é melhor: devoluções, prejuízo, saldo · maior é melhor: ocorrências, contestações, recuperado
+    const CARD = [['devolucoes', 'Devoluções do ML', false, false], ['ocorrencias', 'Ocorrências documentadas', true, false], ['contestacoes', 'Contestações abertas', true, false],
+      ['prejuizo', 'Prejuízo confirmado', false, true], ['recuperado', 'Valor recuperado', true, true], ['saldo', 'Saldo de prejuízo', false, true]];
+    document.getElementById('pvComp').innerHTML = CARD.map(([k, l, maiorMelhor, din]) => {
+      const it = c.itens[k], fmt = (v) => (din ? BRL(v) : Number(v).toLocaleString('pt-BR'));
+      const v = it.variacao_pct, sobe = Number(it.atual) > Number(it.anterior), igual = Number(it.atual) === Number(it.anterior);
+      const bom = igual ? null : (sobe === maiorMelhor);
+      const cor = bom == null ? 'var(--text-muted)' : bom ? '#22c55e' : 'var(--red)';
+      return `<div class="pv-kpi ss-pop"><div class="l">${l}</div><div class="v">${fmt(it.atual)}</div>
+        <div class="s">antes ${fmt(it.anterior)} · <b style="color:${cor}">${igual ? '= igual' : `${sobe ? '▲' : '▼'} ${v == null ? 'novo' : String(Math.abs(v)).replace('.', ',') + '%'}`}</b></div></div>`;
+    }).join('');
+    const m = r.mensal || [];
+    document.getElementById('pvMesAMes').innerHTML = `<table class="pv-mini ss-linhas"><thead><tr><th>Mês</th><th class="num">Devoluções ML</th><th class="num">Ocorrências</th><th class="num">% documentado</th>
+      <th class="num">Contestações</th><th class="num">Prejuízo</th><th class="num">Recuperado</th><th class="num">Saldo</th><th>Índice</th></tr></thead><tbody>
+      ${m.slice().reverse().map((x) => `<tr><td><b>${mesTxt(x.mes)}</b></td><td class="num">${x.devolucoes}</td><td class="num">${x.ocorrencias}</td>
+        <td class="num">${x.devolucoes ? Math.round(x.ocorrencias / x.devolucoes * 100) + '%' : '—'}</td><td class="num">${x.contestacoes}</td>
+        <td class="num" style="color:${x.prejuizo ? 'var(--red)' : 'inherit'}">${BRL(x.prejuizo)}</td><td class="num" style="color:${x.recuperado ? '#22c55e' : 'inherit'}">${BRL(x.recuperado)}</td>
+        <td class="num"><b>${BRL(x.saldo)}</b></td><td>${x.indice == null ? '<span class="pv-ajuda">—</span>' : `<span class="pv-indice" style="--p:${x.indice}%"><i></i>${String(x.indice).replace('.', ',')}%</span>`}</td></tr>`).join('')}</tbody></table>`;
+    const rc = (r.reincidencia || {}).compradores || [], ra = (r.reincidencia || {}).anuncios || [];
+    document.getElementById('pvReincCompr').innerHTML = !rc.length ? '<div class="pv-ajuda">Nenhum comprador com 2+ devoluções no período. ✅</div>' : `<table class="pv-mini ss-linhas">
+      <thead><tr><th>Comprador</th><th class="num">Devol.</th><th class="num">Valor</th><th>Pedidos</th></tr></thead><tbody>
+      ${rc.map((x) => `<tr><td><b>${esc(x.comprador)}</b><span class="pv-mot">${esc(x.loja || '')} · última ${dataBR(x.ultima)}</span></td><td class="num"><b style="color:#f59e0b">${x.devolucoes}</b></td>
+        <td class="num">${BRL(x.valor)}</td><td class="trunc" style="max-width:200px" title="${esc(x.pedidos.join(', '))}">${x.pedidos.map((o) => `<code>${esc(o)}</code>`).join(' ')}</td></tr>`).join('')}</tbody></table>`;
+    document.getElementById('pvReincAnun').innerHTML = !ra.length ? '<div class="pv-ajuda">Nenhum anúncio com devolução repetida no período. ✅</div>' : `<table class="pv-mini ss-linhas">
+      <thead><tr><th>Anúncio</th><th class="num">Devol.</th><th class="num">Compr.</th><th class="num">Prejuízo</th><th>Motivo mais comum</th></tr></thead><tbody>
+      ${ra.map((a) => `<tr><td class="trunc" style="max-width:200px" title="${esc(a.titulo || '')}">${esc(a.titulo || a.item_id)}<span class="pv-mot">${esc(a.item_id)}${a.sku ? ` · SKU ${esc(a.sku)}` : ''} · ${esc(a.loja || '')}</span></td>
+        <td class="num"><b style="color:var(--red)">${a.devolucoes}</b></td><td class="num">${a.compradores}</td><td class="num">${BRL(a.prejuizo)}</td>
+        <td class="trunc" style="max-width:120px" title="${esc(a.motivo_comum || '')}">${esc(a.motivo_comum || '—')}</td></tr>`).join('')}</tbody></table>`;
   }
 
   // Central de pendências (Visão geral e Pendências e prazos) — cada cartão leva à lista filtrada
@@ -802,6 +853,8 @@
     marcarFinalizadas() { S.itens.forEach((o) => o.status === 'prova_finalizada' && S.sel.add(String(o.id))); renderTabela(); },
     pdfSelecionadas() { if (S.sel.size) location.href = DB.provasPdfUrl({ ids: [...S.sel].join(',') }); },
     pdfPeriodo() { location.href = DB.provasPdfUrl(params()); },
+    // Excel: na aba Provas leva os filtros da lista; nas outras, só período e loja
+    excel() { const p = params(); location.href = DB.provasExcelUrl(S.aba === 'provas' ? p : { de: p.de, ate: p.ate, store_id: p.store_id }); },
     nova() { abrirDrawer({ status: 'em_analise', data_ocorrencia: hojeSP(), anexos: [] }); },
     async abrir(id, ev) {
       if (ev && ev.target.closest('a,button,input')) return;

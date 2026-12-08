@@ -577,6 +577,8 @@ const DB = {
   // Devoluções → aba Provas / Recuperação (v197.57) — ver routes/devolucaoProvas.js
   async getProvas(params={})             { return this._get('/devolucao-provas', params); },
   async getProvasPendencias()            { return this._get('/devolucao-provas/pendencias'); },
+  async getProvasRelatorios(params={})   { return this._get('/devolucao-provas/relatorios', params); },
+  provasExcelUrl(params={})              { const q = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== '' && v != null)); return `${this.BASE}/devolucao-provas/excel?${q}`; },
   async getProvaHistorico(id)            { return this._get(`/devolucao-provas/${id}/historico`); },
   async registrarProvaHistorico(id, body){ return this._post(`/devolucao-provas/${id}/historico`, body); },
   async getProvasIndicadores(params={})  { return this._get('/devolucao-provas/indicadores', params); },

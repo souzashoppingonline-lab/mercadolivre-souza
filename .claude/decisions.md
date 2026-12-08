@@ -1189,3 +1189,4 @@ O usuário pediu toast em todo lançamento do Financeiro. Já existiam 2 cópias
 - **Provas: exclusão lógica + histórico só de INSERT** (auditoria, "evita perda de informações"). A exceção é o vídeo enviado, apagado do disco após 3 meses por espaço, porque o oficial fica no Google Drive.
 - **Provas: checklist bloqueia só a transição para finalizada/contestação**, não a edição de prova já finalizada. Assim não trava correção de texto depois do chamado aberto.
 - **Provas: implementação em fases** (sequência do usuário). As sub-abas das fases futuras aparecem marcadas ("fase N") para mostrar o plano, sem funcionalidade pela metade.
+- **Provas: Excel com a lib `xlsx` (SheetJS) que o projeto já usa** (turbo/metrizap), gerado no servidor a partir das mesmas consultas da tela. Nada de CSV solto, porque o usuário pediu Excel para análise externa.

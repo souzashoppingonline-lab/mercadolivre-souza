@@ -222,3 +222,5 @@ Todo envio passa por `resendClient.sendEmail` (resumo diário/top vendas 06:10, 
   - `provasAlerta.garantirOcorrencias`: cria ocorrência "Em análise" para toda reclamação aberta sem prova.
   - `provasAlerta.alertaPrazos`: avisa em `tg_devolucoes` os prazos com menos de 48 h e menos de 12 h (o de 12 h fura o silêncio), com dedup em `alerta_48h_em`/`alerta_12h_em`.
 - Aviso de venda (`tg_vendas`): ganhou a linha de comprador reincidente (`compradorReincidente.js`). Com ela, a mensagem sai por `tgNotifyForce`.
+- O vigia das Provas (15 min) também roda `provasAlerta.sincronizarResultadoMl`. Ele grava a sugestão de resultado quando a reclamação fecha (só banco) e consulta a reputação no ML (`/post-purchase/v1/claims/:id/affects-reputation`, até 15 por rodada).
+- A sexta 9h (`alertaSextaProvas`) agora manda a rotina completa: prontas + PDF do lote, prazos da semana, sem evidência, encerradas no ML.

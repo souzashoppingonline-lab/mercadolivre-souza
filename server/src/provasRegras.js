@@ -174,6 +174,46 @@ function situacaoPrazo(prazo, agora = new Date()) {
     nivel: dias < 0 ? 'vencido' : dias <= 2 ? 'urgente' : dias <= 5 ? 'atencao' : 'ok' };
 }
 
+// ── Resultado da reclamação no ML (08/12/2026) ──────────────────────────────────────────────────────
+// returns.raw_data.resolution = { reason, benefited: ['complainant'|'respondent'], closed_by, applied_coverage, date_created }.
+// Vendedor beneficiado OU garantia do ML cobriu o reembolso (applied_coverage) → o dinheiro não saiu do vendedor →
+// sugere "Recuperado"; senão "Prejuízo confirmado". É SUGESTÃO: o usuário confirma na tela (decisão dele).
+const MOTIVO_FECHAMENTO = {
+  coverage_decision: 'decisão da garantia do Mercado Livre', payment_refunded: 'reembolso feito ao comprador',
+  item_returned: 'produto devolvido', no_bpp: 'sem cobertura da garantia', partial_refunded: 'reembolso parcial',
+  already_shipped: 'produto já enviado', prefered_to_keep_product: 'comprador ficou com o produto', seller_explained_functions: 'vendedor explicou o funcionamento',
+};
+function sugestaoResultadoMl(resolution, { valor = null } = {}) {
+  if (!resolution || typeof resolution !== 'object') return null;
+  const ben = Array.isArray(resolution.benefited) ? resolution.benefited : [];
+  const motivo = MOTIVO_FECHAMENTO[resolution.reason] || resolution.reason || 'sem motivo informado';
+  let status, explicacao;
+  if (ben.includes('respondent')) {
+    status = 'recuperado';
+    explicacao = `O Mercado Livre encerrou a favor do vendedor${ben.includes('complainant') ? ' (e também do comprador)' : ''} — ${motivo}.`;
+  } else if (resolution.applied_coverage === true) {
+    status = 'recuperado';
+    explicacao = `O Mercado Livre encerrou a favor do comprador, mas a garantia do ML cobriu o reembolso (não sai do vendedor) — ${motivo}.`;
+  } else {
+    status = 'prejuizo_confirmado';
+    explicacao = `O Mercado Livre encerrou a favor do comprador sem cobertura da garantia — ${motivo}. O valor sai do vendedor.`;
+  }
+  return { status_sugerido: status, explicacao, reason: resolution.reason || null, benefited: ben, applied_coverage: resolution.applied_coverage === true,
+    closed_by: resolution.closed_by || null, data: resolution.date_created || null, valor: valor != null && Number(valor) > 0 ? Number(valor) : null };
+}
+// Resposta da consulta de reputação do ML → 'sim' | 'nao' | null (não deu para saber). Lê de forma tolerante
+// (booleano ou texto "affected"/"not_affected"), porque o formato exato só é confirmado em produção.
+function reputacaoDaRespostaMl(r) {
+  if (!r || typeof r !== 'object') return null;
+  const v = r.affects_reputation !== undefined ? r.affects_reputation : r.affectsReputation;
+  if (v === true) return 'sim';
+  if (v === false) return 'nao';
+  const t = String(v == null ? '' : v).toLowerCase();
+  if (/^(not_affected|not_affect|no|false|unaffected)$/.test(t)) return 'nao';
+  if (/^(affected|yes|true)$/.test(t)) return 'sim';
+  return null;
+}
+
 // SQL do prazo da reclamação no ML: menor due_date das ações do vendedor (respondent) numa reclamação ABERTA
 // (returns.raw_data). jsonb_path_query em modo lax não quebra se a estrutura mudar. Usado pela rota e pelo job de alerta.
 const sqlPrazoMl = (claimExpr) => `(SELECT min((d #>> '{}')::timestamptz) FROM returns r2,
@@ -231,4 +271,4 @@ function tipoAnexo(mime, pedido) {
 }
 
 module.exports = { STATUS, FECHADOS, EXIGE_CHECKLIST, MOTIVOS, ProvaInvalida, normalizarProva, valorBR, tipoAnexo, hojeSP, dataLocal,
-  comDatasTexto, novoMotivo, checklistProva, validarFinalizacao, situacaoPrazo, sqlPrazoMl, diferencas, variacao, LINK_DIAS, linkPublico, conferirLink };
+  comDatasTexto, novoMotivo, checklistProva, validarFinalizacao, situacaoPrazo, sqlPrazoMl, sugestaoResultadoMl, reputacaoDaRespostaMl, diferencas, variacao, LINK_DIAS, linkPublico, conferirLink };

@@ -72,6 +72,7 @@ function filtro(q) {
   if (q.pendencia === 'aguardando') w.push(`pv.status = 'contestacao_aberta'`);
   if (q.pendencia === 'prejuizo_sem_contestacao') w.push(`pv.status = 'prejuizo_confirmado' AND pv.contestacao_em IS NULL`);
   if (q.pendencia === 'incompletas') w.push(`pv.status NOT IN ${FECH_SQL}`);
+  if (q.pendencia === 'encerradas_ml') w.push(`pv.status NOT IN ${FECH_SQL} AND pv.ml_resultado IS NOT NULL`);
   return { where: 'WHERE ' + w.join(' AND '), params: p };
 }
 
@@ -220,7 +221,8 @@ router.get('/pendencias', async (req, res) => {
       pool.query(`${SELECT_LISTA} WHERE pv.apagado_em IS NULL AND pv.status NOT IN ${FECH_SQL}`),
       pool.query(`SELECT count(*) FILTER (WHERE status = 'contestacao_aberta')::int AS aguardando,
                          count(*) FILTER (WHERE status = 'prejuizo_confirmado' AND contestacao_em IS NULL)::int AS prejuizo_sem_contestacao,
-                         COALESCE(sum(prejuizo) FILTER (WHERE status = 'prejuizo_confirmado' AND contestacao_em IS NULL), 0) AS valor_sem_contestacao
+                         COALESCE(sum(prejuizo) FILTER (WHERE status = 'prejuizo_confirmado' AND contestacao_em IS NULL), 0) AS valor_sem_contestacao,
+                         count(*) FILTER (WHERE status NOT IN ${FECH_SQL} AND ml_resultado IS NOT NULL)::int AS encerradas_ml
                     FROM devolucao_provas WHERE apagado_em IS NULL`),
       pool.query(`SELECT * FROM (
                     SELECT r.order_id, r.claim_id, COALESCE(o.title, r.title) AS titulo, s.nickname AS loja, r.amount,
@@ -239,6 +241,7 @@ router.get('/pendencias', async (req, res) => {
     res.json({
       incompletas: incompletas.length, urgentes: urgentes.length, aguardando: c.rows[0].aguardando,
       prejuizo_sem_contestacao: c.rows[0].prejuizo_sem_contestacao, valor_sem_contestacao: Number(c.rows[0].valor_sem_contestacao),
+      encerradas_ml: c.rows[0].encerradas_ml,   // reclamação fechada no ML com sugestão de resultado esperando confirmação
       // prazos: casos abertos com prazo, do mais perto de vencer ao mais longe
       prazos: lista.filter((p) => p.prazo).sort((a, b) => a.prazo.dias - b.prazo.dias).slice(0, 50)
         .map((p) => ({ id: p.id, order_id: p.order_id, loja: p.loja, titulo: p.titulo, status: p.status, prazo: p.prazo, checklist: p.checklist })),

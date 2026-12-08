@@ -209,3 +209,29 @@ Comparativo mensal:
 - A **IA** recebe até 3 deles, do mesmo motivo, como referência de argumento e tom. O prompt (regra 8) e o texto deixam claro que os fatos são de outros pedidos e não podem ser trazidos.
 
 **Comprador reincidente na venda e na Embalagem**: regra única em `server/src/compradorReincidente.js`, ver `business-rules.md` e `embalagem.md`.
+
+## Rotina de sexta completa + resultado e reputação do ML (08/12/2026)
+
+**Sexta 9h** (`alertaSextaProvas`, `tg_devolucoes`). Uma mensagem com:
+1. **Abrir chamado**: provas prontas, com link do **PDF do lote** (`/api/devolucao-provas/pdf?ids=…`; abre com login).
+2. **Prazos da semana**: casos abertos com prazo em até 7 dias, do mais urgente ao menos; 🔴 menos de 48 h, 🟡 o resto.
+3. **Sem evidência suficiente**: casos abertos com checklist incompleto e o que falta em cada um.
+4. **Encerradas no ML — confirmar resultado**: só aparece quando houver.
+
+No fim vem a contagem de contestações aguardando e de casos em análise, mais o link da central. Até 10 linhas por bloco ("… e mais N"). Links usam `DASH_URL`, com o mesmo padrão de outros avisos do worker.
+
+**Resultado do ML** (`sincronizarResultadoMl`, no vigia de 15 min)
+- Reclamação de ocorrência **aberta** que fechou no ML (`returns.status='closed'` e `raw_data.resolution`) ganha uma **sugestão** em `ml_resultado` (v148), via `provasRegras.sugestaoResultadoMl`:
+  - vendedor em `benefited` **ou** `applied_coverage = true` (garantia do ML pagou) → **Recuperado**;
+  - senão → **Prejuízo confirmado**.
+- A sugestão também traz explicação, motivo traduzido e o valor da reclamação.
+- O histórico registra e o Telegram avisa ("🏁 Reclamações encerradas no ML — confirme o resultado").
+- **Não muda o status sozinho**: no painel aparece o bloco "Reclamação encerrada no Mercado Livre" com **Aplicar sugestão**, que preenche status e valor; a pessoa confere e salva.
+- Na central há o 5º cartão "Encerradas no ML — confirmar" (filtro `pendencia=encerradas_ml`) e o selo "ML encerrou" na lista.
+
+**Reputação do ML** (mesmo job)
+- Chama `GET /post-purchase/v1/claims/:id/affects-reputation` (`mlClient`, só no worker), no máximo 15 por rodada.
+- Reclamação aberta é reconsultada a cada 6 h.
+- Preenche `afetou_reputacao` **só quando está em branco** e registra no histórico.
+- A resposta crua fica em `ml_reputacao_bruto`.
+- ⚠️ **O formato da resposta ainda não foi confirmado contra a API real**: a leitura é tolerante (booleano ou "affected"/"not_affected"), e o que ela não entender fica em branco. Conferir `ml_reputacao_bruto` em produção na primeira semana.

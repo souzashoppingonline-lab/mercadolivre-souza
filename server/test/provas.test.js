@@ -306,3 +306,16 @@ test('provas: status personalizado (situação) define o status base; nome 3–3
   assert.throws(() => novaSituacao('Foi revertido, valor da venda retomado', 'recuperado'), /3 a 30/);
   assert.throws(() => novaSituacao('Qualquer', 'nada'), /funciona/);
 });
+
+test('aguardando devolução (v153): marca o dia em que entrou, não fecha, e mantém o dia ao editar', () => {
+  const { SEM_PENDENCIA, FECHADOS } = require('../src/provasRegras');
+  const hoje = '2026-12-08';
+  const n = normalizarProva({ order_id: '123', status: 'aguardando_devolucao', data_ocorrencia: '2026-12-01' }, null, hoje);
+  assert.equal(n.aguardando_desde, hoje);
+  assert.equal(n.data_conclusao, null, 'aguardando não é encerrado');
+  assert.ok(SEM_PENDENCIA.includes('aguardando_devolucao') && !FECHADOS.includes('aguardando_devolucao'));
+  const e = normalizarProva({ o_que_houve: 'x' }, { ...n, status: 'aguardando_devolucao', aguardando_desde: '2026-12-03' }, hoje);
+  assert.equal(e.aguardando_desde, '2026-12-03', 'editar sem mudar o status mantém o dia');
+  const f = normalizarProva({ status: 'devolucao_concluida' }, { ...n, aguardando_desde: '2026-12-03' }, hoje);
+  assert.equal(f.data_conclusao, hoje); assert.equal(f.aguardando_desde, '2026-12-03', 'fica como histórico');
+});

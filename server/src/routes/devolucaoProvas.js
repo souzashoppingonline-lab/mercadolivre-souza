@@ -11,7 +11,7 @@ const fsp = require('fs/promises');
 const crypto = require('crypto');
 const multer = require('multer');
 const pool = require('../db/pool');
-const { STATUS, FECHADOS, EXIGE_CHECKLIST, MOTIVOS, ProvaInvalida, normalizarProva, novoMotivo, novaSituacao, tipoAnexo, comDatasTexto, checklistProva,
+const { STATUS, FECHADOS, EXIGE_CHECKLIST, AGUARDANDO_DEV, SEM_PENDENCIA, MOTIVOS, ProvaInvalida, normalizarProva, novoMotivo, novaSituacao, tipoAnexo, comDatasTexto, checklistProva,
   validarFinalizacao, situacaoPrazo, sqlPrazoMl, diferencas, variacao, LINK_DIAS, linkPublico, conferirLink } = require('../provasRegras');
 const { gerarPdfProvas } = require('../provaPdf');
 
@@ -47,6 +47,7 @@ const baseUrl = (req) => process.env.PUBLIC_BASE_URL || `${req.protocol}://${req
 const DATA = /^\d{4}-\d{2}-\d{2}$/;
 const usuarioDe = (req) => (req.staffUser && req.staffUser.username) || null;
 const FECH_SQL = `(${FECHADOS.map((s) => `'${s}'`).join(',')})`;
+const PEND_SQL = `(${SEM_PENDENCIA.map((s) => `'${s}'`).join(',')})`;   // fora das pendências/prazos: encerradas + aguardando devolução (v153)
 
 const prazoMl = sqlPrazoMl;   // SQL em provasRegras (o job de alerta usa o mesmo)
 const PRAZO_EFETIVO = `COALESCE(pv.prazo_contestacao, ${prazoMl('pv.claim_id')})`;
@@ -70,15 +71,16 @@ function filtro(q) {
              OR pv.item_id ILIKE $${p.length} OR pv.comprador ILIKE $${p.length})`);
   }
   // Central de pendências ("incompletas" depende do checklist → filtrada em JS na lista, aqui só tira as fechadas)
-  if (q.pendencia === 'urgentes') w.push(`pv.status NOT IN ${FECH_SQL} AND ${PRAZO_EFETIVO} <= now() + interval '2 days' AND NOT ${SQL_AGUARDANDO}`);
+  if (q.pendencia === 'urgentes') w.push(`pv.status NOT IN ${PEND_SQL} AND ${PRAZO_EFETIVO} <= now() + interval '2 days' AND NOT ${SQL_AGUARDANDO}`);
   if (q.pendencia === 'aguardando') w.push(`pv.status = 'contestacao_aberta'`);
   if (q.pendencia === 'prejuizo_sem_contestacao') w.push(`pv.status = 'prejuizo_confirmado' AND pv.contestacao_em IS NULL`);
-  if (q.pendencia === 'incompletas') w.push(`pv.status NOT IN ${FECH_SQL} AND NOT ${SQL_AGUARDANDO}`);
+  if (q.pendencia === 'incompletas') w.push(`pv.status NOT IN ${PEND_SQL} AND NOT ${SQL_AGUARDANDO}`);
   if (q.pendencia === 'aguardando_voce') w.push(SQL_AGUARDANDO);
   // Fase (08/12): aba Provas = abertas; aba Finalizados = encerradas (devolução concluída / recuperado / prejuízo).
-  if (q.fase === 'abertas') w.push(`pv.status NOT IN ${FECH_SQL}`);
+  if (q.fase === 'abertas') w.push(`pv.status NOT IN ${PEND_SQL}`);
+  if (q.fase === 'aguardando_devolucao') w.push(`pv.status = '${AGUARDANDO_DEV}'`);
   if (q.fase === 'finalizadas') w.push(`pv.status IN ${FECH_SQL}`);
-  if (q.pendencia === 'encerradas_ml') w.push(`pv.status NOT IN ${FECH_SQL} AND pv.ml_resultado IS NOT NULL`);
+  if (q.pendencia === 'encerradas_ml') w.push(`pv.status NOT IN ${PEND_SQL} AND pv.ml_resultado IS NOT NULL`);
   return { where: 'WHERE ' + w.join(' AND '), params: p };
 }
 
@@ -120,7 +122,7 @@ const labelSituacao = (sit, chave, status) => (sit[chave] && sit[chave].label) |
 function enriquecer(r, motivos = MOTIVOS, situacoes = {}) {
   const p = comDatasTexto(r);
   p.checklist = checklistProva(p, { fotos: Number(r.fotos || 0), videos: Number(r.videos || 0) });
-  p.prazo = FECHADOS.includes(p.status) ? null : situacaoPrazo(r.prazo_efetivo);
+  p.prazo = SEM_PENDENCIA.includes(p.status) ? null : situacaoPrazo(r.prazo_efetivo);
   p.motivo_label = p.motivo ? (motivos[p.motivo] || p.motivo) : null;
   p.situacao_label = labelSituacao(situacoes, r.situacao, r.status);
   p.aguardando_intervencao = r.criado_por === 'sistema' && !r.intervencao_em;
@@ -364,11 +366,11 @@ router.get('/', async (req, res) => {
 router.get('/pendencias', async (req, res) => {
   try {
     const [abertas, c, semProva] = await Promise.all([
-      pool.query(`${SELECT_LISTA} WHERE pv.apagado_em IS NULL AND pv.status NOT IN ${FECH_SQL}`),
+      pool.query(`${SELECT_LISTA} WHERE pv.apagado_em IS NULL AND pv.status NOT IN ${PEND_SQL}`),
       pool.query(`SELECT count(*) FILTER (WHERE status = 'contestacao_aberta')::int AS aguardando,
                          count(*) FILTER (WHERE status = 'prejuizo_confirmado' AND contestacao_em IS NULL)::int AS prejuizo_sem_contestacao,
                          COALESCE(sum(prejuizo) FILTER (WHERE status = 'prejuizo_confirmado' AND contestacao_em IS NULL), 0) AS valor_sem_contestacao,
-                         count(*) FILTER (WHERE status NOT IN ${FECH_SQL} AND ml_resultado IS NOT NULL)::int AS encerradas_ml
+                         count(*) FILTER (WHERE status NOT IN ${PEND_SQL} AND ml_resultado IS NOT NULL)::int AS encerradas_ml
                     FROM devolucao_provas WHERE apagado_em IS NULL`),
       pool.query(`SELECT * FROM (
                     SELECT r.order_id, r.claim_id, COALESCE(o.title, r.title) AS titulo, s.nickname AS loja, r.amount,
@@ -796,7 +798,7 @@ async function completarDoPedido(client, dados) {
 }
 
 const COLS = ['return_id', 'store_id', 'order_id', 'claim_id', 'item_id', 'sku', 'comprador', 'titulo', 'motivo', 'contra_prova', 'o_que_houve', 'anotacoes_internas', 'situacao',
-  'video_link', 'status', 'prejuizo', 'valor_recuperado', 'data_ocorrencia', 'data_conclusao', 'prazo_contestacao', 'contestacao_em', 'afetou_reputacao'];
+  'video_link', 'status', 'prejuizo', 'valor_recuperado', 'data_ocorrencia', 'data_conclusao', 'prazo_contestacao', 'contestacao_em', 'aguardando_desde', 'afetou_reputacao'];
 // Campos que entram na auditoria (os automáticos do pedido ficam de fora — não são escolha do usuário).
 const AUDITADOS = ['order_id', 'store_id', 'titulo', 'motivo', 'contra_prova', 'o_que_houve', 'anotacoes_internas', 'video_link', 'prejuizo', 'valor_recuperado',
   'data_ocorrencia', 'data_conclusao', 'prazo_contestacao', 'afetou_reputacao'];

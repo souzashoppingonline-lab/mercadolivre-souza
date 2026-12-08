@@ -213,7 +213,7 @@
       .pv-sub .n.az{background:#0ea5e9}
       .pv-fin{position:absolute;left:0;right:0;bottom:0;background:#11151b;border-top:2px solid #22c55e;padding:16px 20px 18px;z-index:5;box-shadow:0 -18px 40px rgba(0,0,0,.45)}
       .pv-fin h4{margin:0 0 4px;font-size:1rem}
-      .pv-fin-ops{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:12px 0}
+      .pv-fin-ops{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin:12px 0}
       .pv-fin-op{display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;min-height:88px;padding:12px;border-radius:12px;border:1.5px solid var(--border);background:#161b23;color:var(--text);cursor:pointer}
       .pv-fin-op i{color:var(--c);font-size:1.2rem}.pv-fin-op b{font-size:.9rem}.pv-fin-op small{color:var(--text-muted);font-size:.72rem;line-height:1.3}
       .pv-fin-op.on{border-color:var(--c);background:color-mix(in srgb,var(--c) 14%,#161b23)}
@@ -1055,7 +1055,7 @@
   }
 
   function abrirDrawer(o) {
-    S.atual = o; S.fila = []; S.sitAnterior = o.situacao || o.status;
+    S.atual = o; S.fila = []; S.chamadoFinal = null; S.desfecho = null; S.sitAnterior = o.situacao || o.status;
     const d = document.getElementById('pvDrawer'), f = document.getElementById('pvFundo');
     d.innerHTML = `
       <div class="pv-dh"><i class="fas fa-folder-open" style="color:var(--primary)"></i><h3>${o.id ? `Pedido ${esc(o.order_id)} ${btnCopiar(o.order_id)}` : 'Nova ocorrência'}</h3>
@@ -1316,6 +1316,7 @@
   const DESFECHOS = {
     prejuizo:  { base: 'prejuizo_confirmado', pref: 'assumido_prejuizo', ico: 'fa-circle-exclamation', cor: '#ef4444', t: 'Prejuízo assumido', s: 'Não teve volta. Informe quanto foi perdido.', campo: ['pvPrejuizo', 'Valor do prejuízo (R$)'] },
     revertido: { base: 'recuperado', pref: 'revertido_valor_retomado', ico: 'fa-hand-holding-dollar', cor: '#22c55e', t: 'Revertido — valor retomado', s: 'O ML devolveu o dinheiro. Informe o valor recuperado.', campo: ['pvRecuperado', 'Valor recuperado (R$)'] },
+    chamado:   { base: 'contestacao_aberta', pref: 'contestacao_aberta', ico: 'fa-headset', cor: '#a855f7', t: 'Abrir chamado — tentar reverter', s: 'Contestar no ML para reverter o prejuízo. Fica em "Aguardando resultado" até a resposta.', chamado: true },
     devolucao: { base: AG_DEV, pref: AG_DEV, ico: 'fa-truck-ramp-box', cor: '#0ea5e9', t: 'Devolução do produto', s: 'O produto vai voltar. Fica em "Aguardando devolução" até você confirmar que chegou.' },
   };
   function finalizar(escolha) {
@@ -1330,10 +1331,12 @@
         <i class="fas ${x.ico} ss-sec"></i><b>${x.t}</b><small>${x.s}</small></button>`).join('')}</div>
       ${d ? `<div class="pv-fin-det">
         ${nomes.length > 1 ? `<div class="pv-campo"><label for="pvFinSit">Status final</label><select id="pvFinSit">${nomes.map(([c, x]) => `<option value="${esc(c)}" ${c === atualSel ? 'selected' : ''}>${esc(x.label)}</option>`).join('')}</select></div>` : `<input type="hidden" id="pvFinSit" value="${esc(atualSel)}">`}
+        ${d.chamado ? `<div class="pv-campo"><label for="pvFinChamado">Nº do chamado no ML <small class="pv-ajuda">(opcional)</small></label><input id="pvFinChamado" placeholder="Ex.: 123456789" maxlength="40"></div>
+          <div class="pv-campo"><label for="pvFinNota">Anotação do chamado <small class="pv-ajuda">(opcional)</small></label><input id="pvFinNota" placeholder="O que foi pedido ao ML" maxlength="300"></div>` : ''}
         ${d.campo ? `<div class="pv-campo"><label for="pvFinValor">${d.campo[1]}</label><input id="pvFinValor" inputmode="decimal" placeholder="0,00" value="${esc(document.getElementById(d.campo[0]).value)}"></div>` : ''}
       </div>` : ''}
       <div style="display:flex;gap:8px;margin-top:12px">
-        <button class="pv-btn fin alvo-fitts ss-press" ${d ? '' : 'disabled'} onclick="ProvasDev.confirmarFinal()"><i class="fas fa-check ss-sec"></i> ${S.desfecho === 'devolucao' ? 'Confirmar — aguardar devolução' : 'Confirmar e finalizar'}</button>
+        <button class="pv-btn fin alvo-fitts ss-press" ${d ? '' : 'disabled'} onclick="ProvasDev.confirmarFinal()"><i class="fas fa-check ss-sec"></i> ${S.desfecho === 'devolucao' ? 'Confirmar — aguardar devolução' : S.desfecho === 'chamado' ? 'Confirmar — chamado aberto' : 'Confirmar e finalizar'}</button>
         <button class="pv-btn alvo-fitts ss-press" onclick="ProvasDev.cancelarFinal()">Cancelar</button></div>`;
     if (box.hidden) { box.hidden = false; box.classList.add('ss-pop'); }
     const v = document.getElementById('pvFinValor'); if (v && escolha) v.focus();
@@ -1345,6 +1348,8 @@
       if (!(n > 0)) { document.getElementById('pvFinValor').focus(); return toast('aviso', 'Falta o valor', `Informe o ${d.campo[1].toLowerCase()}.`); }
       document.getElementById(d.campo[0]).value = String(n).replace('.', ',');
     }
+    // Chamado (4ª opção): o nº/anotação vão para o histórico depois de salvar; a ocorrência vai para "Aguardando resultado".
+    S.chamadoFinal = d.chamado ? { numero: (document.getElementById('pvFinChamado').value || '').trim(), nota: (document.getElementById('pvFinNota').value || '').trim() } : null;
     const sel = document.getElementById('pvStatus');
     sel.value = document.getElementById('pvFinSit').value || d.base;
     sel.dispatchEvent(new Event('change'));
@@ -1390,10 +1395,19 @@
         return r;
       })());
       const nomeSit = (SITUACOES[salvo.situacao] && SITUACOES[salvo.situacao].label) || ST[salvo.status].label;
-      toast('', S.atual.id ? 'Ocorrência atualizada' : 'Ocorrência criada', `Pedido <b>${esc(salvo.order_id)}</b> · ${esc(nomeSit)}${enviados ? ` · ${enviados} evidência(s) enviada(s)` : ''}${FECHADOS.includes(salvo.status) ? ' · foi para a aba <b>Finalizados</b>' : salvo.status === AG_DEV ? ' · foi para <b>Aguardando devolução</b>' : ''}`);
+      if (!(S.chamadoFinal && salvo.status === 'contestacao_aberta')) toast('', S.atual.id ? 'Ocorrência atualizada' : 'Ocorrência criada', `Pedido <b>${esc(salvo.order_id)}</b> · ${esc(nomeSit)}${enviados ? ` · ${enviados} evidência(s) enviada(s)` : ''}${FECHADOS.includes(salvo.status) ? ' · foi para a aba <b>Finalizados</b>' : salvo.status === AG_DEV ? ' · foi para <b>Aguardando devolução</b>' : ''}`);
       // Finalizou agora → fecha o painel, a linha sai da lista (ss-sai) e a tela vai sozinha para a aba Finalizados,
       // com a ocorrência destacada (pedido do usuário 08/12/2026). Ela já entra no relatório "Por status".
       // Idem para "Aguardando devolução" (v153): vai para a aba dela.
+      // Chamado aberto pelo Finalizar: registra o nº/anotação no histórico e mostra a lista "Aguardando resultado".
+      if (S.chamadoFinal && salvo.status === 'contestacao_aberta') {
+        const ch = S.chamadoFinal; S.chamadoFinal = null;
+        if (ch.numero || ch.nota) await DB.registrarProvaHistorico(salvo.id, { tipo: ch.numero ? 'chamado' : 'nota', chamado_numero: ch.numero, descricao: ch.nota || 'Chamado aberto para tentar reverter o prejuízo' }).catch(() => null);
+        fechar(); ProvasDev.irPendencia('aguardando');
+        toast('', 'Chamado aberto', `Pedido <b>${esc(salvo.order_id)}</b> · aguardando o resultado do ML${ch.numero ? ` · chamado ${esc(ch.numero)}` : ''}`);
+        return;
+      }
+      S.chamadoFinal = null;
       const destino = FECHADOS.includes(salvo.status) && !FECHADOS.includes(S.atual.status) ? ['finalizados', 'pvFinCorpo']
         : salvo.status === AG_DEV && S.atual.status !== AG_DEV ? ['aguardando', 'pvAgCorpo'] : null;
       if (destino) {

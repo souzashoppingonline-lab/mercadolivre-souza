@@ -975,3 +975,7 @@ A mesma migration troca o CHECK de `devolucao_prova_historico.tipo` para aceitar
 - `ativo`, `criado_por`, `created_at`.
 
 A migration troca o CHECK de `devolucao_provas.motivo` (v144) pela FK `devolucao_provas_motivo_fk` (ON UPDATE CASCADE). Os 10 motivos da base entram como semente.
+
+### `devolucao_provas` — v147: `alerta_48h_em`, `alerta_12h_em`
+
+Colunas TIMESTAMPTZ que guardam o dedup dos alertas de prazo no Telegram (`provasAlerta.alertaPrazos`).

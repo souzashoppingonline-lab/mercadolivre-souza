@@ -101,7 +101,7 @@ async function lastPacking(key, orderIds = []) {
 const DEVOLUCAO_JANELA_DIAS = 90;
 const DEVOLUCAO_SKU_AMOSTRA_MIN = 5;   // não avalia SKU com menos de 5 pedidos no período (amostra pequena demais)
 const DEVOLUCAO_SKU_ALERTA_PCT = 10;   // só alerta se a taxa do SKU passar disso
-const DEVOLUCAO_COMPRADOR_ALERTA_MIN = 2; // só alerta com 2+ devoluções do mesmo comprador no período
+// DEVOLUCAO_COMPRADOR_ALERTA_MIN: agora em compradorReincidente.js (MIN_DEVOLUCOES = 2), regra única com o aviso de venda.
 
 // Taxa de devolução do item (mesma fórmula de business-rules.md: devoluções ÷
 // pedidos não cancelados × 100), restrita à janela de DEVOLUCAO_JANELA_DIAS e
@@ -155,16 +155,9 @@ async function checkDevolucaoSku(itemId) {
 // acesso a dado sensível, ver "Estação única ML + Shopee" acima), então nunca
 // bate nenhuma linha e a função devolve `null` sozinha, sem precisar de um
 // `if` separado pra pular Shopee.
+// Regra única (Embalagem + aviso de venda no Telegram) em compradorReincidente.js — 2+ devoluções em 90 dias.
 async function checkDevolucaoComprador(buyerNickname) {
-  if (!buyerNickname) return null;
-  const { rows } = await pool.query(
-    `SELECT COUNT(*) AS n FROM returns
-     WHERE buyer_nickname = $1 AND date >= now() - make_interval(days => $2::int)`,
-    [buyerNickname, DEVOLUCAO_JANELA_DIAS]
-  );
-  const n = Number(rows[0]?.n || 0);
-  if (n < DEVOLUCAO_COMPRADOR_ALERTA_MIN) return null;
-  return { devolucoes: n, dias: DEVOLUCAO_JANELA_DIAS };
+  return require('../compradorReincidente').contar(pool, buyerNickname);
 }
 
 // Preenche `devolucao_sku`/`devolucao_comprador` em cada linha do card —

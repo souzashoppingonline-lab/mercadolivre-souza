@@ -174,6 +174,12 @@ function situacaoPrazo(prazo, agora = new Date()) {
     nivel: dias < 0 ? 'vencido' : dias <= 2 ? 'urgente' : dias <= 5 ? 'atencao' : 'ok' };
 }
 
+// SQL do prazo da reclamação no ML: menor due_date das ações do vendedor (respondent) numa reclamação ABERTA
+// (returns.raw_data). jsonb_path_query em modo lax não quebra se a estrutura mudar. Usado pela rota e pelo job de alerta.
+const sqlPrazoMl = (claimExpr) => `(SELECT min((d #>> '{}')::timestamptz) FROM returns r2,
+    jsonb_path_query(r2.raw_data, '$.players[*] ? (@.role == "respondent").available_actions[*].due_date ? (@ != null)') d
+   WHERE r2.claim_id = ${claimExpr} AND r2.status = 'opened')`;
+
 // Auditoria: campos que mudaram { campo: [antes, depois] } (datas/números comparados como texto).
 function diferencas(antes = {}, depois = {}, campos) {
   const norm = (v) => (v == null || v === '' ? null : v instanceof Date ? v.toISOString() : String(v));
@@ -225,4 +231,4 @@ function tipoAnexo(mime, pedido) {
 }
 
 module.exports = { STATUS, FECHADOS, EXIGE_CHECKLIST, MOTIVOS, ProvaInvalida, normalizarProva, valorBR, tipoAnexo, hojeSP, dataLocal,
-  comDatasTexto, novoMotivo, checklistProva, validarFinalizacao, situacaoPrazo, diferencas, variacao, LINK_DIAS, linkPublico, conferirLink };
+  comDatasTexto, novoMotivo, checklistProva, validarFinalizacao, situacaoPrazo, sqlPrazoMl, diferencas, variacao, LINK_DIAS, linkPublico, conferirLink };

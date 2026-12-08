@@ -12,7 +12,7 @@ const crypto = require('crypto');
 const multer = require('multer');
 const pool = require('../db/pool');
 const { STATUS, FECHADOS, EXIGE_CHECKLIST, MOTIVOS, ProvaInvalida, normalizarProva, novoMotivo, tipoAnexo, comDatasTexto, checklistProva,
-  validarFinalizacao, situacaoPrazo, diferencas, variacao, LINK_DIAS, linkPublico, conferirLink } = require('../provasRegras');
+  validarFinalizacao, situacaoPrazo, sqlPrazoMl, diferencas, variacao, LINK_DIAS, linkPublico, conferirLink } = require('../provasRegras');
 const { gerarPdfProvas } = require('../provaPdf');
 
 const router = express.Router();
@@ -47,11 +47,7 @@ const DATA = /^\d{4}-\d{2}-\d{2}$/;
 const usuarioDe = (req) => (req.staffUser && req.staffUser.username) || null;
 const FECH_SQL = `(${FECHADOS.map((s) => `'${s}'`).join(',')})`;
 
-// Prazo da reclamação no ML: menor due_date das ações do vendedor (respondent) numa reclamação ABERTA (returns.raw_data).
-// jsonb_path_query em modo lax não quebra se a estrutura mudar. `alias` = tabela que tem claim_id.
-const prazoMl = (claimExpr) => `(SELECT min((d #>> '{}')::timestamptz) FROM returns r2,
-    jsonb_path_query(r2.raw_data, '$.players[*] ? (@.role == "respondent").available_actions[*].due_date ? (@ != null)') d
-   WHERE r2.claim_id = ${claimExpr} AND r2.status = 'opened')`;
+const prazoMl = sqlPrazoMl;   // SQL em provasRegras (o job de alerta usa o mesmo)
 const PRAZO_EFETIVO = `COALESCE(pv.prazo_contestacao, ${prazoMl('pv.claim_id')})`;
 
 // Filtro comum (lista/indicadores/PDF): período pela DATA DA OCORRÊNCIA, loja, status, motivo, busca e pendência.
@@ -134,6 +130,28 @@ router.post('/motivos', async (req, res) => {
     if (e.code === '42P01') return res.status(503).json({ error: 'rode a migration (node src/db/migrate.js) para cadastrar motivos' });
     erro(res, 'POST /motivos', e);
   }
+});
+
+// ── Contraprovas que funcionaram (08/12/2026): textos de casos "Recuperado", os do mesmo motivo primeiro ──
+// Viram modelos no "Usar modelo…" e referência para a IA (buscarContraprovasRecuperadas).
+async function buscarContraprovasRecuperadas(motivo, excetoId, limite) {
+  const { rows } = await pool.query(
+    `SELECT pv.id, pv.order_id, s.nickname AS loja, pv.motivo, pv.valor_recuperado, pv.contra_prova,
+            to_char(pv.data_conclusao, 'DD/MM/YYYY') AS concluido
+       FROM devolucao_provas pv LEFT JOIN stores s ON s.id = pv.store_id
+      WHERE pv.status = 'recuperado' AND pv.apagado_em IS NULL AND length(trim(COALESCE(pv.contra_prova, ''))) > 40
+        AND ($2::bigint IS NULL OR pv.id <> $2::bigint)
+      ORDER BY (pv.motivo IS NOT DISTINCT FROM $1) DESC, pv.valor_recuperado DESC NULLS LAST, pv.data_conclusao DESC NULLS LAST
+      LIMIT $3`, [motivo || null, excetoId || null, limite]);
+  return rows;
+}
+router.get('/modelos', async (req, res) => {
+  try {
+    const motivos = await carregarMotivos();
+    const rows = await buscarContraprovasRecuperadas(/^[a-z0-9_]{1,40}$/.test(req.query.motivo || '') ? req.query.motivo : null,
+      /^\d+$/.test(req.query.exceto || '') ? req.query.exceto : null, 8);
+    res.json({ itens: rows.map((r) => ({ ...r, motivo_label: r.motivo ? (motivos[r.motivo] || r.motivo) : null, mesmo_motivo: !!req.query.motivo && r.motivo === req.query.motivo })) });
+  } catch (e) { erro(res, 'GET /modelos', e); }
 });
 
 // ── Autopreencher pelo nº do pedido (aceita o pack/"pedido de venda" e o nº do envio) ─────────────────
@@ -534,8 +552,10 @@ router.post('/:id(\\d+)/ia', async (req, res) => {
       p.claim_id ? pool.query(`SELECT to_char(created_at AT TIME ZONE 'America/Sao_Paulo', 'DD/MM HH24:MI') || ' — ' || COALESCE(description, event_type) AS d
                                   FROM claim_history WHERE claim_id = $1 ORDER BY created_at LIMIT 15`, [p.claim_id]) : { rows: [] },
     ]);
+    // Até 3 contraprovas que já recuperaram dinheiro (mesmo motivo primeiro) — referência de argumento/tom para a IA.
+    const exemplos = (await buscarContraprovasRecuperadas(p.motivo, p.id, 3)).filter((x) => !p.motivo || x.motivo === p.motivo);
     const { conteudo, checklist, fotosEnviadas } = provasIa.montarConteudo(p, anexos,
-      { reclamacao: recl[0], historicoMl: hist.map((h) => h.d), reincidencia: Number(p.reincidencia_comprador) || 0 });
+      { reclamacao: recl[0], historicoMl: hist.map((h) => h.d), reincidencia: Number(p.reincidencia_comprador) || 0, exemplos });
     const texto = await llm.complete({
       system: provasIa.SISTEMA, user: conteudo, maxTokens: 8000, model: provasIa.MODELO, feature: 'devolucao_provas',
       extra: { output_config: { effort: 'medium', format: { type: 'json_schema', schema: provasIa.SCHEMA } } },

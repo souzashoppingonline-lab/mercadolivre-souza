@@ -731,3 +731,11 @@ Regras completas em `devolucao-provas.md`. Resumo:
 - Exclusão sempre lógica.
 - Vídeo enviado é apagado após 3 meses (o oficial fica no Google Drive).
 - Lembrete toda sexta às 9h.
+
+## Comprador reincidente em devolução (regra única, 08/12/2026)
+
+**Regra**: 2 ou mais devoluções (`returns.buyer_nickname`) nos últimos 90 dias, definida em `server/src/compradorReincidente.js`. Vale só para o ML; a Shopee não traz o comprador.
+
+Onde aparece:
+- **Aviso de venda** no Telegram (`tg_vendas`): linha 🚨 "Comprador reincidente: N devoluções em 90 dias — embalar e filmar com cuidado redobrado". A mensagem fura o silêncio.
+- **Embalagem**: no 1º bipe, faixa vermelha + 4 bipes graves + voz "Atenção! Comprador com N devoluções…". No 2º bipe, a cobrança "confirme que filmou o produto, a embalagem fechada e a etiqueta". O pedido do usuário foi "deve ser falado para o embalador, não deixar passar".

@@ -97,6 +97,14 @@
        tela pequena o 2º pedido fica fora da área visível sem rolar, e o
        embalador pode nem perceber que existe. Banner fixo no topo, antes de
        qualquer card, só aparece quando orders.length > 1. */
+    /* Comprador reincidente em devolução (08/12/2026): faixa vermelha no topo, pulsando (squash leve) — não deixar passar */
+    .emb-reinc-banner { display: flex; gap: 14px; align-items: center; background: rgba(239,68,68,.16); border: 2px solid #ef4444; color: #fecaca;
+      border-radius: 14px; padding: 14px 18px; margin-bottom: 12px; animation: embReincEntra .45s var(--ss-mola, cubic-bezier(.34,1.56,.64,1)) both; }
+    .emb-reinc-banner .icon { font-size: 30px; color: #ef4444; animation: embReincPulso 1.4s var(--ss-suave, ease-in-out) infinite; }
+    .emb-reinc-banner .titulo { font-size: 17px; font-weight: 900; color: #fff; text-transform: uppercase; letter-spacing: .3px; }
+    .emb-reinc-banner .corpo { font-size: 13.5px; margin-top: 3px; }
+    @keyframes embReincEntra { 0% { transform: scale(.96, 1.04); opacity: 0; } 60% { transform: scale(1.02, .98); opacity: 1; } 100% { transform: none; } }
+    @keyframes embReincPulso { 0%, 100% { transform: scale(1); } 45% { transform: scale(1.14, .88); } 65% { transform: scale(.95, 1.05); } }
     .emb-pack-banner {
       display: flex; align-items: center; gap: 14px; background: rgba(255,214,10,.12);
       border: 2px solid #ffd60a; border-radius: 12px; padding: 14px 18px; margin-bottom: 16px;
@@ -1057,7 +1065,13 @@ function renderOrders(orders, alreadyPacked) {
          </div>
        </div>`
     : '';
-  document.getElementById('ordersDisplay').innerHTML = banner + packBanner + orders.map((o, idx) => {
+  const reinc = compradorReincidente(orders);
+  const reincBanner = reinc
+    ? `<div class="emb-reinc-banner"><i class="fas fa-triangle-exclamation icon"></i><div>
+         <div class="titulo">Comprador com ${reinc.devolucoes} devoluções em ${reinc.dias} dias</div>
+         <div class="corpo">Embale com cuidado redobrado e <b>filme tudo</b>: o produto funcionando/inteiro, a embalagem fechada e a etiqueta.</div></div></div>`
+    : '';
+  document.getElementById('ordersDisplay').innerHTML = reincBanner + banner + packBanner + orders.map((o, idx) => {
     const variacoes = Array.isArray(o.variation_attributes)
       ? o.variation_attributes.map(v => `${v.name || v.id}: ${v.value_name}`)
       : [];
@@ -1274,10 +1288,23 @@ const BIP_COLETA_MS = 1300;
 function playBipColeta(vezes = 3) {
   for (let i = 0; i < vezes; i++) setTimeout(() => playBip(1500, 0.3, 1), i * 420);
 }
+// Comprador reincidente em devolução (pedido do usuário, 08/12/2026: "deve ser falado para o embalador, não
+// deixar passar"). Regra no servidor (compradorReincidente.js: 2+ devoluções em 90 dias) → `devolucao_comprador`.
+function compradorReincidente(orders) {
+  return (orders || []).map(o => o.devolucao_comprador).find(Boolean) || null;
+}
+const FRASE_REINCIDENTE = (r) => `Atenção! Comprador com ${r.devolucoes} devoluções. Embale com cuidado redobrado e filme tudo: o produto, a embalagem fechada e a etiqueta.`;
+const FRASE_REINCIDENTE_FIM = 'Comprador com devoluções: confirme que filmou o produto, a embalagem fechada e a etiqueta.';
+// 4 bipes graves e longos, alternando tom — diferentes do triplo de 2+ produtos e dos da coleta.
+const BIP_REINC_MS = 1700;
+function playBipReincidente() {
+  [520, 780, 520, 780].forEach((f, i) => setTimeout(() => playBip(f, 0.32, 1), i * 420));
+}
 // Encadeia: bipes da coleta (se for, `comColeta`) → bipe triplo de 2+ produtos (se for) → fala.
 function bipesAntesDaFala(orders, totalProdutos, falar, comColeta = true) {
   let atraso = 0;
-  if (comColeta && ehColetaUnifull(orders)) { playBipColeta(3); atraso = BIP_COLETA_MS; }
+  if (compradorReincidente(orders)) { playBipReincidente(); atraso = BIP_REINC_MS; }   // reincidente: primeiro de tudo (08/12/2026)
+  if (comColeta && ehColetaUnifull(orders)) { const a = atraso; setTimeout(() => playBipColeta(3), a); atraso += BIP_COLETA_MS; }
   if (totalProdutos >= 2) { setTimeout(playBipTriplo, atraso); atraso += BIP_TRIPLO_MS; }
   if (atraso) setTimeout(falar, atraso); else falar();
 }
@@ -1306,16 +1333,19 @@ function falarQuantidades(orders) {
   // Sequência de voz de sempre: quantidade+título, lembrete de bipar de novo
   // e, pra 2+ produtos, o reforço de atenção. Extraída numa função pra poder
   // rodar na hora (pedido único) ou só depois do bipe triplo (2+, ver abaixo).
+  const reinc = compradorReincidente(orders);
   const falarSequencia = () => {
+    // Comprador reincidente (08/12/2026): o aviso abre a fala, antes de tudo, na voz feminina alternativa.
+    if (reinc) falarTexto(FRASE_REINCIDENTE(reinc), { cancelarAnterior: true, vozFemininaAlt: true });
     // Coleta UNIFULL (v187, pedido do usuário): frase da coleta LOGO NO COMEÇO,
     // na 3ª voz; a leitura do título entra depois (sem cancelar a frase).
-    if (coleta) falarTexto(FRASE_COLETA_UNIFULL, { cancelarAnterior: true, vozTerceira: true });
+    if (coleta) falarTexto(FRASE_COLETA_UNIFULL, { cancelarAnterior: !reinc, vozTerceira: true });
     if (totalProdutos === 1) {
       // Pedido de 1 unidade só (v113.9, ajustado na v113.10 — pedido explícito
       // do usuário: "sempre o título deve ser lido primeiro"). Lê quantidade+
       // título igual todo o resto, DEPOIS entra com a frase de atenção — de
       // preferência numa voz feminina, só pra diferenciar da fala padrão.
-      falarTexto(`Pedido com 1 unidade. ${tituloFala} ${logisticaTexto}`.trim(), { cancelarAnterior: !coleta, vozFeminina: true });
+      falarTexto(`Pedido com 1 unidade. ${tituloFala} ${logisticaTexto}`.trim(), { cancelarAnterior: !coleta && !reinc, vozFeminina: true });
       // Frase cadastrada por anúncio (v114) — pedido explícito do usuário:
       // logo após a leitura do título, antes do resto da sequência de sempre.
       falarObservacoesEmbalagem(orders);
@@ -1323,7 +1353,7 @@ function falarQuantidades(orders) {
     } else {
       // cancela fala anterior ainda tocando (bipagem rápida em sequência) antes
       // de falar a quantidade+título.
-      falarTexto(`${qtdTexto} ${tituloFala} ${logisticaTexto}`.trim(), { cancelarAnterior: !coleta });
+      falarTexto(`${qtdTexto} ${tituloFala} ${logisticaTexto}`.trim(), { cancelarAnterior: !coleta && !reinc });
       // Frase cadastrada por anúncio (v114) — logo após o título, mesma posição do outro ramo acima.
       falarObservacoesEmbalagem(orders);
     }
@@ -1459,6 +1489,7 @@ async function finalizeCurrent() {
   const totalProdutosSessao = (session.orders || []).reduce((s, o) => s + (Number(o.quantity) || 0), 0);
   const falarFinalizacao = () => {
     falarTexto('Produto embalado com sucesso.', { cancelarAnterior: true });
+    if (compradorReincidente(session.orders)) falarTexto(FRASE_REINCIDENTE_FIM, { vozFemininaAlt: true });   // 08/12/2026
     if (totalProdutosSessao >= 2) {
       falarTexto('Confirmar se embalou o pedido com duas ou mais pedidos ou unidades?');
     }

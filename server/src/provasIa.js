@@ -50,7 +50,8 @@ REGRAS OBRIGATÓRIAS
 4. Descreva as fotos só pelo que dá para ver nelas; não deduza o que não aparece.
 5. A probabilidade é de a DOCUMENTAÇÃO estar completa (checklist, qualidade e coerência das evidências), nunca chance de ganhar. Item obrigatório do checklist faltando → número baixo.
 6. O texto para o Mercado Livre deve ser profissional, objetivo, cordial, em português do Brasil, sem ataques ao comprador, citando as evidências anexadas pelo que elas mostram. Pode pedir análise/revisão; não pode exigir resultado. Onde faltar um dado, use [colchetes] para o vendedor completar.
-7. Responda em português do Brasil.`;
+7. Responda em português do Brasil.
+8. Se vierem "Contraprovas que já recuperaram valor", elas são de OUTROS pedidos: use só como referência de estrutura, argumentos e tom. Nunca traga os fatos, números, datas ou pedidos delas para esta ocorrência.`
 
 const txt = (v) => (v == null || v === '' ? '(não informado)' : String(v));
 const brl = (v) => (v == null || v === '' ? '(não informado)' : Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }));
@@ -81,6 +82,8 @@ function montarFatos(p, anexos = [], ctx = {}) {
     '## Evidências anexadas',
     anexos.length ? anexos.map((a, i) => `${i + 1}. ${a.tipo}${a.legenda ? ` — legenda: "${a.legenda}"` : ' — sem legenda'}${a.enviada_para_ia ? ' (imagem enviada abaixo)' : ''}`).join('\n')
       : '(nenhuma evidência anexada)',
+    ...(ctx.exemplos && ctx.exemplos.length ? ['', '## Contraprovas que já recuperaram valor (OUTROS pedidos — só referência de argumento e tom; os fatos delas NÃO valem aqui)',
+      ...ctx.exemplos.slice(0, 3).map((e, i) => `### Exemplo ${i + 1}${e.valor_recuperado ? ` (recuperado ${brl(e.valor_recuperado)})` : ''}\n${String(e.contra_prova).slice(0, 1500)}`)] : []),
     '',
     '## Checklist (calculado pelo sistema)',
     ck.itens.map((i) => `- ${i.ok ? '[OK]' : '[FALTA]'} ${i.label}${i.obrigatorio ? '' : ' (opcional)'}`).join('\n'),

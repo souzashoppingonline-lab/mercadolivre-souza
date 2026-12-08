@@ -58,4 +58,80 @@ async function limparVideosProvas({ pool, fsp = require('fs/promises') }) {
   return { apagados, erros };
 }
 
-module.exports = { mensagemSextaProvas, alertaSextaProvas, ehSextaSP, limparVideosProvas, RETENCAO_VIDEO_DIAS };
+// ── "Nenhuma reclamação esquecida" (pedido do usuário, 08/12/2026) ──────────────────────────────────
+// Toda reclamação ABERTA no ML sem ocorrência vira uma ocorrência "Em análise", já com pedido, loja, título,
+// comprador, motivo do comprador e prazo (o prazo vem da reclamação — PRAZO_EFETIVO). Se o pedido já teve
+// ocorrência (mesmo excluída), NÃO recria — respeita a exclusão feita pelo usuário. Roda a cada 15 min (worker).
+async function garantirOcorrencias({ pool }) {
+  const { rows } = await pool.query(
+    `INSERT INTO devolucao_provas (return_id, store_id, order_id, claim_id, item_id, sku, comprador, titulo, o_que_houve,
+                                   status, data_ocorrencia, criado_por)
+     SELECT DISTINCT ON (r.order_id) r.id, COALESCE(o.store_id, r.store_id), r.order_id, r.claim_id, o.item_id,
+            o.raw_data->'order_items'->0->'item'->>'seller_sku', COALESCE(r.buyer_nickname, o.buyer_nickname), COALESCE(o.title, r.title),
+            CASE WHEN COALESCE(cr.detail, r.reason) IS NOT NULL
+                 THEN 'Motivo informado pelo comprador no Mercado Livre: "' || COALESCE(cr.detail, r.reason) || '".' END,
+            'em_analise', COALESCE((r.date AT TIME ZONE 'America/Sao_Paulo')::date, CURRENT_DATE), 'sistema'
+       FROM returns r
+       LEFT JOIN orders o ON o.ml_id = r.order_id
+       LEFT JOIN claim_reasons cr ON cr.id = r.reason
+      WHERE r.status = 'opened' AND r.order_id IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM devolucao_provas pv WHERE pv.order_id = r.order_id)
+      ORDER BY r.order_id, r.date DESC
+     ON CONFLICT DO NOTHING
+     RETURNING id, claim_id`);
+  for (const r of rows) {
+    await pool.query(`INSERT INTO devolucao_prova_historico (prova_id, tipo, descricao, usuario) VALUES ($1, 'criada', $2, 'sistema')`,
+      [r.id, `Criada automaticamente pela reclamação ${r.claim_id || ''} do Mercado Livre (Em análise)`.replace('  ', ' ')]);
+  }
+  if (rows.length) console.log(`[provas-auto] ${rows.length} ocorrência(s) criada(s) de reclamações abertas`);
+  return rows.length;
+}
+
+// ── Alerta de prazo no Telegram (< 48 h e < 12 h, 1x cada por ocorrência) ───────────────────────────
+const fmtFalta = (horas) => (horas < 0 ? `venceu há ${Math.abs(Math.round(horas))} h` : horas < 24 ? `faltam ${Math.max(0, Math.round(horas))} h` : `faltam ${Math.floor(horas / 24)} d ${Math.round(horas % 24)} h`);
+// casos = [{ loja, order_id, titulo, horas, faltando: [itens do checklist] }]; nivel '48h' | '12h'
+function mensagemPrazo(casos, nivel) {
+  const cab = nivel === '12h' ? '🚨 <b>Última chamada — contestação vence em menos de 12 h</b>' : '⏰ <b>Prazo de contestação acabando (menos de 48 h)</b>';
+  const linhas = [cab];
+  for (const c of casos.slice(0, 15)) {
+    linhas.push(`• ${escTg(c.loja || 'loja ?')} · pedido <code>${escTg(c.order_id)}</code> · ${escTg(String(c.titulo || '').slice(0, 40))} · <b>${fmtFalta(c.horas)}</b>`
+      + (c.faltando && c.faltando.length ? `\n   ↳ falta: ${escTg(c.faltando.join(', '))}` : '\n   ↳ prova completa ✅ — abrir chamado'));
+  }
+  if (casos.length > 15) linhas.push(`… e mais ${casos.length - 15}`);
+  linhas.push('Abra em Devoluções → Provas / Recuperação → Pendências e prazos.');
+  return linhas.join('\n');
+}
+
+async function alertaPrazos({ pool, tgNotify, tgNotifyForce }) {
+  const { checklistProva, sqlPrazoMl, FECHADOS } = require('./provasRegras');
+  const { rows } = await pool.query(
+    `SELECT * FROM (
+       SELECT pv.*, s.nickname AS loja, COALESCE(pv.prazo_contestacao, ${sqlPrazoMl('pv.claim_id')}) AS prazo_efetivo,
+              (SELECT count(*) FILTER (WHERE tipo = 'foto') FROM devolucao_prova_anexos a WHERE a.prova_id = pv.id AND a.apagado_em IS NULL)::int AS fotos,
+              (SELECT count(*) FILTER (WHERE tipo = 'video') FROM devolucao_prova_anexos a WHERE a.prova_id = pv.id AND a.apagado_em IS NULL)::int AS videos
+         FROM devolucao_provas pv LEFT JOIN stores s ON s.id = pv.store_id
+        WHERE pv.apagado_em IS NULL AND pv.status <> ALL($1::text[])
+          AND (pv.alerta_48h_em IS NULL OR pv.alerta_12h_em IS NULL)) x
+      WHERE prazo_efetivo IS NOT NULL AND prazo_efetivo <= now() + interval '48 hours' AND prazo_efetivo >= now() - interval '24 hours'
+      ORDER BY prazo_efetivo`, [FECHADOS]);
+  const caso = (p) => ({ id: p.id, loja: p.loja, order_id: p.order_id, titulo: p.titulo,
+    horas: (new Date(p.prazo_efetivo).getTime() - Date.now()) / 3600000, faltando: checklistProva(p, { fotos: p.fotos, videos: p.videos }).faltando });
+  const n12 = rows.filter((p) => !p.alerta_12h_em && new Date(p.prazo_efetivo).getTime() - Date.now() <= 12 * 3600000).map(caso);
+  const ids12 = new Set(n12.map((c) => String(c.id)));
+  const n48 = rows.filter((p) => !p.alerta_48h_em && !ids12.has(String(p.id))).map(caso);
+  let enviados = 0;
+  // 12 h fura o silêncio (urgente); 48 h respeita. Só marca como avisado se a mensagem saiu de verdade.
+  if (n12.length && await (tgNotifyForce || tgNotify)('tg_devolucoes', mensagemPrazo(n12, '12h'))) {
+    await pool.query(`UPDATE devolucao_provas SET alerta_12h_em = now(), alerta_48h_em = COALESCE(alerta_48h_em, now()) WHERE id = ANY($1::bigint[])`, [n12.map((c) => c.id)]);
+    enviados += n12.length;
+  }
+  if (n48.length && await tgNotify('tg_devolucoes', mensagemPrazo(n48, '48h'))) {
+    await pool.query(`UPDATE devolucao_provas SET alerta_48h_em = now() WHERE id = ANY($1::bigint[])`, [n48.map((c) => c.id)]);
+    enviados += n48.length;
+  }
+  if (enviados) console.log(`[provas-prazo] alerta de prazo enviado (${enviados} caso(s))`);
+  return enviados;
+}
+
+module.exports = { mensagemSextaProvas, alertaSextaProvas, ehSextaSP, limparVideosProvas, RETENCAO_VIDEO_DIAS,
+  garantirOcorrencias, mensagemPrazo, alertaPrazos };

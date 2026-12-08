@@ -284,6 +284,7 @@ Primeiro retrato da produção (90 dias, 08/12): Jogo 12 Xícaras Porcelana MLB7
 
 **Anotações internas** (v151, pedido do usuário 08/12/2026)
 - Campo `anotacoes_internas`, no bloco tracejado 🔒 do painel. É texto livre da equipe.
+- **Hover da linha** (Provas, Análise IA, Aguardando devolução, Finalizados): mostra as anotações internas num balão que segue o mouse; a linha com anotação tem um cadeado âmbar ao lado do pedido.
 - **Não vai para o PDF nem para a IA.** Entra na auditoria do histórico (cortado em 120 caracteres) e na aba Ocorrências do Excel.
 
 **Status personalizados — "situações"** (v152, pedido do usuário 08/12/2026)

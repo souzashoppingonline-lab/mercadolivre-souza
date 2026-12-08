@@ -107,9 +107,11 @@ test('provas: campo "afetou a reputação"', () => {
 test('provas: checklist de evidências bloqueia finalizar incompleto (só na transição)', () => {
   const cheia = { order_id: '1', titulo: 'X', o_que_houve: 'a', contra_prova: 'b', prejuizo: 0, status: 'prova_finalizada' };
   assert.equal(checklistProva(cheia, { fotos: 1 }).completa, true, 'vídeo é opcional; prejuízo 0 vale');
+  assert.equal(checklistProva(cheia, {}).completa, true, 'evidência anexada é opcional (08/12/2026)');
+  assert.equal(checklistProva(cheia, { documentos: 1 }).itens.find((i) => i.chave === 'fotos').ok, true, 'qualquer arquivo conta');
   assert.deepEqual(checklistProva({ order_id: '1' }, {}).faltando,
-    ['Identificação do produto', 'Descrição da ocorrência', 'Fotos anexadas', 'Contraprova preenchida', 'Valor financeiro registrado']);
-  assert.throws(() => validarFinalizacao(cheia, { status: 'em_analise' }, { fotos: 0 }), /falta: Fotos anexadas/);
+    ['Identificação do produto', 'Descrição da ocorrência', 'Contraprova preenchida', 'Valor financeiro registrado']);
+  assert.throws(() => validarFinalizacao({ ...cheia, contra_prova: '' }, { status: 'em_analise' }, { fotos: 0 }), /falta: Contraprova preenchida/);
   assert.doesNotThrow(() => validarFinalizacao(cheia, { status: 'em_analise' }, { fotos: 2 }));
   assert.doesNotThrow(() => validarFinalizacao({ ...cheia, contra_prova: '' }, { status: 'prova_finalizada' }, { fotos: 0 }), 'já finalizada → edição não trava');
   assert.doesNotThrow(() => validarFinalizacao({ order_id: '1', status: 'em_analise' }, null, {}));
@@ -162,7 +164,7 @@ test('provas IA: fatos só do que está registrado (sem reclamação → avisa q
   const { texto, checklist } = provasIa.montarFatos({ order_id: '9' }, [], {});
   assert.match(texto, /não há reclamação registrada/);
   assert.match(texto, /\(nenhuma evidência anexada\)/);
-  assert.match(texto, /\[FALTA\] Fotos anexadas/);
+  assert.match(texto, /\[FALTA\] Evidências anexadas \(qualquer arquivo\) \(opcional\)/);
   assert.equal(checklist.completa, false);
   const r = provasIa.montarFatos(provaCheia, [{ tipo: 'foto', legenda: 'caixa no envio' }], { reclamacao: { motivo: 'Chegou quebrado', status: 'opened' }, reincidencia: 2 });
   assert.match(r.texto, /Motivo informado pelo comprador: Chegou quebrado/);
@@ -183,14 +185,14 @@ test('provas IA: no máximo 4 fotos JPEG/PNG; arquivo grande ou sumido é ignora
 });
 
 test('provas IA: código limita a % pelo checklist e alerta promessa de resultado', () => {
-  const ckIncompleto = checklistProva({ order_id: '1', titulo: 'x', o_que_houve: 'a' }, { fotos: 0 });   // 3 de 6 obrigatórios
+  const ckIncompleto = checklistProva({ order_id: '1', titulo: 'x', o_que_houve: 'a' }, { fotos: 0 });   // 3 de 5 obrigatórios → teto 60%
   const r = provasIa.posProcessar({ argumentacao: 'a', evidencias_faltando: [], inconsistencias: ['texto solto'], texto_ml: 'Com certeza vamos ganhar.',
     probabilidade_documentacao_completa: 95, justificativa_probabilidade: 'j', dados_insuficientes: false }, ckIncompleto);
-  assert.equal(r.probabilidade_documentacao_completa, 50);
+  assert.equal(r.probabilidade_documentacao_completa, 60);
   assert.equal(r.probabilidade_ia, 95);
-  assert.ok(r.alertas.some((t) => /limitado a 50%/.test(t)));
+  assert.ok(r.alertas.some((t) => /limitado a 60%/.test(t)));
   assert.ok(r.alertas.some((t) => /prometer resultado/.test(t)));
-  assert.ok(r.evidencias_faltando.some((e) => /Fotos anexadas/.test(e)), 'item do checklist entra mesmo se a IA esquecer');
+  assert.ok(r.evidencias_faltando.some((e) => /Contraprova preenchida/.test(e)), 'item do checklist entra mesmo se a IA esquecer');
   assert.deepEqual(r.inconsistencias, [{ ponto: 'texto solto', base: '' }]);
   const ok = provasIa.posProcessar({ probabilidade_documentacao_completa: 140, texto_ml: 'Pedimos a análise das evidências.' }, checklistProva(provaCheia, { fotos: 1 }));
   assert.equal(ok.probabilidade_documentacao_completa, 100);

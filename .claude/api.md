@@ -567,7 +567,7 @@ Lê só o banco. O detalhe está em `devolucao-provas.md`.
 | `POST /:id/ia` | Fase 5: gera a análise da IA (Opus 5.5, structured outputs, até 4 fotos) e guarda em `devolucao_prova_ia`. Sem chave → 503 |
 | `POST /:id/historico` | Registra `{tipo:'chamado'\|'nota', chamado_numero, descricao}` |
 | `POST /:id/anexos` | multipart `arquivos` + `legendas`/`tipos` em JSON. Até 20 arquivos de 300 MB |
-| `PATCH /anexos/:aid` | Troca a legenda |
+| `PATCH /anexos/:aid` | Troca a legenda (`legenda`) e/ou o tipo de uma imagem (`tipo`: foto / documento); cada troca vai para o histórico |
 | `DELETE /anexos/:aid` | Exclusão lógica |
 
 **Público**: `GET /api/publico/prova/:token?e=&s=` é o link temporário assinado (60 dias). Expirado → 410. Assinatura inválida → 404.

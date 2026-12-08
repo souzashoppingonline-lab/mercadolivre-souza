@@ -114,7 +114,7 @@ Comparativo mensal:
 - Um pedido tem uma ocorrência ativa: índice único parcial `order_id WHERE apagado_em IS NULL`.
 - POST de pedido já documentado → 409 com `prova_existente`. A tela abre a existente.
 
-**Checklist de evidências** (7 itens): pedido, produto, descrição, fotos, vídeo, contraprova e valor financeiro.
+**Checklist de evidências** (7 itens): pedido, produto, descrição, fotos, vídeo, contraprova e valor financeiro. **Desde 08/12/2026** o item de evidência vale para **qualquer arquivo** (foto, vídeo ou documento) e é **opcional**, como o vídeo: sem evidência também salva/finaliza. Obrigatórios: pedido, produto, descrição, contraprova e valor (5). Imagem salva pode trocar foto ↔ documento (botão 📷 foto / 📄 doc no cartão; `PATCH /anexos/:aid { tipo }`, vai para o histórico) — só foto entra dentro do PDF.
 - O vídeo é "quando disponível" e não bloqueia.
 - Entrar em `prova_finalizada` ou `contestacao_aberta` com item obrigatório faltando → 400 "Antes de finalizar, falta: …".
 - A trava vale só na transição. Editar uma prova já finalizada não trava.

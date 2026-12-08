@@ -724,7 +724,7 @@ Pedido do usuário: **toda alteração de estoque** no Telegram vem com vendas d
 
 Regras completas em `devolucao-provas.md`. Resumo:
 - Um pedido tem uma ocorrência ativa.
-- Checklist de 7 itens: 6 obrigatórios para entrar em "Prova finalizada" ou "Contestação aberta" (o vídeo é opcional).
+- Checklist de 7 itens: 5 obrigatórios para entrar em "Prova finalizada" ou "Contestação aberta" (pedido, produto, descrição, contraprova, valor). Vídeo e evidência anexada (qualquer arquivo) são opcionais — decisão do usuário em 08/12/2026.
 - Prazo: o manual, senão o da reclamação no ML. Urgente ≤ 2 dias, atenção ≤ 5 dias.
 - Prejuízo confirmado é copiado para `returns.prejuizo`.
 - Índice de recuperação = recuperado ÷ (recuperado + prejuízo).

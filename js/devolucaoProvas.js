@@ -1106,11 +1106,11 @@
   function checklistForm() {
     const v = (id) => (document.getElementById(id) || {}).value || '';
     const an = (S.atual && S.atual.anexos) || [];
-    const fotos = an.filter((a) => a.tipo === 'foto').length + S.fila.filter((x) => x.tipo === 'foto').length;
+    const arquivos = an.length + S.fila.length;   // qualquer evidência conta e é opcional (08/12/2026)
     const videos = an.filter((a) => a.tipo === 'video').length + S.fila.filter((x) => x.tipo === 'video').length;
     const itens = [
       ['Número do pedido', !!v('pvPedido').trim(), true], ['Identificação do produto', !!v('pvTitulo').trim(), true],
-      ['Descrição da ocorrência', !!v('pvOque').trim(), true], ['Fotos anexadas', fotos > 0, true],
+      ['Descrição da ocorrência', !!v('pvOque').trim(), true], ['Evidências anexadas (qualquer arquivo)', arquivos > 0, false],
       ['Vídeo (quando disponível)', !!v('pvLink').trim() || videos > 0, false], ['Contraprova preenchida', !!v('pvContra').trim(), true],
       ['Valor financeiro registrado', v('pvPrejuizo').trim() !== '' && UX.numero(v('pvPrejuizo')) != null, true],
     ];
@@ -1295,18 +1295,20 @@
     }
     renderEvidencias();
   }
-  function cartao({ tipo, url, legenda, nome, novo, idx, aid, link, interno }) {
+  function cartao({ tipo, url, legenda, nome, novo, idx, aid, link, interno, imagem }) {
+    // Imagem pode alternar foto ↔ documento (na fila e depois de salva): foto entra no PDF e conta no checklist.
+    const troca = imagem ? `<button class="alvo-amplo" onclick="ProvasDev.${novo ? `trocarFila(${idx})` : `trocarSalvo(${aid}, this)`}" title="${tipo === 'foto' ? 'Marcar como comprovante/documento (vira link + QR no PDF)' : 'Marcar como FOTO (entra no PDF e conta no checklist)'}">${tipo === 'foto' ? '📄 doc' : '📷 foto'}</button>` : '';
     const ico = tipo === 'video' ? 'fa-film' : tipo === 'documento' ? 'fa-file-pdf' : 'fa-image';
     const th = url ? `style="background-image:url('${url}')"` : '';
     return `<div class="pv-ev ss-pop"><div class="th" ${th}>${url ? '' : `<i class="fas ${ico}"></i>`}<span class="tp">${tipo}</span>${novo ? '<span class="nv">novo</span>' : ''}</div>
       <input placeholder="Legenda desta evidência" value="${esc(legenda || '')}" ${novo ? `oninput="ProvasDev.legendaFila(${idx}, this.value)"` : `onchange="ProvasDev.legendaSalva(${aid}, this.value)"`} title="${esc(nome || '')}">
-      <div class="ac">${novo ? (tipo === 'foto' ? `<button onclick="ProvasDev.virarDoc(${idx})" title="Marcar como comprovante/documento">📄 doc</button>` : '') + `<button onclick="ProvasDev.tirarFila(${idx})"><i class="fas fa-xmark"></i> tirar</button>`
-        : `<a class="baixar alvo-amplo" href="${DB.anexoProvaUrl(aid, true)}" download title="Baixar o arquivo original (para enviar ao atendente)"><i class="fas fa-download"></i> baixar</a><a class="alvo-amplo" href="${DB.anexoProvaUrl(aid)}" target="_blank" rel="noopener" title="Abrir em outra aba"><i class="fas fa-up-right-from-square"></i></a>${link ? `<button class="doc alvo-amplo" onclick="ProvasDev.copiarLink('${esc(link)}')" title="Copiar link temporário (o mesmo do QR Code, vale ${(S.atual && S.atual.link_validade_dias) || 60} dias)"><i class="fas fa-link"></i></button>` : ''}<button class="alvo-amplo" onclick="ProvasDev.copiarLink('${esc(interno)}')" title="Copiar link interno (sempre funciona, com login)"><i class="fas fa-lock"></i></button><button class="alvo-amplo" onclick="ProvasDev.apagarAnexo(${aid})" title="Remover (fica guardada no histórico)"><i class="fas fa-trash"></i></button>`}</div></div>`;
+      <div class="ac">${novo ? troca + `<button onclick="ProvasDev.tirarFila(${idx})"><i class="fas fa-xmark"></i> tirar</button>`
+        : `<a class="baixar alvo-amplo" href="${DB.anexoProvaUrl(aid, true)}" download title="Baixar o arquivo original (para enviar ao atendente)"><i class="fas fa-download"></i> baixar</a><a class="alvo-amplo" href="${DB.anexoProvaUrl(aid)}" target="_blank" rel="noopener" title="Abrir em outra aba"><i class="fas fa-up-right-from-square"></i></a>${link ? `<button class="doc alvo-amplo" onclick="ProvasDev.copiarLink('${esc(link)}')" title="Copiar link temporário (o mesmo do QR Code, vale ${(S.atual && S.atual.link_validade_dias) || 60} dias)"><i class="fas fa-link"></i></button>` : ''}<button class="alvo-amplo" onclick="ProvasDev.copiarLink('${esc(interno)}')" title="Copiar link interno (sempre funciona, com login)"><i class="fas fa-lock"></i></button>${troca}<button class="alvo-amplo" onclick="ProvasDev.apagarAnexo(${aid})" title="Remover (fica guardada no histórico)"><i class="fas fa-trash"></i></button>`}</div></div>`;
   }
   function renderEvidencias() {
     const box = document.getElementById('pvEvs'); if (!box) return;
-    const salvos = (S.atual.anexos || []).map((a) => cartao({ tipo: a.tipo, url: a.tipo === 'foto' || /^image\//.test(a.mime) ? DB.anexoProvaUrl(a.id) : null, legenda: a.legenda, nome: a.nome_original, aid: a.id, link: a.link_publico || '', interno: a.link_interno }));
-    const novos = S.fila.map((x, i) => cartao({ tipo: x.tipo, url: x.url, legenda: x.legenda, nome: x.file.name, novo: true, idx: i }));
+    const salvos = (S.atual.anexos || []).map((a) => cartao({ tipo: a.tipo, url: a.tipo === 'foto' || /^image\//.test(a.mime) ? DB.anexoProvaUrl(a.id) : null, legenda: a.legenda, nome: a.nome_original, aid: a.id, link: a.link_publico || '', interno: a.link_interno, imagem: /^image\//.test(a.mime || '') }));
+    const novos = S.fila.map((x, i) => cartao({ tipo: x.tipo, url: x.url, legenda: x.legenda, nome: x.file.name, novo: true, idx: i, imagem: /^image\//.test(x.file.type) }));
     box.innerHTML = salvos.concat(novos).join('') || '<div class="pv-ajuda">Nenhuma evidência ainda.</div>';
     checar();
   }
@@ -1542,7 +1544,15 @@
     fechar, salvar, excluir, buscarPedido, modelo, statusMudou, adicionar,
     legendaFila(i, v) { if (S.fila[i]) S.fila[i].legenda = v; },
     tirarFila(i) { const x = S.fila.splice(i, 1)[0]; if (x && x.url) URL.revokeObjectURL(x.url); renderEvidencias(); },
-    virarDoc(i) { if (S.fila[i]) { S.fila[i].tipo = 'documento'; renderEvidencias(); } },
+    trocarFila(i) { if (S.fila[i]) { S.fila[i].tipo = S.fila[i].tipo === 'foto' ? 'documento' : 'foto'; renderEvidencias(); checar(); } },
+    async trocarSalvo(aid, btn) {
+      const a = (S.atual.anexos || []).find((x) => String(x.id) === String(aid)); if (!a) return;
+      const tipo = a.tipo === 'foto' ? 'documento' : 'foto';
+      const r = await UX.aguardar(btn, DB.tipoAnexoProva(aid, tipo));
+      if (!r || r.error) return toast('erro', 'Não trocou', esc((r && r.error) || 'erro'));
+      a.tipo = tipo; renderEvidencias(); checar();
+      toast('', tipo === 'foto' ? 'Agora é FOTO' : 'Agora é documento', tipo === 'foto' ? 'Entra no PDF e conta no checklist.' : 'Vira link + QR Code no PDF.');
+    },
     async legendaSalva(aid, v) {
       try { await DB.legendaAnexoProva(aid, v); const a = (S.atual.anexos || []).find((x) => x.id === aid || String(x.id) === String(aid)); if (a) a.legenda = v; toast('', 'Legenda salva', esc(v || '(vazia)')); }
       catch (e) { toast('erro', 'Legenda não salvou', esc(e.message)); }

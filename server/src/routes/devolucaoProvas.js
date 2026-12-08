@@ -121,7 +121,7 @@ const labelSituacao = (sit, chave, status) => (sit[chave] && sit[chave].label) |
 // Linha da lista/detalhe → datas em texto + checklist + situação do prazo (só conta prazo de caso ainda aberto).
 function enriquecer(r, motivos = MOTIVOS, situacoes = {}) {
   const p = comDatasTexto(r);
-  p.checklist = checklistProva(p, { fotos: Number(r.fotos || 0), videos: Number(r.videos || 0) });
+  p.checklist = checklistProva(p, { fotos: Number(r.fotos || 0), videos: Number(r.videos || 0), documentos: Number(r.documentos || 0) });
   p.prazo = SEM_PENDENCIA.includes(p.status) ? null : situacaoPrazo(r.prazo_efetivo);
   p.motivo_label = p.motivo ? (motivos[p.motivo] || p.motivo) : null;
   p.situacao_label = labelSituacao(situacoes, r.situacao, r.status);
@@ -663,7 +663,7 @@ router.get('/pdf', async (req, res) => {
   try {
     const { where, params } = filtro(req.query);
     let ocorr = await carregarCompletas(where, params);
-    if (req.query.pendencia === 'incompletas') ocorr = ocorr.filter((p) => !checklistProva(p, { fotos: p.anexos.filter((a) => a.tipo === 'foto').length }).completa);
+    if (req.query.pendencia === 'incompletas') ocorr = ocorr.filter((p) => !checklistProva(p, { fotos: p.anexos.length }).completa);
     // Nome do arquivo = nº do(s) pedido(s) (pedido do usuário); muitos → "pedidos_<1º>_e_mais_N".
     const nums = ocorr.map((o) => String(o.order_id).replace(/[^0-9A-Za-z-]/g, ''));
     enviarPdf(res, nums.length === 1 ? `${nums[0]}.pdf` : nums.length && nums.length <= 3 ? `${nums.join('_')}.pdf`
@@ -912,13 +912,25 @@ router.post('/:id(\\d+)/anexos', (req, res, next) => upload.array('arquivos', MA
 
 router.patch('/anexos/:aid(\\d+)', async (req, res) => {
   try {
-    const nova = String((req.body && req.body.legenda) || '').trim().slice(0, 300) || null;
-    const { rows: ant } = await pool.query(`SELECT prova_id, legenda FROM devolucao_prova_anexos WHERE id = $1 AND apagado_em IS NULL`, [req.params.aid]);
+    const { rows: ant } = await pool.query(`SELECT prova_id, legenda, tipo, mime FROM devolucao_prova_anexos WHERE id = $1 AND apagado_em IS NULL`, [req.params.aid]);
     if (!ant.length) return res.status(404).json({ error: 'evidência não encontrada' });
-    const { rows } = await pool.query(`UPDATE devolucao_prova_anexos SET legenda = $1 WHERE id = $2 RETURNING id, legenda`, [nova, req.params.aid]);
-    if ((ant[0].legenda || null) !== nova) {
-      await registrar(pool, ant[0].prova_id, 'alteracao', 'Legenda de evidência alterada', { dados: { legenda: [ant[0].legenda, nova] }, usuario: usuarioDe(req) });
+    const a = ant[0], usuario = usuarioDe(req);
+    // Trocar foto ↔ documento (08/12/2026): só para imagem — foto entra no PDF e conta no checklist; documento vira link + QR.
+    if (req.body && req.body.tipo !== undefined) {
+      const tipo = String(req.body.tipo);
+      if (!['foto', 'documento'].includes(tipo)) return res.status(400).json({ error: 'tipo deve ser foto ou documento' });
+      if (tipo === 'foto' && !/^image\//.test(a.mime)) return res.status(400).json({ error: 'só imagem pode virar foto' });
+      if (tipo !== a.tipo) {
+        await pool.query(`UPDATE devolucao_prova_anexos SET tipo = $1 WHERE id = $2`, [tipo, req.params.aid]);
+        await registrar(pool, a.prova_id, 'anexo', `Evidência marcada como ${tipo}`, { dados: { tipo: [a.tipo, tipo] }, usuario });
+      }
     }
+    if (req.body && req.body.legenda !== undefined) {
+      const nova = String(req.body.legenda || '').trim().slice(0, 300) || null;
+      await pool.query(`UPDATE devolucao_prova_anexos SET legenda = $1 WHERE id = $2`, [nova, req.params.aid]);
+      if ((a.legenda || null) !== nova) await registrar(pool, a.prova_id, 'alteracao', 'Legenda de evidência alterada', { dados: { legenda: [a.legenda, nova] }, usuario });
+    }
+    const { rows } = await pool.query(`SELECT id, legenda, tipo FROM devolucao_prova_anexos WHERE id = $1`, [req.params.aid]);
     res.json(rows[0]);
   } catch (e) { erro(res, 'PATCH /anexos/:aid', e); }
 });

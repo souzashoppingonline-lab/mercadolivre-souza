@@ -49,6 +49,8 @@
   // Botão de copiar o nº do pedido (pedido do usuário, 08/12/2026) — não abre a linha; feedback com squash + toast.
   // Anotações internas no hover da linha (pedido do usuário 08/12/2026): data-nota na <tr> + cadeado ao lado do pedido.
   const semAcento = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  // Rótulo verde FULL (v155): venda Full — automático pela logística do pedido ou marcado à mão.
+  const fullTag = (o) => (o && o.is_full ? '<span class="pv-full" title="Venda Full (estoque no Mercado Livre)">FULL</span>' : '');
   const notaAttr = (o) => (o.anotacoes_internas && o.anotacoes_internas.trim() ? ` data-nota="${esc(o.anotacoes_internas.trim())}"` : '');
   const notaIco = (o) => (o.anotacoes_internas && o.anotacoes_internas.trim() ? ' <i class="fas fa-lock pv-nota-ico" aria-label="Tem anotação interna"></i>' : '');
   const btnCopiar = (id) => `<button type="button" class="pv-copy alvo-amplo ss-press" title="Copiar nº do pedido" aria-label="Copiar pedido ${esc(id)}" onclick="event.stopPropagation();ProvasDev.copiarPedido('${esc(id)}', this)"><i class="far fa-copy"></i></button>`;
@@ -204,6 +206,8 @@
       #pvPorSit .pv-st{max-width:none}
       .pv-rec{display:flex;gap:6px;flex-wrap:wrap;align-items:center;justify-content:flex-end;white-space:normal}
       .pv-rec-valor{display:flex;gap:6px;align-items:center}.pv-rec-valor input{width:120px;min-height:44px;background:#0d1117;border:1px solid var(--border);color:var(--text);border-radius:10px;padding:0 10px;font:inherit}
+      .pv-full{display:inline-block;background:#16a34a;color:#fff;font-weight:800;font-size:.62rem;letter-spacing:.06em;line-height:1;padding:3px 7px;border-radius:6px;margin-left:6px;vertical-align:middle;box-shadow:0 0 0 1px #22c55e55}
+      .pv-dh .pv-full{font-size:.72rem;padding:4px 9px}
       .pv-nota-ico{color:#f59e0b;font-size:.72rem;margin-left:4px;vertical-align:middle}
       .pv-nota-tip{position:fixed;z-index:1100;max-width:360px;padding:10px 12px;border-radius:12px;background:#1b2130;border:1px solid #f59e0b66;
         box-shadow:0 12px 30px rgba(0,0,0,.45);color:var(--text);font-size:.8rem;line-height:1.4;white-space:pre-wrap;pointer-events:none}
@@ -453,6 +457,7 @@
         </div>
         <h4 class="pv-h4" id="pvCompTit"><i class="fas fa-scale-balanced"></i> Comparativo mensal</h4>
         <div class="pv-kpis" id="pvComp"></div>
+        <div class="card ss-pop" style="padding:14px 16px;margin-bottom:14px"><h4 class="pv-h4"><i class="fas fa-warehouse" style="color:#16a34a"></i> Full × não Full <small class="pv-ajuda">no período escolhido</small></h4><div id="pvPorFull"></div></div>
         <div class="card ss-pop" style="padding:14px 16px;margin-bottom:14px"><h4 class="pv-h4"><i class="fas fa-tags"></i> Por status <small class="pv-ajuda" id="pvPorSitSub">no período escolhido — levantamento do mês</small></h4><div id="pvPorSit"></div></div>
         <div class="card ss-pop" style="padding:14px 16px;margin-bottom:14px"><h4 class="pv-h4"><i class="fas fa-calendar-days"></i> Mês a mês (12 meses)</h4><div id="pvMesAMes"></div></div>
         <div class="pv-duas">
@@ -662,7 +667,7 @@
     document.getElementById('pvSemProvaN').textContent = sp.length ? `· ${sp.length}${sp.length >= 30 ? '+' : ''}` : '';
     document.getElementById('pvSemProva').innerHTML = !sp.length ? '<div class="pv-ajuda">Todas as devoluções do período têm ocorrência. ✅</div>' : `<table class="pv-mini ss-linhas">
       <thead><tr><th>Pedido</th><th>Anúncio / motivo</th><th class="num">Valor</th><th></th></tr></thead><tbody>
-      ${sp.slice(0, 12).map((r) => `<tr><td><code>${esc(r.order_id)}</code>${btnCopiar(r.order_id)}${lojaTag(r.loja)}<span class="pv-mot">${dataBR(r.data)} · ${r.status === 'opened' ? '<b style="color:#f59e0b">aberta</b>' : r.status === 'closed' ? 'encerrada' : esc(r.status || '')}</span></td>
+      ${sp.slice(0, 12).map((r) => `<tr><td><code>${esc(r.order_id)}</code>${btnCopiar(r.order_id)}${fullTag(r)}${lojaTag(r.loja)}<span class="pv-mot">${dataBR(r.data)} · ${r.status === 'opened' ? '<b style="color:#f59e0b">aberta</b>' : r.status === 'closed' ? 'encerrada' : esc(r.status || '')}</span></td>
         <td class="trunc" title="${esc(r.titulo || '')}">${esc(r.titulo || '—')}<span class="pv-mot">${esc(r.motivo || '')}</span></td><td class="num">${BRL(r.amount)}</td>
         <td><button class="pv-btn ss-press" style="padding:5px 10px;min-height:34px;font-size:.76rem" onclick="${r.prova_id ? `ProvasDev.abrir(${r.prova_id})` : `ProvasDev.documentar('${esc(r.order_id)}')`}"><i class="fas fa-plus"></i> Documentar</button></td></tr>`).join('')}</tbody></table>`;
   }
@@ -811,6 +816,13 @@
       return `<div class="pv-kpi ss-pop"><div class="l">${l}</div><div class="v">${fmt(it.atual)}</div>
         <div class="s">antes ${fmt(it.anterior)} · <b style="color:${cor}">${igual ? '= igual' : `${sobe ? '▲' : '▼'} ${v == null ? 'novo' : String(Math.abs(v)).replace('.', ',') + '%'}`}</b></div></div>`;
     }).join('');
+    const pf = r.por_full || [], tf = pf.reduce((t, x) => t + x.ocorrencias, 0);
+    const elF = document.getElementById('pvPorFull');
+    if (elF) elF.innerHTML = !pf.length ? '<div class="pv-ajuda">Nenhuma ocorrência no período.</div>' : `<table class="pv-mini ss-linhas">
+      <thead><tr><th>Venda</th><th class="num">Ocorrências</th><th class="num">% do total</th><th class="num">Prejuízo</th><th class="num">Recuperado</th></tr></thead><tbody>
+      ${pf.map((x) => `<tr style="--ss-linha-cor:${x.full ? '#16a34a' : 'var(--primary)'}"><td>${x.full ? '<span class="pv-full" style="margin-left:0">FULL</span>' : '<span class="pv-ajuda">Não Full</span>'}</td>
+        <td class="num"><b>${x.ocorrencias}</b></td><td class="num">${tf ? Math.round(x.ocorrencias / tf * 100) + '%' : '—'}</td>
+        <td class="num" style="color:${x.prejuizo ? 'var(--red)' : 'inherit'}">${BRL(x.prejuizo)}</td><td class="num" style="color:${x.recuperado ? '#22c55e' : 'inherit'}">${BRL(x.recuperado)}</td></tr>`).join('')}</tbody></table>`;
     const ps = r.por_situacao || [];
     const tot = ps.reduce((t, x) => ({ n: t.n + x.ocorrencias, p: t.p + x.prejuizo, r: t.r + x.recuperado }), { n: 0, p: 0, r: 0 });
     document.getElementById('pvPorSit').innerHTML = !ps.length ? '<div class="pv-ajuda">Nenhuma ocorrência no período.</div>' : `<table class="pv-mini ss-linhas">
@@ -860,7 +872,7 @@
     document.getElementById('pvPrazos').innerHTML = !pz.length ? `<div class="pv-ajuda">${q ? 'Nenhum pedido encontrado nesta lista.' : 'Nenhuma ocorrência em análise. ✅'}</div>` : `<table class="pv-mini ss-linhas">
       <thead><tr><th>Pedido</th><th>Status</th><th>Prazo</th><th>Checklist</th></tr></thead><tbody>
       ${pz.map((o) => `<tr${notaAttr(o)} class="${o.prazo && ['vencido', 'urgente'].includes(o.prazo.nivel) ? 'urgente' : ''}" style="cursor:pointer" onclick="ProvasDev.abrir(${o.id})">
-        <td><code>${esc(o.order_id)}</code>${btnCopiar(o.order_id)}${notaIco(o)}${lojaTag(o.loja)}<span class="pv-mot trunc" style="max-width:200px">${esc(o.titulo || '')}</span></td><td>${chip(o.status, o.situacao_label)}</td>
+        <td><code>${esc(o.order_id)}</code>${btnCopiar(o.order_id)}${notaIco(o)}${fullTag(o)}${lojaTag(o.loja)}<span class="pv-mot trunc" style="max-width:200px">${esc(o.titulo || '')}</span></td><td>${chip(o.status, o.situacao_label)}</td>
         <td>${prazoBadge(o.prazo)}${o.prazo ? `<span class="pv-mot">${new Date(o.prazo.prazo).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span>` : '<span class="pv-mot">sem prazo</span>'}</td>
         <td>${ckBadge(o.checklist)}</td></tr>`).join('')}</tbody></table>`;
     const sp = (p.sem_prova_com_prazo || []).filter(bate);
@@ -868,7 +880,7 @@
     if (sub) sub.textContent = q ? `${pz.length + sp.length} encontrado(s)` : '';
     document.getElementById('pvSemProvaPrazo').innerHTML = !sp.length ? `<div class="pv-ajuda">${q ? 'Nenhum pedido encontrado nesta lista.' : 'Nenhuma reclamação aberta com prazo sem prova. ✅'}</div>` : `<table class="pv-mini ss-linhas">
       <thead><tr><th>Pedido</th><th>Prazo</th><th></th></tr></thead><tbody>
-      ${sp.map((r) => `<tr class="${r.prazo && ['vencido', 'urgente'].includes(r.prazo.nivel) ? 'urgente' : ''}"><td><code>${esc(r.order_id)}</code>${btnCopiar(r.order_id)}${lojaTag(r.loja)}<span class="pv-mot trunc" style="max-width:220px" title="${esc(r.titulo || '')}">${esc(r.titulo || '')} · ${esc(r.motivo || '')}</span></td>
+      ${sp.map((r) => `<tr class="${r.prazo && ['vencido', 'urgente'].includes(r.prazo.nivel) ? 'urgente' : ''}"><td><code>${esc(r.order_id)}</code>${btnCopiar(r.order_id)}${fullTag(r)}${lojaTag(r.loja)}<span class="pv-mot trunc" style="max-width:220px" title="${esc(r.titulo || '')}">${esc(r.titulo || '')} · ${esc(r.motivo || '')}</span></td>
         <td>${prazoBadge(r.prazo)}</td><td><button class="pv-btn pri ss-press" style="padding:5px 10px;min-height:34px;font-size:.76rem" onclick="${r.prova_id ? `ProvasDev.abrir(${r.prova_id})` : `ProvasDev.documentar('${esc(r.order_id)}')`}" title="${r.prova_id ? 'Ocorrência já aberta pelo sistema — completar a prova' : 'Abrir ocorrência'}"><i class="fas fa-plus"></i> Documentar</button></td></tr>`).join('')}</tbody></table>`;
   }
 
@@ -909,7 +921,7 @@
         const urg = o.prazo && ['vencido', 'urgente'].includes(o.prazo.nivel);
         return `<tr${notaAttr(o)} class="${sel ? 'sel' : ''} ${urg ? 'urgente' : ''}" style="--ss-linha-cor:${(ST[o.status] || {}).cor || 'var(--primary)'};cursor:pointer" onclick="ProvasDev.abrir(${o.id}, event)">
           <td onclick="event.stopPropagation()"><input type="checkbox" ${sel ? 'checked' : ''} onchange="ProvasDev.marcar('${o.id}', this.checked)" aria-label="Marcar pedido ${esc(o.order_id)}"></td>
-          <td><code>${esc(o.order_id)}</code>${btnCopiar(o.order_id)}${notaIco(o)}<span class="pv-mot">${esc(o.loja || '—')} · ${dataBR(o.data_ocorrencia)}</span>${o.reincidencia_comprador ? `<span class="pv-mot" style="color:#f59e0b" title="Este comprador tem outras devoluções"><i class="fas fa-repeat"></i> reincidente (${o.reincidencia_comprador})</span>` : ''}</td>
+          <td><code>${esc(o.order_id)}</code>${btnCopiar(o.order_id)}${notaIco(o)}${fullTag(o)}<span class="pv-mot">${esc(o.loja || '—')} · ${dataBR(o.data_ocorrencia)}</span>${o.reincidencia_comprador ? `<span class="pv-mot" style="color:#f59e0b" title="Este comprador tem outras devoluções"><i class="fas fa-repeat"></i> reincidente (${o.reincidencia_comprador})</span>` : ''}</td>
           <td><div class="pv-anun">${o.capa ? `<img class="pv-capa" loading="lazy" src="${DB.anexoProvaUrl(o.capa)}" alt="">` : ''}<div style="min-width:0"><div class="pv-tit" title="${esc(o.titulo || '')}">${esc(o.titulo || '—')}</div><span class="pv-mot">${esc(o.motivo_label || 'sem motivo')}${o.sku ? ` · SKU ${esc(o.sku)}` : ''}</span></div></div></td>
           <td>${chip(o.status, o.situacao_label)}${o.aguardando_intervencao ? ' <span class="pv-chip" style="--c:#94a3b8" title="Criada pelo sistema a partir da reclamação — ninguém mexeu ainda"><i class="fas fa-robot"></i>aguardando você</span>' : ''}${o.ml_resultado && !FECHADOS.includes(o.status) ? ` <span class="pv-chip" style="--c:#22c55e" title="${esc(o.ml_resultado.explicacao)}"><i class="fas fa-flag-checkered"></i>ML encerrou</span>` : ''}${o.afetou_reputacao === 'sim' ? ' <span class="pv-chip" style="--c:#ef4444" title="Afetou a reputação"><i class="fas fa-star-half-stroke"></i>reputação</span>' : ''}</td>
           <td>${prazoBadge(o.prazo)}</td><td>${ckBadge(o.checklist)}</td>
@@ -936,7 +948,7 @@
     corpo.innerHTML = !it.length ? '<tr><td colspan="5" class="pv-vazio">Nenhum produto aguardando devolução. ✅</td></tr>' : it.map((o) => {
       const d = diasDesde(o.aguardando_desde), cor = d == null ? '#64748b' : d >= 15 ? '#ef4444' : d >= 7 ? '#f59e0b' : '#0ea5e9';
       return `<tr${notaAttr(o)} style="--ss-linha-cor:#0ea5e9;cursor:pointer" data-ag="${o.id}" onclick="ProvasDev.abrir(${o.id}, event)">
-        <td><code>${esc(o.order_id)}</code>${btnCopiar(o.order_id)}${notaIco(o)}<span class="pv-mot">${esc(o.loja || '—')} · ${dataBR(o.data_ocorrencia)}</span></td>
+        <td><code>${esc(o.order_id)}</code>${btnCopiar(o.order_id)}${notaIco(o)}${fullTag(o)}<span class="pv-mot">${esc(o.loja || '—')} · ${dataBR(o.data_ocorrencia)}</span></td>
         <td><div class="pv-anun">${o.capa ? `<img class="pv-capa" loading="lazy" src="${DB.anexoProvaUrl(o.capa)}" alt="">` : ''}<div style="min-width:0"><div class="pv-tit" title="${esc(o.titulo || '')}">${esc(o.titulo || '—')}</div><span class="pv-mot">${esc(o.motivo_label || 'sem motivo')}</span></div></div></td>
         <td><span class="pv-prazo" style="--c:${cor}" title="Desde ${dataBR(o.aguardando_desde)}"><i class="fas fa-truck-fast"></i>${d == null ? '—' : d === 0 ? 'hoje' : d + ' dia' + (d > 1 ? 's' : '')}</span></td>
         <td>${dataBR(o.aguardando_desde)}</td>
@@ -962,7 +974,7 @@
     document.getElementById('pvFinSub').textContent = `· ${it.length} no período · prejuízo ${BRL(prej)} · recuperado ${BRL(rec)}`;
     corpo.innerHTML = !it.length ? '<tr><td colspan="8" class="pv-vazio">Nenhuma ocorrência finalizada no período.</td></tr>' : it.map((o) => `
       <tr${notaAttr(o)} style="--ss-linha-cor:${(ST[o.status] || {}).cor || 'var(--primary)'};cursor:pointer" onclick="ProvasDev.abrir(${o.id}, event)">
-        <td><code>${esc(o.order_id)}</code>${btnCopiar(o.order_id)}${notaIco(o)}<span class="pv-mot">${esc(o.loja || '—')} · ${dataBR(o.data_ocorrencia)}</span></td>
+        <td><code>${esc(o.order_id)}</code>${btnCopiar(o.order_id)}${notaIco(o)}${fullTag(o)}<span class="pv-mot">${esc(o.loja || '—')} · ${dataBR(o.data_ocorrencia)}</span></td>
         <td><div class="pv-anun">${o.capa ? `<img class="pv-capa" loading="lazy" src="${DB.anexoProvaUrl(o.capa)}" alt="">` : ''}<div style="min-width:0"><div class="pv-tit" title="${esc(o.titulo || '')}">${esc(o.titulo || '—')}</div><span class="pv-mot">${esc(o.motivo_label || 'sem motivo')}</span></div></div></td>
         <td>${chip(o.status, o.situacao_label)}${o.afetou_reputacao === 'sim' ? ' <span class="pv-chip" style="--c:#ef4444"><i class="fas fa-star-half-stroke"></i>reputação</span>' : ''}</td>
         <td>${dataBR(o.data_conclusao)}</td>
@@ -981,7 +993,7 @@
     document.getElementById('pvIaSub').textContent = `· ${abertas.length} no período`;
     corpo.innerHTML = !abertas.length ? '<tr><td colspan="7" class="pv-vazio">Nenhuma ocorrência aberta no período.</td></tr>' : abertas.map((o) => `
       <tr${notaAttr(o)} style="--ss-linha-cor:#a855f7;cursor:pointer" onclick="ProvasDev.abrirIa(${o.id})">
-        <td><code>${esc(o.order_id)}</code>${btnCopiar(o.order_id)}${notaIco(o)}${lojaTag(o.loja)}</td>
+        <td><code>${esc(o.order_id)}</code>${btnCopiar(o.order_id)}${notaIco(o)}${fullTag(o)}${lojaTag(o.loja)}</td>
         <td><div class="pv-tit" style="max-width:260px" title="${esc(o.titulo || '')}">${esc(o.titulo || '—')}</div><span class="pv-mot">${esc(o.motivo_label || 'sem motivo')}</span></td>
         <td>${chip(o.status, o.situacao_label)}</td><td>${prazoBadge(o.prazo)}</td><td>${ckBadge(o.checklist)}</td>
         <td>${o.ia_prob != null ? `<b style="color:${probCor(o.ia_prob)}">${o.ia_prob}%</b><span class="pv-mot">${new Date(o.ia_em).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span>` : '<span class="pv-ajuda">nunca analisada</span>'}</td>
@@ -997,6 +1009,10 @@
         <div class="pv-g2">
           ${campo('pvPedido', 'Número do pedido (ou do pacote)', `<div style="display:flex;gap:6px"><input id="pvPedido" value="${esc(o.order_id || '')}" placeholder="2000019905878288" style="flex:1" onkeydown="if(event.key==='Enter'){event.preventDefault();ProvasDev.buscarPedido()}"><button type="button" class="pv-btn ss-press" onclick="ProvasDev.buscarPedido()" title="Preencher loja e título pelo pedido"><i class="fas fa-magnifying-glass"></i></button></div>`)}
           ${campo('pvLoja', 'Loja', `<select id="pvLoja"><option value="">—</option>${lojas}</select>`)}
+          ${campo('pvFull', 'Venda Full?', `<select id="pvFull">
+            <option value="" ${!o.full_manual ? 'selected' : ''}>Automático — ${o.id ? (o.full_auto ? 'pedido é FULL' : 'pedido não é Full') : 'pela logística do pedido'}</option>
+            <option value="sim" ${o.full_manual === 'sim' ? 'selected' : ''}>Sim — é FULL</option>
+            <option value="nao" ${o.full_manual === 'nao' ? 'selected' : ''}>Não é Full</option></select>`, 'Vem sozinho do pedido; mude só se estiver errado.')}
         </div>
         <div id="pvAuto" class="pv-auto">${o.claim_id ? `Reclamação ${esc(o.claim_id)}` : ''}${o.sku ? ` · SKU ${esc(o.sku)}` : ''}${o.comprador ? ` · comprador ${esc(o.comprador)}` : ''}</div>
         ${o.reincidencia_comprador ? `<div class="pv-alerta am"><i class="fas fa-repeat"></i><div><b>Comprador reincidente:</b> ${o.reincidencia_comprador} outra(s) devolução(ões) deste comprador. Vale citar na contestação.</div></div>` : ''}
@@ -1066,7 +1082,7 @@
     const d = document.getElementById('pvDrawer'), f = document.getElementById('pvFundo');
     d.innerHTML = `
       <div class="pv-dh"><i class="fas fa-folder-open" style="color:var(--primary)"></i><h3>${o.id ? `Pedido ${esc(o.order_id)} ${btnCopiar(o.order_id)}` : 'Nova ocorrência'}</h3>
-        ${o.id ? chip(o.status, o.situacao_label) : ''}<button class="pv-x" onclick="ProvasDev.fechar()" title="Fechar (Esc)"><i class="fas fa-xmark"></i></button></div>
+        ${fullTag(o)}${o.id ? chip(o.status, o.situacao_label) : ''}<button class="pv-x" onclick="ProvasDev.fechar()" title="Fechar (Esc)"><i class="fas fa-xmark"></i></button></div>
       <div class="pv-db">${bannerResultadoMl(o)}<div class="pv-bloco" id="pvCkBox"></div>${o.id ? '<div class="pv-bloco pv-ia" id="pvIaBox"></div>' : ''}${formHtml(o)}</div>
       <div class="pv-df">
         <button class="pv-btn pri alvo-fitts ss-press" id="pvSalvar" onclick="ProvasDev.salvar()"><i class="fas fa-floppy-disk ss-sec"></i> Salvar</button>
@@ -1379,6 +1395,7 @@
       prejuizo: num('pvPrejuizo'), valor_recuperado: num('pvRecuperado'),
       data_conclusao: UX.data(document.getElementById('pvConclusao').value) || null,
       afetou_reputacao: document.getElementById('pvReputacao').value || '',
+      full_manual: document.getElementById('pvFull').value || '',
     };
     // Checklist antes de finalizar: avisa na hora (o servidor confere de novo)
     const ck = checklistForm();

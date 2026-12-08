@@ -549,7 +549,7 @@ Lê só o banco. O detalhe está em `devolucao-provas.md`.
 | `GET /situacoes` / `POST /situacoes` | Status personalizados `{chave: {label, status_base}}`; POST `{label (3–30), status_base}` |
 | `GET /motivos` | Lista de motivos ativos `{chave: label}` |
 | `GET /:id/ia` | Últimas 5 análises da IA + `configurada` (se há `ANTHROPIC_API_KEY`) |
-| `GET /relatorios` | Fase 4: `mensal` (12 meses), `comparativo` (mês atual × anterior, com `variacao_pct`) e `reincidencia` (`compradores`, `anuncios`) e `por_situacao` (`situacao`, `status`, `label`, `base_label`, `ocorrencias`, `prejuizo`, `recuperado` — pela data da ocorrência). Filtros: período e loja |
+| `GET /relatorios` | Fase 4: `mensal` (12 meses), `comparativo` (mês atual × anterior, com `variacao_pct`) e `reincidencia` (`compradores`, `anuncios`) `por_full` (`full`, `ocorrencias`, `prejuizo`, `recuperado`) e `por_situacao` (`situacao`, `status`, `label`, `base_label`, `ocorrencias`, `prejuizo`, `recuperado` — pela data da ocorrência). Filtros: período e loja |
 | `GET /excel` | Fase 4: planilha `.xlsx` com 7 abas. Mesmos filtros da lista |
 | `GET /:id/historico` | Histórico da ocorrência |
 | `GET /pdf` | PDF em lote, com os mesmos filtros da lista |

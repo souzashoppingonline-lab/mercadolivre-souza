@@ -108,6 +108,9 @@ function normalizarProva(body = {}, anterior = null, hoje = hojeSP(), motivos = 
   if (link && !/^https?:\/\//i.test(link)) throw new ProvaInvalida('o link do vídeo precisa começar com http:// ou https://');
 
   const rep = body.afetou_reputacao !== undefined ? body.afetou_reputacao : anterior && anterior.afetou_reputacao;
+  // Full (v155): '' / null = automático (logística do pedido); 'sim' / 'nao' = escolhido à mão.
+  const fullM = body.full_manual !== undefined ? (body.full_manual || null) : (anterior && anterior.full_manual) || null;
+  if (fullM && !['sim', 'nao'].includes(fullM)) throw new ProvaInvalida('Full: use sim, não ou automático');
   if (rep && !['sim', 'nao'].includes(rep)) throw new ProvaInvalida('"afetou a reputação" deve ser sim, não ou em branco');
   const motivo = body.motivo !== undefined ? (body.motivo || null) : anterior ? anterior.motivo : null;
   if (motivo && !motivos[motivo]) throw new ProvaInvalida(`motivo inválido: ${motivo}`);
@@ -142,6 +145,7 @@ function normalizarProva(body = {}, anterior = null, hoje = hojeSP(), motivos = 
     contestacao_em: contestacaoEm,
     aguardando_desde: aguardandoDesde,
     afetou_reputacao: rep || null,
+    full_manual: fullM,
     motivo,
     prazo_contestacao: prazo,
   };

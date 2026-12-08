@@ -1023,4 +1023,5 @@ Status personalizados. Colunas:
 - 7º status base `aguardando_devolucao` (CHECK de `devolucao_provas.status` e de `devolucao_situacoes.status_base` recriados com ele).
 - Situações novas: `aguardando_devolucao` "Aguardando devolução" e `produto_recebido` "Produto recebido" (→ devolução concluída).
 - v154: situação `recebido_com_prejuizo` "Recebido com prejuízo" (→ prejuízo confirmado).
+- v155: `full_manual TEXT` ('sim'/'nao'; NULL = automático). Venda Full efetiva = `full_manual` ou, sem ele, `orders.shipping_type LIKE '%fulfillment%'` (calculado na leitura: `is_full`, `full_auto`).
 - `aguardando_desde DATE`: dia em que entrou em aguardando devolução (preenchido pela regra; fica como histórico).

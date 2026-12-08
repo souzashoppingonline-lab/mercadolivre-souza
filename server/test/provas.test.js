@@ -321,3 +321,11 @@ test('aguardando devolução (v153): marca o dia em que entrou, não fecha, e ma
   const f = normalizarProva({ status: 'devolucao_concluida' }, { ...n, aguardando_desde: '2026-12-03' }, hoje);
   assert.equal(f.data_conclusao, hoje); assert.equal(f.aguardando_desde, '2026-12-03', 'fica como histórico');
 });
+
+test('venda Full (v155): automático por padrão; sim/não à mão; valor inválido recusa', () => {
+  assert.equal(normalizarProva({ order_id: '1' }, null, '2026-12-08').full_manual, null, 'automático');
+  assert.equal(normalizarProva({ order_id: '1', full_manual: 'sim' }, null, '2026-12-08').full_manual, 'sim');
+  assert.equal(normalizarProva({ o_que_houve: 'x' }, { order_id: '1', full_manual: 'nao', data_ocorrencia: '2026-12-01' }, '2026-12-08').full_manual, 'nao', 'mantém ao editar');
+  assert.equal(normalizarProva({ full_manual: '' }, { order_id: '1', full_manual: 'sim', data_ocorrencia: '2026-12-01' }, '2026-12-08').full_manual, null, 'volta ao automático');
+  assert.throws(() => normalizarProva({ order_id: '1', full_manual: 'talvez' }, null, '2026-12-08'), /Full/);
+});

@@ -335,8 +335,11 @@ router.get('/buscar-pedido/:num', async (req, res) => {
 });
 
 // ── Lista ────────────────────────────────────────────────────────────────────────────────────────────
+// Venda Full (v155): a escolha à mão vale; sem ela, a logística do pedido (orders.shipping_type = fulfillment).
+const SQL_FULL_AUTO = `(SELECT lower(COALESCE(ofu.shipping_type, '')) LIKE '%fulfillment%' FROM orders ofu WHERE ofu.ml_id = pv.order_id LIMIT 1)`;
+const SQL_FULL = `(CASE WHEN pv.full_manual IS NOT NULL THEN pv.full_manual = 'sim' ELSE COALESCE(${SQL_FULL_AUTO}, false) END)`;
 const SELECT_LISTA = `
-  SELECT pv.*, s.nickname AS loja, ${PRAZO_EFETIVO} AS prazo_efetivo,
+  SELECT pv.*, s.nickname AS loja, ${PRAZO_EFETIVO} AS prazo_efetivo, ${SQL_FULL} AS is_full, COALESCE(${SQL_FULL_AUTO}, false) AS full_auto,
          COALESCE(a.fotos, 0) AS fotos, COALESCE(a.videos, 0) AS videos, COALESCE(a.documentos, 0) AS documentos, a.capa,
          (SELECT count(*)::int FROM returns rr JOIN orders oo ON oo.ml_id = rr.order_id
            WHERE pv.comprador IS NOT NULL AND oo.buyer_nickname = pv.comprador AND rr.order_id <> pv.order_id) AS reincidencia_comprador,
@@ -376,6 +379,7 @@ router.get('/pendencias', async (req, res) => {
                     FROM devolucao_provas WHERE apagado_em IS NULL`),
       pool.query(`SELECT * FROM (
                     SELECT r.order_id, r.claim_id, COALESCE(o.title, r.title) AS titulo, s.nickname AS loja, r.amount,
+                           lower(COALESCE(o.shipping_type, '')) LIKE '%fulfillment%' AS is_full,
                            COALESCE(cr.detail, r.reason) AS motivo, ${prazoMl('r.claim_id')} AS prazo_ml,
                            (SELECT pv.id FROM devolucao_provas pv WHERE pv.order_id = r.order_id AND pv.apagado_em IS NULL LIMIT 1) AS prova_id
                       FROM returns r LEFT JOIN orders o ON o.ml_id = r.order_id
@@ -399,7 +403,7 @@ router.get('/pendencias', async (req, res) => {
       // prazos (08/12/2026): só as "em análise" (com ou sem prazo), da mais urgente — etapa de fazer as provas. Prova pronta
       // (prova finalizada / contestação aberta) sai daqui e fica na aba "Prova / abrir chamado" (atendimento humano).
       prazos: lista.filter((p) => p.status === 'em_analise').sort((a, b) => (a.prazo ? a.prazo.dias : 1e9) - (b.prazo ? b.prazo.dias : 1e9)).slice(0, 100)
-        .map((p) => ({ id: p.id, order_id: p.order_id, loja: p.loja, titulo: p.titulo, status: p.status, situacao_label: p.situacao_label, prazo: p.prazo, checklist: p.checklist, anotacoes_internas: p.anotacoes_internas })),
+        .map((p) => ({ id: p.id, order_id: p.order_id, loja: p.loja, titulo: p.titulo, status: p.status, situacao_label: p.situacao_label, prazo: p.prazo, checklist: p.checklist, anotacoes_internas: p.anotacoes_internas, is_full: p.is_full })),
       sem_prova_com_prazo: semProvaComPrazo,
       sem_prova_urgentes: semProvaComPrazo.filter((r) => r.prazo && ['vencido', 'urgente'].includes(r.prazo.nivel)).length,
     });
@@ -551,6 +555,16 @@ async function reincidencia(q) {
   return { compradores: compr.rows.map((r) => ({ ...r, pedidos: (r.pedidos || []).slice(0, 5) })), anuncios: anun.rows };
 }
 
+// Full × não Full no período (v155) — mesma base do "Por status".
+async function porFull(q) {
+  const { where, params } = filtro({ de: q.de, ate: q.ate, store_id: q.store_id });
+  const { rows } = await pool.query(
+    `SELECT ${SQL_FULL} AS full, count(*)::int AS ocorrencias,
+            COALESCE(sum(pv.prejuizo) FILTER (WHERE pv.status = 'prejuizo_confirmado'), 0)::float AS prejuizo,
+            COALESCE(sum(pv.valor_recuperado), 0)::float AS recuperado
+       FROM devolucao_provas pv ${where} GROUP BY 1 ORDER BY 1 DESC`, params);
+  return rows;
+}
 // Levantamento por status (inclui os personalizados) no período — ocorrências pela data da ocorrência (v152, 08/12).
 async function porSituacao(q) {
   const { where, params } = filtro({ de: q.de, ate: q.ate, store_id: q.store_id });
@@ -566,6 +580,7 @@ async function porSituacao(q) {
 router.get('/relatorios', async (req, res) => {
   try {
     const [mensal, reinc, porSit] = await Promise.all([comparativoMensal(req.query.ate, req.query.store_id), reincidencia(req.query), porSituacao(req.query)]);
+    const porFl = await porFull(req.query);
     const atual = mensal[mensal.length - 1], anterior = mensal[mensal.length - 2];
     const campos = ['devolucoes', 'ocorrencias', 'contestacoes', 'prejuizo', 'recuperado', 'saldo'];
     res.json({
@@ -574,6 +589,7 @@ router.get('/relatorios', async (req, res) => {
         itens: Object.fromEntries(campos.map((c) => [c, { atual: atual[c], anterior: anterior[c], variacao_pct: variacao(atual[c], anterior[c]) }])) },
       reincidencia: reinc,
       por_situacao: porSit,
+      por_full: porFl,
     });
   } catch (e) { erro(res, 'GET /relatorios', e); }
 });
@@ -590,7 +606,7 @@ router.get('/excel', async (req, res) => {
     const n = (v) => (v == null || v === '' ? null : Number(v));
     const dataBR = (d) => (d ? `${String(d).slice(8, 10)}/${String(d).slice(5, 7)}/${String(d).slice(0, 4)}` : '');
     const ocorr = itens.map((p) => ({
-      'Pedido': p.order_id, 'Loja': p.loja || '', 'Anúncio': p.item_id || '', 'SKU': p.sku || '', 'Título': p.titulo || '',
+      'Pedido': p.order_id, 'Loja': p.loja || '', 'Full': p.is_full ? 'FULL' : '', 'Anúncio': p.item_id || '', 'SKU': p.sku || '', 'Título': p.titulo || '',
       'Comprador': p.comprador || '', 'Reclamação': p.claim_id || '', 'Motivo': p.motivo_label || '', 'Status': p.situacao_label || (STATUS[p.status] || {}).label || p.status,
       'Status base': (STATUS[p.status] || {}).label || p.status,
       'Data da ocorrência': dataBR(p.data_ocorrencia), 'Contestação aberta em': dataBR(p.contestacao_em), 'Data de conclusão': dataBR(p.data_conclusao),
@@ -623,6 +639,8 @@ router.get('/excel', async (req, res) => {
       XLSX.utils.book_append_sheet(wb, ws, nome);
     };
     aba(ocorr, 'Ocorrências', [18, 20, 15, 14, 40, 16, 14, 26, 20, 12, 12, 12, 18, 8, 12, 12, 10, 9, 40, 6, 6, 6, 30, 10, 14, 14, 60, 60]);
+    aba((await porFull(req.query)).map((x) => ({ Venda: x.full ? 'FULL' : 'Não Full', 'Ocorrências': x.ocorrencias, 'Prejuízo (R$)': x.prejuizo, 'Recuperado (R$)': x.recuperado })),
+      'Full', [14, 12, 14, 15]);
     aba(porSit.map((x) => ({ Status: x.label, 'Funciona como': x.base_label, 'Ocorrências': x.ocorrencias, 'Prejuízo (R$)': x.prejuizo, 'Recuperado (R$)': x.recuperado })),
       'Por status', [30, 22, 12, 14, 15]);
     aba(agrupar((p) => p.loja).map(({ Grupo, ...r }) => ({ Loja: Grupo, ...r })), 'Por loja', [24, 12, 14, 14, 22]);
@@ -647,7 +665,7 @@ const hojeSPData = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Ame
 // ── PDF de várias ocorrências (filtro de período/loja/status): cada uma começa em página nova ─────────
 async function carregarCompletas(where, params) {
   const { rows: provas } = await pool.query(
-    `SELECT pv.*, s.nickname AS loja FROM devolucao_provas pv LEFT JOIN stores s ON s.id = pv.store_id ${where}
+    `SELECT pv.*, s.nickname AS loja, ${SQL_FULL} AS is_full FROM devolucao_provas pv LEFT JOIN stores s ON s.id = pv.store_id ${where}
       ORDER BY pv.data_ocorrencia, pv.id LIMIT 200`, params);
   if (!provas.length) return [];
   const { rows: anexos } = await pool.query(
@@ -801,10 +819,10 @@ async function completarDoPedido(client, dados) {
 }
 
 const COLS = ['return_id', 'store_id', 'order_id', 'claim_id', 'item_id', 'sku', 'comprador', 'titulo', 'motivo', 'contra_prova', 'o_que_houve', 'anotacoes_internas', 'situacao',
-  'video_link', 'status', 'prejuizo', 'valor_recuperado', 'data_ocorrencia', 'data_conclusao', 'prazo_contestacao', 'contestacao_em', 'aguardando_desde', 'afetou_reputacao'];
+  'video_link', 'status', 'prejuizo', 'valor_recuperado', 'data_ocorrencia', 'data_conclusao', 'prazo_contestacao', 'contestacao_em', 'aguardando_desde', 'afetou_reputacao', 'full_manual'];
 // Campos que entram na auditoria (os automáticos do pedido ficam de fora — não são escolha do usuário).
 const AUDITADOS = ['order_id', 'store_id', 'titulo', 'motivo', 'contra_prova', 'o_que_houve', 'anotacoes_internas', 'video_link', 'prejuizo', 'valor_recuperado',
-  'data_ocorrencia', 'data_conclusao', 'prazo_contestacao', 'afetou_reputacao'];
+  'data_ocorrencia', 'data_conclusao', 'prazo_contestacao', 'afetou_reputacao', 'full_manual'];
 const TEXTO_LONGO = ['contra_prova', 'o_que_houve', 'anotacoes_internas'];
 const resumoAuditoria = (dif) => Object.fromEntries(Object.entries(dif).map(([k, [a, d]]) =>
   [k, TEXTO_LONGO.includes(k) ? [a ? `${String(a).slice(0, 120)}${String(a).length > 120 ? '…' : ''}` : null, d ? `${String(d).slice(0, 120)}${String(d).length > 120 ? '…' : ''}` : null] : [a, d]]));

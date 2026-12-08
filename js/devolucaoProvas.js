@@ -192,6 +192,7 @@
       .pv-novo-motivo.pv-novo-sit{flex-wrap:wrap}.pv-novo-motivo.pv-novo-sit input{flex:1 1 calc(100% - 60px)}.pv-novo-motivo.pv-novo-sit select{flex:1 1 100%;min-width:0}
       .pv-novo-motivo input{flex:1;min-width:0}
       .pv-st{max-width:150px;font-size:.68rem;padding:2px 8px;position:relative;vertical-align:middle}
+      #pvPorSit .pv-st{max-width:none}
       .pv-st .tx{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
       .pv-st:hover{z-index:5}
       .pv-st:hover::after{content:attr(data-dica);position:absolute;left:0;bottom:calc(100% + 6px);background:#0b0f14;color:#e6edf3;border:1px solid color-mix(in srgb,var(--c) 60%,transparent);
@@ -298,8 +299,7 @@
 
       <section class="pv-sec" data-sec="provas" hidden>
         <div class="pv-barra">
-          <select id="pvStatusF" onchange="ProvasDev.filtrar()"><option value="">Todos os status</option>
-            ${Object.entries(ST).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('')}</select>
+          <select id="pvStatusF" onchange="ProvasDev.filtrar()" title="Filtra por status — inclui os personalizados"><option value="">Todos os status</option></select>
           <select id="pvMotivoF" onchange="ProvasDev.filtrar()"><option value="">Todos os motivos</option></select>
           <select id="pvPendF" onchange="ProvasDev.filtrar()"><option value="">Todas</option><option value="incompletas">Provas incompletas</option>
             <option value="urgentes">Prazo próximo / vencido</option><option value="aguardando">Aguardando resultado</option><option value="prejuizo_sem_contestacao">Prejuízo sem contestação</option><option value="encerradas_ml">Encerradas no ML (confirmar)</option><option value="aguardando_voce">Criadas pelo sistema — sem prova</option></select>
@@ -322,6 +322,7 @@
 
       <section class="pv-sec" data-sec="finalizados" hidden>
         <div class="pv-barra">
+          <select id="pvFinStatusF" onchange="ProvasDev.filtrar()" title="Status final"><option value="">Todos os status finais</option></select>
           <input type="search" id="pvFinBusca" placeholder="Pedido, SKU, anúncio, comprador…" style="min-width:220px;flex:1" oninput="ProvasDev.buscar()">
           <button class="pv-btn alvo-fitts ss-press" onclick="ProvasDev.pdfFinalizados()"><i class="fas fa-file-arrow-down"></i> PDF dos finalizados</button>
         </div>
@@ -388,6 +389,7 @@
         </div>
         <h4 class="pv-h4" id="pvCompTit"><i class="fas fa-scale-balanced"></i> Comparativo mensal</h4>
         <div class="pv-kpis" id="pvComp"></div>
+        <div class="card ss-pop" style="padding:14px 16px;margin-bottom:14px"><h4 class="pv-h4"><i class="fas fa-tags"></i> Por status <small class="pv-ajuda" id="pvPorSitSub">no período escolhido — levantamento do mês</small></h4><div id="pvPorSit"></div></div>
         <div class="card ss-pop" style="padding:14px 16px;margin-bottom:14px"><h4 class="pv-h4"><i class="fas fa-calendar-days"></i> Mês a mês (12 meses)</h4><div id="pvMesAMes"></div></div>
         <div class="pv-duas">
           <div class="card ss-pop" style="padding:14px 16px"><h4 class="pv-h4"><i class="fas fa-user-clock" style="color:#f59e0b"></i> Compradores reincidentes <small class="pv-ajuda">2+ devoluções no período</small></h4><div id="pvReincCompr"></div></div>
@@ -422,8 +424,27 @@
     document.querySelectorAll('.pv-per').forEach((b) => b.classList.toggle('on', b.dataset.per === chave));
   }
   const val = (id) => (document.getElementById(id) || {}).value || '';
-  const params = () => ({ de: S.filtros.de, ate: S.filtros.ate, store_id: val('pvLojaF'), status: val('pvStatusF'), motivo: val('pvMotivoF'),
+  // Filtro de status: valor "k" = status base (todos os nomes que funcionam como ele); "sit:chave" = um status personalizado.
+  const filtroStatus = (v) => (v.startsWith('sit:') ? { situacao: v.slice(4), status: (SITUACOES[v.slice(4)] || {}).status_base || '' } : { status: v, situacao: '' });
+  const params = () => ({ de: S.filtros.de, ate: S.filtros.ate, store_id: val('pvLojaF'), ...filtroStatus(val('pvStatusF')), motivo: val('pvMotivoF'),
     pendencia: val('pvPendF'), q: val('pvBusca').trim() });
+
+  // Preenche os selects de status: um grupo por status base ("todos") + cada status personalizado dele.
+  function atualizarFiltroStatus() {
+    const monta = (id, bases, todos) => {
+      const f = document.getElementById(id); if (!f) return;
+      const v = f.value;
+      f.innerHTML = `<option value="">${todos}</option>` + bases.map((k) => {
+        const extras = Object.entries(SITUACOES).filter(([c, x]) => x.status_base === k && c !== k);
+        if (!extras.length) return `<option value="${k}">${esc(ST[k].label)}</option>`;
+        return `<optgroup label="${esc(ST[k].label)}"><option value="${k}">${esc(ST[k].label)} — todos</option>
+          ${extras.map(([c, x]) => `<option value="sit:${esc(c)}">${esc(x.label)}</option>`).join('')}</optgroup>`;
+      }).join('');
+      f.value = [...f.options].some((o) => o.value === v) ? v : '';
+    };
+    monta('pvStatusF', Object.keys(ST), 'Todos os status');
+    monta('pvFinStatusF', FECHADOS, 'Todos os status finais');
+  }
 
   function atualizarFiltroMotivo() {
     const f = document.getElementById('pvMotivoF'); if (!f) return;
@@ -448,7 +469,7 @@
     try {
       const r = await UX.aguardar(document.querySelector('#pvNovaSit .pri'), DB.criarSituacaoProva(nome, document.getElementById('pvNovaSitBase').value));
       if (r && r.error) throw new Error(r.error);
-      SITUACOES = r.situacoes;
+      SITUACOES = r.situacoes; atualizarFiltroStatus();
       const sel = document.getElementById('pvStatus');
       sel.innerHTML = opcoesSituacao(r.chave); sel.value = r.chave; S.sitAnterior = r.chave;
       document.getElementById('pvNovaSit').hidden = true; input.value = '';
@@ -501,12 +522,12 @@
       const per = { de: p.de, ate: p.ate, store_id: p.store_id };
       // Aba Provas = só abertas (a não ser que o filtro de status escolha um status de encerramento); Finalizados à parte.
       const fase = FECHADOS.includes(p.status) ? '' : 'abertas';
-      const pFin = { de: p.de, ate: p.ate, store_id: p.store_id, q: val('pvFinBusca').trim(), fase: 'finalizadas' };
+      const pFin = { de: p.de, ate: p.ate, store_id: p.store_id, q: val('pvFinBusca').trim(), ...filtroStatus(val('pvFinStatusF')), fase: 'finalizadas' };
       const [lista, ind, pend, rel, fin] = await Promise.all([DB.getProvas({ ...p, fase }), DB.getProvasIndicadores(per), DB.getProvasPendencias(), DB.getProvasRelatorios(per), DB.getProvas(pFin)]);
       S.finalizados = fin.itens || [];
       S.itens = lista.itens || []; S.ind = ind; S.pend = pend;
       if (lista.motivos) { MOTIVOS = lista.motivos; atualizarFiltroMotivo(); }
-      if (lista.situacoes) SITUACOES = lista.situacoes;
+      if (lista.situacoes) { SITUACOES = lista.situacoes; atualizarFiltroStatus(); }
       const ids = new Set(S.itens.map((i) => String(i.id)));
       [...S.sel].forEach((id) => { if (!ids.has(id)) S.sel.delete(id); });
       renderKpis(ind); renderGraficos(ind); renderTabela(); renderSexta(pend); renderPendencias(pend); renderControle(ind); renderPrejuizos(ind); renderRelatorios(rel); renderFinalizados();
@@ -722,6 +743,15 @@
       return `<div class="pv-kpi ss-pop"><div class="l">${l}</div><div class="v">${fmt(it.atual)}</div>
         <div class="s">antes ${fmt(it.anterior)} · <b style="color:${cor}">${igual ? '= igual' : `${sobe ? '▲' : '▼'} ${v == null ? 'novo' : String(Math.abs(v)).replace('.', ',') + '%'}`}</b></div></div>`;
     }).join('');
+    const ps = r.por_situacao || [];
+    const tot = ps.reduce((t, x) => ({ n: t.n + x.ocorrencias, p: t.p + x.prejuizo, r: t.r + x.recuperado }), { n: 0, p: 0, r: 0 });
+    document.getElementById('pvPorSit').innerHTML = !ps.length ? '<div class="pv-ajuda">Nenhuma ocorrência no período.</div>' : `<table class="pv-mini ss-linhas">
+      <thead><tr><th>Status</th><th>Funciona como</th><th class="num">Ocorrências</th><th class="num">% do total</th><th class="num">Prejuízo</th><th class="num">Recuperado</th></tr></thead><tbody>
+      ${ps.map((x) => `<tr style="--ss-linha-cor:${(ST[x.status] || {}).cor || 'var(--primary)'};cursor:pointer" title="Ver estas ocorrências" onclick="ProvasDev.irSituacao('${esc(x.situacao)}', '${x.status}')">
+        <td>${chip(x.status, x.label)}</td><td class="pv-ajuda">${esc(x.base_label)}</td><td class="num"><b>${x.ocorrencias}</b></td>
+        <td class="num">${tot.n ? Math.round(x.ocorrencias / tot.n * 100) + '%' : '—'}</td>
+        <td class="num" style="color:${x.prejuizo ? 'var(--red)' : 'inherit'}">${BRL(x.prejuizo)}</td><td class="num" style="color:${x.recuperado ? '#22c55e' : 'inherit'}">${BRL(x.recuperado)}</td></tr>`).join('')}
+      <tr style="font-weight:700"><td>Total</td><td></td><td class="num">${tot.n}</td><td class="num">100%</td><td class="num">${BRL(tot.p)}</td><td class="num">${BRL(tot.r)}</td></tr></tbody></table>`;
     const m = r.mensal || [];
     document.getElementById('pvMesAMes').innerHTML = `<table class="pv-mini ss-linhas"><thead><tr><th>Mês</th><th class="num">Devoluções ML</th><th class="num">Ocorrências</th><th class="num">% documentado</th>
       <th class="num">Contestações</th><th class="num">Prejuízo</th><th class="num">Recuperado</th><th class="num">Saldo</th><th>Índice</th></tr></thead><tbody>
@@ -1252,6 +1282,13 @@
     // Contador da aba (pendências) mesmo antes de abrir a aba
     async contarPendencias() { try { atualizarBadge(await DB.getProvasPendencias()); } catch (_) {} },
     irPendencia(k) { subaba('provas'); document.getElementById('pvPendF').value = k; document.getElementById('pvStatusF').value = ''; aplicarPeriodo('tudo'); recarregar(); },
+    irSituacao(sit, st) {
+      const fin = FECHADOS.includes(st), v = sit === st ? st : `sit:${sit}`;
+      subaba(fin ? 'finalizados' : 'provas');
+      document.getElementById(fin ? 'pvFinStatusF' : 'pvStatusF').value = v;
+      if (!fin) document.getElementById('pvPendF').value = '';
+      recarregar();
+    },
     irStatus(st) { subaba('provas'); document.getElementById('pvStatusF').value = st; document.getElementById('pvPendF').value = ''; aplicarPeriodo('tudo'); recarregar(); },
     pdfProntas() { location.href = DB.provasPdfUrl({ status: 'prova_finalizada' }); },
     documentar(orderId) { abrirDrawer({ status: 'em_analise', data_ocorrencia: hojeSP(), anexos: [], order_id: orderId }); buscarPedido(); },
@@ -1281,7 +1318,7 @@
     marcarFinalizadas() { S.itens.forEach((o) => o.status === 'prova_finalizada' && S.sel.add(String(o.id))); renderTabela(); },
     pdfSelecionadas() { if (S.sel.size) location.href = DB.provasPdfUrl({ ids: [...S.sel].join(',') }); },
     pdfPeriodo() { const p = params(); location.href = DB.provasPdfUrl({ ...p, fase: FECHADOS.includes(p.status) ? '' : 'abertas' }); },
-    pdfFinalizados() { const p = params(); location.href = DB.provasPdfUrl({ de: p.de, ate: p.ate, store_id: p.store_id, q: val('pvFinBusca').trim(), fase: 'finalizadas' }); },
+    pdfFinalizados() { const p = params(); location.href = DB.provasPdfUrl({ de: p.de, ate: p.ate, store_id: p.store_id, q: val('pvFinBusca').trim(), ...filtroStatus(val('pvFinStatusF')), fase: 'finalizadas' }); },
     // Excel: na aba Provas leva os filtros da lista; nas outras, só período e loja
     excel() { const p = params(); location.href = DB.provasExcelUrl(S.aba === 'provas' ? p : { de: p.de, ate: p.ate, store_id: p.store_id }); },
     nova() { abrirDrawer({ status: 'em_analise', data_ocorrencia: hojeSP(), anexos: [] }); },

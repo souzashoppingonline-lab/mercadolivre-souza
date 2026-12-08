@@ -44,6 +44,9 @@
   const opcoesMotivo = (atual) => `<option value="">— escolha —</option>${Object.entries(MOTIVOS).map(([k, v]) => `<option value="${esc(k)}" ${atual === k ? 'selected' : ''}>${esc(v)}</option>`).join('')}
     <option value="__novo__">+ Adicionar outro motivo…</option>`;
   // Botão de copiar o nº do pedido (pedido do usuário, 08/12/2026) — não abre a linha; feedback com squash + toast.
+  // Anotações internas no hover da linha (pedido do usuário 08/12/2026): data-nota na <tr> + cadeado ao lado do pedido.
+  const notaAttr = (o) => (o.anotacoes_internas && o.anotacoes_internas.trim() ? ` data-nota="${esc(o.anotacoes_internas.trim())}"` : '');
+  const notaIco = (o) => (o.anotacoes_internas && o.anotacoes_internas.trim() ? ' <i class="fas fa-lock pv-nota-ico" aria-label="Tem anotação interna"></i>' : '');
   const btnCopiar = (id) => `<button type="button" class="pv-copy alvo-amplo ss-press" title="Copiar nº do pedido" aria-label="Copiar pedido ${esc(id)}" onclick="event.stopPropagation();ProvasDev.copiarPedido('${esc(id)}', this)"><i class="far fa-copy"></i></button>`;
   // Loja em destaque nas listas de pedido (pedido do usuário: "tem que aparecer qual é a loja")
   const lojaTag = (l) => `<span class="pv-loja"><i class="fas fa-store"></i>${esc(l || 'loja ?')}</span>`;
@@ -197,7 +200,10 @@
       #pvPorSit .pv-st{max-width:none}
       .pv-rec{display:flex;gap:6px;flex-wrap:wrap;align-items:center;justify-content:flex-end;white-space:normal}
       .pv-rec-valor{display:flex;gap:6px;align-items:center}.pv-rec-valor input{width:120px;min-height:44px;background:#0d1117;border:1px solid var(--border);color:var(--text);border-radius:10px;padding:0 10px;font:inherit}
-      .pv-seg{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+      .pv-nota-ico{color:#f59e0b;font-size:.72rem;margin-left:4px;vertical-align:middle}
+      .pv-nota-tip{position:fixed;z-index:1100;max-width:360px;padding:10px 12px;border-radius:12px;background:#1b2130;border:1px solid #f59e0b66;
+        box-shadow:0 12px 30px rgba(0,0,0,.45);color:var(--text);font-size:.8rem;line-height:1.4;white-space:pre-wrap;pointer-events:none}
+      .pv-nota-tip b{display:block;color:#f59e0b;font-size:.68rem;letter-spacing:.04em;text-transform:uppercase;margin-bottom:4px}display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
       .pv-seg button{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:8px 14px;border-radius:12px;border:1.5px solid var(--border);background:#161b23;color:var(--text-muted);font-weight:600;cursor:pointer}
       .pv-seg button i{color:var(--c)}
       .pv-seg button .n{background:color-mix(in srgb,var(--c) 22%,transparent);color:var(--text);border-radius:99px;padding:0 8px;font-size:.75rem}
@@ -289,6 +295,24 @@
     ['aguardando', 'fa-truck-ramp-box', 'Aguardando devolução'], ['finalizados', 'fa-flag-checkered', 'Finalizados'], ['prejuizos', 'fa-sack-dollar', 'Prejuízos'], ['anuncios', 'fa-rectangle-list', 'Anúncios'], ['relatorios', 'fa-chart-column', 'Relatórios'], ['pendencias', 'fa-hourglass-half', 'Pendências e prazos'],
     ['config', 'fa-gear', 'Configurações', 7],
   ];
+  // Tooltip das anotações internas: um só elemento, segue o mouse; aparece com ss-pop (sem atraso — Doherty)
+  function instalarNotaHover(raiz) {
+    let tip = null, linha = null;
+    const pos = (e) => { if (!tip) return; const w = tip.offsetWidth, h = tip.offsetHeight;
+      tip.style.left = Math.min(e.clientX + 16, innerWidth - w - 8) + 'px'; tip.style.top = (e.clientY + 18 + h > innerHeight ? e.clientY - h - 12 : e.clientY + 18) + 'px'; };
+    const some = () => { if (tip) tip.remove(); tip = null; linha = null; };
+    raiz.addEventListener('mouseover', (e) => {
+      const tr = e.target.closest('tr[data-nota]');
+      if (tr === linha) return; some(); if (!tr) return;
+      linha = tr; tip = document.createElement('div'); tip.className = 'pv-nota-tip ss-pop';
+      tip.innerHTML = '<b><i class="fas fa-lock"></i> Anotações internas</b>'; tip.appendChild(document.createTextNode(tr.dataset.nota));
+      document.body.appendChild(tip); pos(e);
+    });
+    raiz.addEventListener('mousemove', pos);
+    raiz.addEventListener('mouseleave', some);
+    window.addEventListener('scroll', some, { passive: true });
+  }
+
   function montar() {
     const raiz = document.getElementById('abaProvas');
     const periodos = [['semana', 'Esta semana'], ['semana_passada', 'Semana passada'], ['mes', 'Este mês'], ['90', '90 dias'], ['tudo', 'Tudo']]
@@ -432,6 +456,7 @@
 
       <div class="pv-fundo" id="pvFundo" hidden onclick="ProvasDev.fechar()"></div>
       <aside class="pv-drawer" id="pvDrawer" hidden aria-label="Ocorrência"></aside>`;
+    instalarNotaHover(raiz);
   }
   function fase(k, n, titulo, ic, itens) {
     return `<section class="pv-sec" data-sec="${k}" hidden><div class="pv-fase ss-pop"><i class="fas ${ic}" style="font-size:2rem;color:var(--primary)"></i>
@@ -822,7 +847,7 @@
     document.getElementById('pvPrazos').innerHTML = !pz.length ? '<div class="pv-ajuda">Nenhuma ocorrência aberta com prazo.</div>' : `<table class="pv-mini ss-linhas">
       <thead><tr><th>Pedido</th><th>Status</th><th>Prazo</th><th>Checklist</th></tr></thead><tbody>
       ${pz.map((o) => `<tr class="${['vencido', 'urgente'].includes(o.prazo.nivel) ? 'urgente' : ''}" style="cursor:pointer" onclick="ProvasDev.abrir(${o.id})">
-        <td><code>${esc(o.order_id)}</code>${btnCopiar(o.order_id)}${lojaTag(o.loja)}<span class="pv-mot trunc" style="max-width:200px">${esc(o.titulo || '')}</span></td><td>${chip(o.status, o.situacao_label)}</td>
+        <td><code>${esc(o.order_id)}</code>${btnCopiar(o.order_id)}${notaIco(o)}${lojaTag(o.loja)}<span class="pv-mot trunc" style="max-width:200px">${esc(o.titulo || '')}</span></td><td>${chip(o.status, o.situacao_label)}</td>
         <td>${prazoBadge(o.prazo)}<span class="pv-mot">${new Date(o.prazo.prazo).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span></td>
         <td>${ckBadge(o.checklist)}</td></tr>`).join('')}</tbody></table>`;
     const sp = p.sem_prova_com_prazo || [];
@@ -865,9 +890,9 @@
       corpo.innerHTML = S.itens.map((o) => {
         const sel = S.sel.has(String(o.id));
         const urg = o.prazo && ['vencido', 'urgente'].includes(o.prazo.nivel);
-        return `<tr class="${sel ? 'sel' : ''} ${urg ? 'urgente' : ''}" style="--ss-linha-cor:${(ST[o.status] || {}).cor || 'var(--primary)'};cursor:pointer" onclick="ProvasDev.abrir(${o.id}, event)">
+        return `<tr${notaAttr(o)} class="${sel ? 'sel' : ''} ${urg ? 'urgente' : ''}" style="--ss-linha-cor:${(ST[o.status] || {}).cor || 'var(--primary)'};cursor:pointer" onclick="ProvasDev.abrir(${o.id}, event)">
           <td onclick="event.stopPropagation()"><input type="checkbox" ${sel ? 'checked' : ''} onchange="ProvasDev.marcar('${o.id}', this.checked)" aria-label="Marcar pedido ${esc(o.order_id)}"></td>
-          <td><code>${esc(o.order_id)}</code>${btnCopiar(o.order_id)}<span class="pv-mot">${esc(o.loja || '—')} · ${dataBR(o.data_ocorrencia)}</span>${o.reincidencia_comprador ? `<span class="pv-mot" style="color:#f59e0b" title="Este comprador tem outras devoluções"><i class="fas fa-repeat"></i> reincidente (${o.reincidencia_comprador})</span>` : ''}</td>
+          <td><code>${esc(o.order_id)}</code>${btnCopiar(o.order_id)}${notaIco(o)}<span class="pv-mot">${esc(o.loja || '—')} · ${dataBR(o.data_ocorrencia)}</span>${o.reincidencia_comprador ? `<span class="pv-mot" style="color:#f59e0b" title="Este comprador tem outras devoluções"><i class="fas fa-repeat"></i> reincidente (${o.reincidencia_comprador})</span>` : ''}</td>
           <td><div class="pv-anun">${o.capa ? `<img class="pv-capa" loading="lazy" src="${DB.anexoProvaUrl(o.capa)}" alt="">` : ''}<div style="min-width:0"><div class="pv-tit" title="${esc(o.titulo || '')}">${esc(o.titulo || '—')}</div><span class="pv-mot">${esc(o.motivo_label || 'sem motivo')}${o.sku ? ` · SKU ${esc(o.sku)}` : ''}</span></div></div></td>
           <td>${chip(o.status, o.situacao_label)}${o.aguardando_intervencao ? ' <span class="pv-chip" style="--c:#94a3b8" title="Criada pelo sistema a partir da reclamação — ninguém mexeu ainda"><i class="fas fa-robot"></i>aguardando você</span>' : ''}${o.ml_resultado && !FECHADOS.includes(o.status) ? ` <span class="pv-chip" style="--c:#22c55e" title="${esc(o.ml_resultado.explicacao)}"><i class="fas fa-flag-checkered"></i>ML encerrou</span>` : ''}${o.afetou_reputacao === 'sim' ? ' <span class="pv-chip" style="--c:#ef4444" title="Afetou a reputação"><i class="fas fa-star-half-stroke"></i>reputação</span>' : ''}</td>
           <td>${prazoBadge(o.prazo)}</td><td>${ckBadge(o.checklist)}</td>
@@ -893,8 +918,8 @@
     document.getElementById('pvAgSub').textContent = `· ${it.length} esperando o produto voltar`;
     corpo.innerHTML = !it.length ? '<tr><td colspan="5" class="pv-vazio">Nenhum produto aguardando devolução. ✅</td></tr>' : it.map((o) => {
       const d = diasDesde(o.aguardando_desde), cor = d == null ? '#64748b' : d >= 15 ? '#ef4444' : d >= 7 ? '#f59e0b' : '#0ea5e9';
-      return `<tr style="--ss-linha-cor:#0ea5e9;cursor:pointer" data-ag="${o.id}" onclick="ProvasDev.abrir(${o.id}, event)">
-        <td><code>${esc(o.order_id)}</code>${btnCopiar(o.order_id)}<span class="pv-mot">${esc(o.loja || '—')} · ${dataBR(o.data_ocorrencia)}</span></td>
+      return `<tr${notaAttr(o)} style="--ss-linha-cor:#0ea5e9;cursor:pointer" data-ag="${o.id}" onclick="ProvasDev.abrir(${o.id}, event)">
+        <td><code>${esc(o.order_id)}</code>${btnCopiar(o.order_id)}${notaIco(o)}<span class="pv-mot">${esc(o.loja || '—')} · ${dataBR(o.data_ocorrencia)}</span></td>
         <td><div class="pv-anun">${o.capa ? `<img class="pv-capa" loading="lazy" src="${DB.anexoProvaUrl(o.capa)}" alt="">` : ''}<div style="min-width:0"><div class="pv-tit" title="${esc(o.titulo || '')}">${esc(o.titulo || '—')}</div><span class="pv-mot">${esc(o.motivo_label || 'sem motivo')}</span></div></div></td>
         <td><span class="pv-prazo" style="--c:${cor}" title="Desde ${dataBR(o.aguardando_desde)}"><i class="fas fa-truck-fast"></i>${d == null ? '—' : d === 0 ? 'hoje' : d + ' dia' + (d > 1 ? 's' : '')}</span></td>
         <td>${dataBR(o.aguardando_desde)}</td>
@@ -919,8 +944,8 @@
     const rec = it.reduce((t, o) => t + Number(o.valor_recuperado || 0), 0);
     document.getElementById('pvFinSub').textContent = `· ${it.length} no período · prejuízo ${BRL(prej)} · recuperado ${BRL(rec)}`;
     corpo.innerHTML = !it.length ? '<tr><td colspan="8" class="pv-vazio">Nenhuma ocorrência finalizada no período.</td></tr>' : it.map((o) => `
-      <tr style="--ss-linha-cor:${(ST[o.status] || {}).cor || 'var(--primary)'};cursor:pointer" onclick="ProvasDev.abrir(${o.id}, event)">
-        <td><code>${esc(o.order_id)}</code>${btnCopiar(o.order_id)}<span class="pv-mot">${esc(o.loja || '—')} · ${dataBR(o.data_ocorrencia)}</span></td>
+      <tr${notaAttr(o)} style="--ss-linha-cor:${(ST[o.status] || {}).cor || 'var(--primary)'};cursor:pointer" onclick="ProvasDev.abrir(${o.id}, event)">
+        <td><code>${esc(o.order_id)}</code>${btnCopiar(o.order_id)}${notaIco(o)}<span class="pv-mot">${esc(o.loja || '—')} · ${dataBR(o.data_ocorrencia)}</span></td>
         <td><div class="pv-anun">${o.capa ? `<img class="pv-capa" loading="lazy" src="${DB.anexoProvaUrl(o.capa)}" alt="">` : ''}<div style="min-width:0"><div class="pv-tit" title="${esc(o.titulo || '')}">${esc(o.titulo || '—')}</div><span class="pv-mot">${esc(o.motivo_label || 'sem motivo')}</span></div></div></td>
         <td>${chip(o.status, o.situacao_label)}${o.afetou_reputacao === 'sim' ? ' <span class="pv-chip" style="--c:#ef4444"><i class="fas fa-star-half-stroke"></i>reputação</span>' : ''}</td>
         <td>${dataBR(o.data_conclusao)}</td>
@@ -938,8 +963,8 @@
       .sort((a, b) => (a.prazo ? a.prazo.dias : 1e9) - (b.prazo ? b.prazo.dias : 1e9));
     document.getElementById('pvIaSub').textContent = `· ${abertas.length} no período`;
     corpo.innerHTML = !abertas.length ? '<tr><td colspan="7" class="pv-vazio">Nenhuma ocorrência aberta no período.</td></tr>' : abertas.map((o) => `
-      <tr style="--ss-linha-cor:#a855f7;cursor:pointer" onclick="ProvasDev.abrirIa(${o.id})">
-        <td><code>${esc(o.order_id)}</code>${btnCopiar(o.order_id)}${lojaTag(o.loja)}</td>
+      <tr${notaAttr(o)} style="--ss-linha-cor:#a855f7;cursor:pointer" onclick="ProvasDev.abrirIa(${o.id})">
+        <td><code>${esc(o.order_id)}</code>${btnCopiar(o.order_id)}${notaIco(o)}${lojaTag(o.loja)}</td>
         <td><div class="pv-tit" style="max-width:260px" title="${esc(o.titulo || '')}">${esc(o.titulo || '—')}</div><span class="pv-mot">${esc(o.motivo_label || 'sem motivo')}</span></td>
         <td>${chip(o.status, o.situacao_label)}</td><td>${prazoBadge(o.prazo)}</td><td>${ckBadge(o.checklist)}</td>
         <td>${o.ia_prob != null ? `<b style="color:${probCor(o.ia_prob)}">${o.ia_prob}%</b><span class="pv-mot">${new Date(o.ia_em).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span>` : '<span class="pv-ajuda">nunca analisada</span>'}</td>

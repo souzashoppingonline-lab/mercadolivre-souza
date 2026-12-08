@@ -31,6 +31,8 @@
   const NIVEL = { vencido: { cor: '#ef4444', t: 'Vencido' }, urgente: { cor: '#ef4444', t: 'Urgente' }, atencao: { cor: '#f59e0b', t: 'Atenção' }, ok: { cor: '#64748b', t: 'No prazo' } };
   const diasTxt = (d) => (d < 0 ? `venceu há ${Math.abs(d) < 1 ? Math.round(Math.abs(d) * 24) + ' h' : Math.floor(Math.abs(d)) + ' d'}` : d < 1 ? `${Math.max(0, Math.round(d * 24))} h restantes` : `${Math.floor(d)} d restantes`);
   const prazoBadge = (pz) => (!pz ? '<span class="pv-ajuda">—</span>' : `<span class="pv-prazo ${pz.nivel === 'vencido' || pz.nivel === 'urgente' ? 'urg' : ''}" style="--c:${NIVEL[pz.nivel].cor}" title="Prazo ${new Date(pz.prazo).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}"><i class="fas fa-hourglass-half"></i>${diasTxt(pz.dias)}</span>`);
+  // Loja em destaque nas listas de pedido (pedido do usuário: "tem que aparecer qual é a loja")
+  const lojaTag = (l) => `<span class="pv-loja"><i class="fas fa-store"></i>${esc(l || 'loja ?')}</span>`;
   const ckBadge = (ck) => (!ck ? '' : `<span class="pv-ckb ${ck.completa ? 'ok' : ''}" title="${ck.completa ? 'Checklist completo' : 'Falta: ' + esc(ck.faltando.join(', '))}"><i class="fas ${ck.completa ? 'fa-circle-check' : 'fa-list-check'}"></i>${ck.ok}/${ck.total}</span>`);
   const chip = (s) => { const x = ST[s] || { label: s, cor: '#64748b', ico: 'fa-circle' }; return `<span class="pv-chip" style="--c:${x.cor}"><i class="fas ${x.ico}"></i>${x.label}</span>`; };
 
@@ -166,6 +168,7 @@
       .pv-ckb{display:inline-flex;align-items:center;gap:4px;font-size:.74rem;font-weight:700;color:#f59e0b;white-space:nowrap}
       .pv-ckb.ok{color:#22c55e}
       .pv-mot{font-size:.7rem;color:var(--text-muted);display:block;margin-top:2px}
+      .pv-loja{display:inline-flex;align-items:center;gap:4px;margin-left:8px;font-size:.66rem;font-weight:800;letter-spacing:.02em;color:#60a5fa;background:rgba(96,165,250,.12);border-radius:5px;padding:1px 6px;vertical-align:1px;white-space:nowrap}
       tr.urgente td:first-child{box-shadow:inset 3px 0 0 #ef4444}
       /* Rotina de sexta */
       .pv-rotina{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;margin-top:10px}
@@ -416,7 +419,7 @@
     document.getElementById('pvSemProvaN').textContent = sp.length ? `· ${sp.length}${sp.length >= 30 ? '+' : ''}` : '';
     document.getElementById('pvSemProva').innerHTML = !sp.length ? '<div class="pv-ajuda">Todas as devoluções do período têm ocorrência. ✅</div>' : `<table class="pv-mini ss-linhas">
       <thead><tr><th>Pedido</th><th>Anúncio / motivo</th><th class="num">Valor</th><th></th></tr></thead><tbody>
-      ${sp.slice(0, 12).map((r) => `<tr><td><code>${esc(r.order_id)}</code><span class="pv-mot">${dataBR(r.data)} · ${r.status === 'opened' ? '<b style="color:#f59e0b">aberta</b>' : r.status === 'closed' ? 'encerrada' : esc(r.status || '')}</span></td>
+      ${sp.slice(0, 12).map((r) => `<tr><td><code>${esc(r.order_id)}</code>${lojaTag(r.loja)}<span class="pv-mot">${dataBR(r.data)} · ${r.status === 'opened' ? '<b style="color:#f59e0b">aberta</b>' : r.status === 'closed' ? 'encerrada' : esc(r.status || '')}</span></td>
         <td class="trunc" title="${esc(r.titulo || '')}">${esc(r.titulo || '—')}<span class="pv-mot">${esc(r.motivo || '')}</span></td><td class="num">${BRL(r.amount)}</td>
         <td><button class="pv-btn ss-press" style="padding:5px 10px;min-height:34px;font-size:.76rem" onclick="ProvasDev.documentar('${esc(r.order_id)}')"><i class="fas fa-plus"></i> Documentar</button></td></tr>`).join('')}</tbody></table>`;
   }
@@ -492,13 +495,13 @@
     document.getElementById('pvPrazos').innerHTML = !pz.length ? '<div class="pv-ajuda">Nenhuma ocorrência aberta com prazo.</div>' : `<table class="pv-mini ss-linhas">
       <thead><tr><th>Pedido</th><th>Status</th><th>Prazo</th><th>Checklist</th></tr></thead><tbody>
       ${pz.map((o) => `<tr class="${['vencido', 'urgente'].includes(o.prazo.nivel) ? 'urgente' : ''}" style="cursor:pointer" onclick="ProvasDev.abrir(${o.id})">
-        <td><code>${esc(o.order_id)}</code><span class="pv-mot trunc" style="max-width:200px">${esc(o.titulo || '')}</span></td><td>${chip(o.status)}</td>
+        <td><code>${esc(o.order_id)}</code>${lojaTag(o.loja)}<span class="pv-mot trunc" style="max-width:200px">${esc(o.titulo || '')}</span></td><td>${chip(o.status)}</td>
         <td>${prazoBadge(o.prazo)}<span class="pv-mot">${new Date(o.prazo.prazo).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span></td>
         <td>${ckBadge(o.checklist)}</td></tr>`).join('')}</tbody></table>`;
     const sp = p.sem_prova_com_prazo || [];
     document.getElementById('pvSemProvaPrazo').innerHTML = !sp.length ? '<div class="pv-ajuda">Nenhuma reclamação aberta com prazo sem prova. ✅</div>' : `<table class="pv-mini ss-linhas">
       <thead><tr><th>Pedido</th><th>Prazo</th><th></th></tr></thead><tbody>
-      ${sp.map((r) => `<tr class="${r.prazo && ['vencido', 'urgente'].includes(r.prazo.nivel) ? 'urgente' : ''}"><td><code>${esc(r.order_id)}</code><span class="pv-mot trunc" style="max-width:220px" title="${esc(r.titulo || '')}">${esc(r.titulo || '')} · ${esc(r.motivo || '')}</span></td>
+      ${sp.map((r) => `<tr class="${r.prazo && ['vencido', 'urgente'].includes(r.prazo.nivel) ? 'urgente' : ''}"><td><code>${esc(r.order_id)}</code>${lojaTag(r.loja)}<span class="pv-mot trunc" style="max-width:220px" title="${esc(r.titulo || '')}">${esc(r.titulo || '')} · ${esc(r.motivo || '')}</span></td>
         <td>${prazoBadge(r.prazo)}</td><td><button class="pv-btn pri ss-press" style="padding:5px 10px;min-height:34px;font-size:.76rem" onclick="ProvasDev.documentar('${esc(r.order_id)}')"><i class="fas fa-plus"></i> Documentar</button></td></tr>`).join('')}</tbody></table>`;
   }
 

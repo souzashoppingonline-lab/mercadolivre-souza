@@ -724,6 +724,7 @@ Pedido do usuário: **toda alteração de estoque** no Telegram vem com vendas d
 
 Regras completas em `devolucao-provas.md`. Resumo:
 - Um pedido tem uma ocorrência ativa.
+- Etapas das provas (08/12/2026): **Pendências e prazos** = atendimento robô / fazer as provas (status em análise). Prova pronta (prova finalizada) → aba **Prova / abrir chamado** = atendimento humano para tentar reverter (contestação). Depois: Finalizar → Finalizados ou Aguardando devolução.
 - Checklist de 7 itens: 5 obrigatórios para entrar em "Prova finalizada" ou "Contestação aberta" (pedido, produto, descrição, contraprova, valor). Vídeo e evidência anexada (qualquer arquivo) são opcionais — decisão do usuário em 08/12/2026.
 - Prazo: o manual, senão o da reclamação no ML. Urgente ≤ 2 dias, atenção ≤ 5 dias.
 - Prejuízo confirmado é copiado para `returns.prejuizo`.

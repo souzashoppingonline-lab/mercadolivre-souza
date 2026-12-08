@@ -396,7 +396,7 @@ router.get('/pendencias', async (req, res) => {
       encerradas_ml: c.rows[0].encerradas_ml,   // reclamação fechada no ML com sugestão de resultado esperando confirmação
       // prazos: casos abertos com prazo, do mais perto de vencer ao mais longe
       prazos: lista.filter((p) => p.prazo).sort((a, b) => a.prazo.dias - b.prazo.dias).slice(0, 50)
-        .map((p) => ({ id: p.id, order_id: p.order_id, loja: p.loja, titulo: p.titulo, status: p.status, situacao_label: p.situacao_label, prazo: p.prazo, checklist: p.checklist })),
+        .map((p) => ({ id: p.id, order_id: p.order_id, loja: p.loja, titulo: p.titulo, status: p.status, situacao_label: p.situacao_label, prazo: p.prazo, checklist: p.checklist, anotacoes_internas: p.anotacoes_internas })),
       sem_prova_com_prazo: semProvaComPrazo,
       sem_prova_urgentes: semProvaComPrazo.filter((r) => r.prazo && ['vencido', 'urgente'].includes(r.prazo.nivel)).length,
     });

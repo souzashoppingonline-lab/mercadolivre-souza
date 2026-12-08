@@ -846,7 +846,7 @@
     const pz = p.prazos || [];
     document.getElementById('pvPrazos').innerHTML = !pz.length ? '<div class="pv-ajuda">Nenhuma ocorrência aberta com prazo.</div>' : `<table class="pv-mini ss-linhas">
       <thead><tr><th>Pedido</th><th>Status</th><th>Prazo</th><th>Checklist</th></tr></thead><tbody>
-      ${pz.map((o) => `<tr class="${['vencido', 'urgente'].includes(o.prazo.nivel) ? 'urgente' : ''}" style="cursor:pointer" onclick="ProvasDev.abrir(${o.id})">
+      ${pz.map((o) => `<tr${notaAttr(o)} class="${['vencido', 'urgente'].includes(o.prazo.nivel) ? 'urgente' : ''}" style="cursor:pointer" onclick="ProvasDev.abrir(${o.id})">
         <td><code>${esc(o.order_id)}</code>${btnCopiar(o.order_id)}${notaIco(o)}${lojaTag(o.loja)}<span class="pv-mot trunc" style="max-width:200px">${esc(o.titulo || '')}</span></td><td>${chip(o.status, o.situacao_label)}</td>
         <td>${prazoBadge(o.prazo)}<span class="pv-mot">${new Date(o.prazo.prazo).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span></td>
         <td>${ckBadge(o.checklist)}</td></tr>`).join('')}</tbody></table>`;

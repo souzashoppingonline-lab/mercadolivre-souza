@@ -1022,4 +1022,5 @@ Status personalizados. Colunas:
 ### Status `aguardando_devolucao` + `devolucao_provas.aguardando_desde` — v153
 - 7º status base `aguardando_devolucao` (CHECK de `devolucao_provas.status` e de `devolucao_situacoes.status_base` recriados com ele).
 - Situações novas: `aguardando_devolucao` "Aguardando devolução" e `produto_recebido` "Produto recebido" (→ devolução concluída).
+- v154: situação `recebido_com_prejuizo` "Recebido com prejuízo" (→ prejuízo confirmado).
 - `aguardando_desde DATE`: dia em que entrou em aguardando devolução (preenchido pela regra; fica como histórico).

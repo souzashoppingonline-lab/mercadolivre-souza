@@ -308,7 +308,9 @@ Primeiro retrato da produção (90 dias, 08/12): Jogo 12 Xícaras Porcelana MLB7
 - Finalizados tem abas por desfecho (Todos / Prejuízo / Revertido — valor retomado / Devolução recebida, com contagem). Ao finalizar, a tela cai direto na aba do desfecho escolhido.
 - **Aguardando devolução** não é encerrado, mas sai da aba Provas, das pendências, dos prazos e dos alertas do Telegram (`SEM_PENDENCIA`). A sincronização do resultado do ML continua valendo para ele.
 - Sub-aba **Aguardando devolução**: todas (sem filtro de período), as mais antigas primeiro, "aguardando há N dias" (âmbar ≥ 7, vermelho ≥ 15, a partir de `aguardando_desde`).
-  - **Recebi o produto** → "Produto recebido" (devolução concluída) e vai para Finalizados.
+  - **Recebi o produto** → pergunta na linha "Teve prejuízo?" (v154):
+    - **Não teve prejuízo** → "Produto recebido" (devolução concluída, prejuízo 0) → Finalizados / Devolução recebida.
+    - **Teve prejuízo** + valor → "Recebido com prejuízo" (prejuízo confirmado) → Finalizados / Prejuízo; entra no prejuízo da devolução.
   - **Não chegou** → abre o Finalizar já em Prejuízo assumido.
 
 **Filtro e relatório por status** (08/12/2026, pedido do usuário: "levantamento final do mês")

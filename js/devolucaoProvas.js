@@ -195,6 +195,8 @@
       .pv-novo-motivo input{flex:1;min-width:0}
       .pv-st{max-width:150px;font-size:.68rem;padding:2px 8px;position:relative;vertical-align:middle}
       #pvPorSit .pv-st{max-width:none}
+      .pv-rec{display:flex;gap:6px;flex-wrap:wrap;align-items:center;justify-content:flex-end;white-space:normal}
+      .pv-rec-valor{display:flex;gap:6px;align-items:center}.pv-rec-valor input{width:120px;min-height:44px;background:#0d1117;border:1px solid var(--border);color:var(--text);border-radius:10px;padding:0 10px;font:inherit}
       .pv-seg{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
       .pv-seg button{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:8px 14px;border-radius:12px;border:1.5px solid var(--border);background:#161b23;color:var(--text-muted);font-weight:600;cursor:pointer}
       .pv-seg button i{color:var(--c)}
@@ -342,7 +344,7 @@
       <section class="pv-sec" data-sec="aguardando" hidden>
         <div class="card">
           <div class="card-header"><h3><i class="fas fa-truck-ramp-box" style="color:#0ea5e9"></i> Aguardando devolução <small class="pv-ajuda" id="pvAgSub"></small></h3></div>
-          <div class="pv-ajuda" style="padding:0 16px 8px">Chamados decididos como devolução do produto. Confira se chegou: <b>Recebi o produto</b> finaliza e manda para Finalizados; <b>Não chegou</b> abre o Finalizar para registrar o prejuízo. Mostra todos, de qualquer período.</div>
+          <div class="pv-ajuda" style="padding:0 16px 8px">Chamados decididos como devolução do produto. Confira se chegou: <b>Recebi o produto</b> pergunta se teve prejuízo (sem prejuízo → Devolução recebida; com prejuízo → lança o valor e vai para Prejuízo); <b>Não chegou</b> abre o Finalizar para registrar o prejuízo. Mostra todos, de qualquer período.</div>
           <div class="table-responsive"><table class="data-table ss-linhas">
             <thead><tr><th>Pedido</th><th>Anúncio / motivo</th><th>Aguardando há</th><th>Desde</th><th style="width:300px"></th></tr></thead>
             <tbody id="pvAgCorpo"><tr><td colspan="5" class="pv-vazio">Carregando…</td></tr></tbody></table></div>
@@ -897,7 +899,7 @@
         <td><span class="pv-prazo" style="--c:${cor}" title="Desde ${dataBR(o.aguardando_desde)}"><i class="fas fa-truck-fast"></i>${d == null ? '—' : d === 0 ? 'hoje' : d + ' dia' + (d > 1 ? 's' : '')}</span></td>
         <td>${dataBR(o.aguardando_desde)}</td>
         <td onclick="event.stopPropagation()" style="white-space:nowrap">
-          <button class="pv-btn pri ss-press alvo-fitts" onclick="ProvasDev.recebido(${o.id}, this)"><i class="fas fa-box-open ss-sec"></i> Recebi o produto</button>
+          <button class="pv-btn pri ss-press alvo-fitts" onclick="ProvasDev.recebi(${o.id}, this)"><i class="fas fa-box-open ss-sec"></i> Recebi o produto</button>
           <button class="pv-btn ss-press alvo-fitts" onclick="ProvasDev.naoChegou(${o.id})" title="Abre o Finalizar com prejuízo"><i class="fas fa-triangle-exclamation"></i> Não chegou</button></td></tr>`;
     }).join('');
   }
@@ -1403,13 +1405,31 @@
     finalizar, confirmarFinal,
     segFin(k) { S.finSeg = k; renderFinalizados(); const c = document.getElementById('pvFinCorpo'); if (c) c.classList.remove('ss-pop'), void c.offsetWidth, c.classList.add('ss-pop'); },
     cancelarFinal() { const b = document.getElementById('pvFin'); if (b) b.hidden = true; S.desfecho = null; },
-    async recebido(id, btn) {
+    // "Recebi o produto" (v154): pergunta na própria linha se teve prejuízo — sem prejuízo / teve prejuízo + valor.
+    recebi(id, btn) {
+      const td = btn.closest('td');
+      td.innerHTML = `<div class="pv-rec ss-pop"><span class="pv-ajuda">Chegou. Teve prejuízo?</span>
+        <button class="pv-btn pri ss-press alvo-fitts" onclick="ProvasDev.recebido(${id}, this, false)"><i class="fas fa-circle-check ss-sec"></i> Não teve prejuízo</button>
+        <button class="pv-btn perigo ss-press alvo-fitts" onclick="ProvasDev.recebiPrejuizo(this)"><i class="fas fa-circle-exclamation"></i> Teve prejuízo</button>
+        <button class="pv-btn ss-press alvo-fitts" title="Voltar" onclick="ProvasDev.recarregarAg()"><i class="fas fa-xmark"></i></button>
+        <span class="pv-rec-valor" hidden><input inputmode="decimal" placeholder="R$ 0,00" aria-label="Valor do prejuízo" onkeydown="if(event.key==='Enter')ProvasDev.recebido(${id}, this, true)">
+          <button class="pv-btn perigo ss-press alvo-fitts" onclick="ProvasDev.recebido(${id}, this, true)"><i class="fas fa-check"></i> Lançar prejuízo</button></span></div>`;
+    },
+    recebiPrejuizo(btn) { const w = btn.closest('.pv-rec').querySelector('.pv-rec-valor'); w.hidden = false; w.classList.add('ss-pop'); w.querySelector('input').focus(); },
+    recarregarAg: () => renderAguardando(),
+    async recebido(id, btn, comPrejuizo) {
+      let corpo = { status: 'devolucao_concluida', situacao: SITUACOES.produto_recebido ? 'produto_recebido' : 'devolucao_concluida', prejuizo: 0 };
+      if (comPrejuizo) {
+        const inp = btn.closest('.pv-rec').querySelector('.pv-rec-valor input'), v = UX.numero(inp.value);
+        if (!(v > 0)) { inp.focus(); return toast('aviso', 'Falta o valor', 'Informe o valor do prejuízo (R$).'); }
+        corpo = { status: 'prejuizo_confirmado', situacao: SITUACOES.recebido_com_prejuizo ? 'recebido_com_prejuizo' : 'prejuizo_confirmado', prejuizo: v };
+      }
       try {
-        const r = await UX.aguardar(btn, DB.atualizarProva(id, { status: 'devolucao_concluida', situacao: SITUACOES.produto_recebido ? 'produto_recebido' : 'devolucao_concluida' }));
+        const r = await UX.aguardar(btn, DB.atualizarProva(id, corpo));
         if (r && r.error) throw new Error(r.error);
         const tr = document.querySelector(`#pvAgCorpo tr[data-ag="${id}"]`);
         if (tr) { tr.classList.add('ss-sai'); await new Promise((ok) => setTimeout(ok, 400)); }
-        toast('', 'Produto recebido', `Pedido <b>${esc(r.order_id)}</b> finalizado · foi para a aba <b>Finalizados</b>`);
+        toast('', comPrejuizo ? 'Recebido com prejuízo' : 'Produto recebido', `Pedido <b>${esc(r.order_id)}</b> finalizado${comPrejuizo ? ` · prejuízo ${BRL(corpo.prejuizo)}` : ' sem prejuízo'} · foi para <b>Finalizados → ${comPrejuizo ? 'Prejuízo' : 'Devolução recebida'}</b>`);
         recarregar();
       } catch (e) { toast('erro', 'Não salvou', esc(e.message)); }
     },

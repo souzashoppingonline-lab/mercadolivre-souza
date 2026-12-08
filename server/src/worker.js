@@ -4402,6 +4402,7 @@ function iniciarVigiaReclamacoesProvas() {
     const pa = require('./provasAlerta');
     try { await pa.garantirOcorrencias({ pool }); } catch (e) { console.error('[provas-auto] erro:', e.message); }
     try { await pa.alertaPrazos({ pool, tgNotify, tgNotifyForce }); } catch (e) { console.error('[provas-prazo] erro:', e.message); }
+    try { await pa.sincronizarResultadoMl({ pool, ml, tgNotify }); } catch (e) { console.error('[provas-ml] erro:', e.message); }
   };
   setTimeout(rodar, 2 * 60000);
   setInterval(rodar, 15 * 60000);

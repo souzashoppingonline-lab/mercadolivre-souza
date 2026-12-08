@@ -5,35 +5,63 @@ const escTg = (s) => String(s == null ? '' : s).replace(/[&<>]/g, (c) => ({ '&':
 const brl = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const ehSextaSP = (agora = new Date()) => agora.toLocaleDateString('en-US', { timeZone: 'America/Sao_Paulo', weekday: 'short' }) === 'Fri';
 
-// prontas = provas em "Prova finalizada"; abertas = em "Contestação aberta" (só a contagem, para acompanhar)
-function mensagemSextaProvas({ prontas = [], abertas = 0, emAnalise = 0 }) {
-  const linhas = [`📂 <b>Sexta-feira — dia de abrir chamado das devoluções</b>`];
-  if (!prontas.length) {
-    linhas.push('Nenhuma prova pronta para contestar hoje ✅');
-  } else {
-    linhas.push(`<b>${prontas.length}</b> prova(s) finalizada(s) esperando chamado no Mercado Livre:`);
-    for (const p of prontas.slice(0, 15)) {
-      linhas.push(`• ${escTg(p.loja || 'loja ?')} · pedido <code>${escTg(p.order_id)}</code> · ${escTg(String(p.titulo || '').slice(0, 45))}${p.valor ? ` · ${brl(p.valor)}` : ''}`);
-    }
-    if (prontas.length > 15) linhas.push(`… e mais ${prontas.length - 15}`);
-    linhas.push('Baixe o PDF de cada uma em Devoluções → aba Provas e anexe no chamado.');
+// Rotina de sexta completa (pedido do usuário, 08/12/2026) — 4 blocos + links. Pura (testada).
+// d = { prontas:[{id,loja,order_id,titulo,valor}], prazos:[{loja,order_id,titulo,horas,status}],
+//       semEvidencia:[{loja,order_id,faltando:[]}], encerradasMl:[{loja,order_id,sugestao}], aguardando, base }
+const LIM = 10;
+const STATUS_CURTO = { em_analise: 'em análise', prova_finalizada: 'pronta', contestacao_aberta: 'contestação aberta' };
+function mensagemSextaProvas({ prontas = [], prazos = [], semEvidencia = [], encerradasMl = [], aguardando = 0, abertas, emAnalise, base = '' }) {
+  if (abertas != null && aguardando === 0) aguardando = abertas;   // compatível com a chamada antiga
+  const mais = (lista) => (lista.length > LIM ? [`   … e mais ${lista.length - LIM}`] : []);
+  const L = ['📂 <b>Sexta-feira — rotina de contestação</b>'];
+  L.push('', `1️⃣ <b>Abrir chamado</b> — ${prontas.length ? `${prontas.length} prova(s) pronta(s)` : 'nenhuma prova pronta ✅'}`);
+  for (const p of prontas.slice(0, LIM)) L.push(`• ${escTg(p.loja || 'loja ?')} · <code>${escTg(p.order_id)}</code> · ${escTg(String(p.titulo || '').slice(0, 40))}${p.valor ? ` · ${brl(p.valor)}` : ''}`);
+  L.push(...mais(prontas));
+  if (prontas.length && base) L.push(`📄 <a href="${base}/api/devolucao-provas/pdf?ids=${prontas.map((p) => p.id).join(',')}">Baixar o PDF do lote</a> (com login)`);
+  L.push('', `2️⃣ <b>Prazos da semana</b> — ${prazos.length ? `${prazos.length} caso(s) vencem em até 7 dias` : 'nenhum prazo nos próximos 7 dias ✅'}`);
+  for (const p of prazos.slice(0, LIM)) L.push(`• ${p.horas <= 48 ? '🔴' : '🟡'} ${escTg(p.loja || 'loja ?')} · <code>${escTg(p.order_id)}</code> · <b>${fmtFalta(p.horas)}</b> · ${STATUS_CURTO[p.status] || escTg(p.status)}`);
+  L.push(...mais(prazos));
+  L.push('', `3️⃣ <b>Sem evidência suficiente</b> — ${semEvidencia.length ? `${semEvidencia.length} caso(s)` : 'nenhum ✅'}`);
+  for (const p of semEvidencia.slice(0, LIM)) L.push(`• ${escTg(p.loja || 'loja ?')} · <code>${escTg(p.order_id)}</code> · falta: ${escTg((p.faltando || []).join(', '))}`);
+  L.push(...mais(semEvidencia));
+  if (encerradasMl.length) {
+    L.push('', `4️⃣ <b>Encerradas no ML — confirmar resultado</b> — ${encerradasMl.length}`);
+    for (const p of encerradasMl.slice(0, LIM)) L.push(`• ${escTg(p.loja || 'loja ?')} · <code>${escTg(p.order_id)}</code> · sugestão: <b>${p.sugestao === 'recuperado' ? 'Recuperado' : 'Prejuízo confirmado'}</b>`);
+    L.push(...mais(encerradasMl));
   }
-  if (abertas) linhas.push(`⏳ ${abertas} contestação(ões) aberta(s) aguardando resposta do ML.`);
-  if (emAnalise) linhas.push(`✍️ ${emAnalise} ocorrência(s) ainda em análise (terminar a documentação).`);
-  return linhas.join('\n');
+  if (aguardando) L.push('', `⏳ ${aguardando} contestação(ões) aguardando resposta do ML.`);
+  if (emAnalise) L.push(`✍️ ${emAnalise} ocorrência(s) ainda em análise.`);
+  if (base) L.push('', `🔗 <a href="${base}/pages/devolucoes.html#provas/pendencias">Abrir a central de Provas / Recuperação</a>`);
+  return L.join('\n');
 }
 
 async function alertaSextaProvas({ pool, tgNotify, agora = new Date(), forcar = false }) {
   if (!forcar && !ehSextaSP(agora)) return false;
-  const [{ rows: prontas }, { rows: [c] }] = await Promise.all([
-    pool.query(`SELECT pv.order_id, pv.titulo, COALESCE(pv.prejuizo, o.total_amount) AS valor, s.nickname AS loja
-                  FROM devolucao_provas pv LEFT JOIN stores s ON s.id = pv.store_id LEFT JOIN orders o ON o.ml_id = pv.order_id
-                 WHERE pv.status = 'prova_finalizada' AND pv.apagado_em IS NULL ORDER BY pv.data_ocorrencia`),
-    pool.query(`SELECT count(*) FILTER (WHERE status = 'contestacao_aberta')::int AS abertas,
-                       count(*) FILTER (WHERE status = 'em_analise')::int AS em_analise FROM devolucao_provas WHERE apagado_em IS NULL`),
-  ]);
-  await tgNotify('tg_devolucoes', mensagemSextaProvas({ prontas, abertas: c.abertas, emAnalise: c.em_analise }));
-  console.log(`[provas-sexta] lembrete enviado (${prontas.length} prontas)`);
+  const { checklistProva, sqlPrazoMl, FECHADOS } = require('./provasRegras');
+  const base = process.env.DASH_URL || 'https://multimixvendas.duckdns.org';
+  const { rows } = await pool.query(
+    `SELECT pv.id, pv.order_id, pv.titulo, pv.status, pv.prejuizo, pv.contra_prova, pv.o_que_houve, pv.item_id, pv.sku, pv.ml_resultado,
+            s.nickname AS loja, o.total_amount, COALESCE(pv.prazo_contestacao, ${sqlPrazoMl('pv.claim_id')}) AS prazo_efetivo,
+            (SELECT count(*) FILTER (WHERE tipo = 'foto') FROM devolucao_prova_anexos a WHERE a.prova_id = pv.id AND a.apagado_em IS NULL)::int AS fotos,
+            (SELECT count(*) FILTER (WHERE tipo = 'video') FROM devolucao_prova_anexos a WHERE a.prova_id = pv.id AND a.apagado_em IS NULL)::int AS videos
+       FROM devolucao_provas pv LEFT JOIN stores s ON s.id = pv.store_id LEFT JOIN orders o ON o.ml_id = pv.order_id
+      WHERE pv.apagado_em IS NULL AND pv.status <> ALL($1::text[])
+      ORDER BY pv.data_ocorrencia`, [FECHADOS]);
+  const agoraMs = agora.getTime();
+  const horas = (p) => (new Date(p.prazo_efetivo).getTime() - agoraMs) / 3600000;
+  const dados = {
+    base,
+    prontas: rows.filter((p) => p.status === 'prova_finalizada').map((p) => ({ id: p.id, loja: p.loja, order_id: p.order_id, titulo: p.titulo, valor: p.prejuizo || p.total_amount })),
+    prazos: rows.filter((p) => p.prazo_efetivo && horas(p) <= 7 * 24 && horas(p) >= -24).sort((a, b) => horas(a) - horas(b))
+      .map((p) => ({ loja: p.loja, order_id: p.order_id, titulo: p.titulo, horas: horas(p), status: p.status })),
+    semEvidencia: rows.map((p) => ({ p, ck: checklistProva(p, { fotos: p.fotos, videos: p.videos }) })).filter((x) => !x.ck.completa)
+      .map((x) => ({ loja: x.p.loja, order_id: x.p.order_id, faltando: x.ck.faltando })),
+    encerradasMl: rows.filter((p) => p.ml_resultado).map((p) => ({ loja: p.loja, order_id: p.order_id, sugestao: p.ml_resultado.status_sugerido })),
+    aguardando: rows.filter((p) => p.status === 'contestacao_aberta').length,
+    emAnalise: rows.filter((p) => p.status === 'em_analise').length,
+  };
+  await tgNotify('tg_devolucoes', mensagemSextaProvas(dados));
+  console.log(`[provas-sexta] rotina enviada (${dados.prontas.length} prontas, ${dados.prazos.length} prazos, ${dados.semEvidencia.length} sem evidência)`);
   return true;
 }
 
@@ -133,5 +161,63 @@ async function alertaPrazos({ pool, tgNotify, tgNotifyForce }) {
   return enviados;
 }
 
+// ── Resultado e reputação vindos do ML (pedido do usuário, 08/12/2026) ───────────────────────────────
+// 1) Reclamação da ocorrência ABERTA fechou no ML (returns.status='closed' + resolution) → grava a SUGESTÃO de status
+//    em ml_resultado (o usuário confirma na tela), registra no histórico e avisa no Telegram. Só banco, sem API.
+// 2) Reputação: consulta GET /post-purchase/v1/claims/:id/affects-reputation (mlClient, worker) e preenche
+//    afetou_reputacao SÓ quando ainda está em branco (não sobrescreve o que o usuário marcou). Até 15 por rodada;
+//    reclamação aberta é reconsultada a cada 6 h; fechada e já respondida não consulta mais.
+async function sincronizarResultadoMl({ pool, ml, tgNotify }) {
+  const { sugestaoResultadoMl, reputacaoDaRespostaMl, FECHADOS } = require('./provasRegras');
+  const { rows: fechadas } = await pool.query(
+    `SELECT pv.id, pv.order_id, pv.prejuizo, s.nickname AS loja, r.raw_data->'resolution' AS resolution, r.amount
+       FROM devolucao_provas pv JOIN returns r ON r.claim_id = pv.claim_id LEFT JOIN stores s ON s.id = pv.store_id
+      WHERE pv.apagado_em IS NULL AND pv.ml_resultado_em IS NULL AND pv.status <> ALL($1::text[])
+        AND r.status = 'closed' AND jsonb_typeof(r.raw_data->'resolution') = 'object'
+      LIMIT 100`, [FECHADOS]);
+  const avisos = [];
+  for (const p of fechadas) {
+    const sug = sugestaoResultadoMl(p.resolution, { valor: p.prejuizo || p.amount });
+    if (!sug) continue;
+    await pool.query(`UPDATE devolucao_provas SET ml_resultado = $2, ml_resultado_em = now() WHERE id = $1`, [p.id, JSON.stringify(sug)]);
+    await pool.query(`INSERT INTO devolucao_prova_historico (prova_id, tipo, descricao, dados, usuario) VALUES ($1, 'nota', $2, $3, 'sistema')`,
+      [p.id, `Reclamação encerrada no ML. Sugestão: ${sug.status_sugerido === 'recuperado' ? 'Recuperado' : 'Prejuízo confirmado'} — ${sug.explicacao}`, JSON.stringify({ resolution: p.resolution })]);
+    avisos.push({ ...p, sug });
+  }
+  if (avisos.length && tgNotify) {
+    const linhas = ['🏁 <b>Reclamações encerradas no Mercado Livre — confirme o resultado</b>'];
+    for (const a of avisos.slice(0, 15)) linhas.push(`• ${escTg(a.loja || 'loja ?')} · <code>${escTg(a.order_id)}</code> · sugestão: <b>${a.sug.status_sugerido === 'recuperado' ? 'Recuperado ✅' : 'Prejuízo confirmado ❌'}</b>\n   ↳ ${escTg(a.sug.explicacao)}`);
+    if (avisos.length > 15) linhas.push(`… e mais ${avisos.length - 15}`);
+    linhas.push('Abra a ocorrência em Devoluções → Provas / Recuperação e clique em "Aplicar sugestão".');
+    await tgNotify('tg_devolucoes', linhas.join('\n'));
+  }
+
+  let reput = 0;
+  if (ml) {
+    const { rows: rep } = await pool.query(
+      `SELECT pv.id, pv.claim_id, COALESCE(pv.store_id, r.store_id) AS store_id, r.status AS claim_status
+         FROM devolucao_provas pv JOIN returns r ON r.claim_id = pv.claim_id
+        WHERE pv.apagado_em IS NULL AND pv.claim_id IS NOT NULL AND pv.afetou_reputacao IS NULL
+          AND (pv.ml_reputacao_em IS NULL OR (r.status = 'opened' AND pv.ml_reputacao_em < now() - interval '6 hours')
+               OR (r.status = 'closed' AND pv.ml_reputacao_bruto IS NULL AND pv.ml_reputacao_em < now() - interval '6 hours'))
+        ORDER BY pv.ml_reputacao_em NULLS FIRST LIMIT 15`);
+    for (const p of rep) {
+      let resp = null;
+      try { resp = await ml.get(`/post-purchase/v1/claims/${encodeURIComponent(p.claim_id)}/affects-reputation`, p.store_id); }
+      catch (e) { console.warn(`[provas-ml] reputação claim ${p.claim_id}:`, e.message); }
+      const val = reputacaoDaRespostaMl(resp);
+      await pool.query(`UPDATE devolucao_provas SET ml_reputacao_bruto = $2, ml_reputacao_em = now(),
+                               afetou_reputacao = COALESCE(afetou_reputacao, $3) WHERE id = $1`, [p.id, resp ? JSON.stringify(resp) : null, val]);
+      if (val) {
+        reput++;
+        await pool.query(`INSERT INTO devolucao_prova_historico (prova_id, tipo, descricao, dados, usuario) VALUES ($1, 'alteracao', $2, $3, 'sistema')`,
+          [p.id, `Reputação preenchida pelo Mercado Livre: ${val === 'sim' ? 'afetou' : 'não afetou'}`, JSON.stringify({ afetou_reputacao: [null, val] })]);
+      }
+    }
+  }
+  if (avisos.length || reput) console.log(`[provas-ml] ${avisos.length} resultado(s) sugerido(s), ${reput} reputação(ões) preenchida(s)`);
+  return { resultados: avisos.length, reputacoes: reput };
+}
+
 module.exports = { mensagemSextaProvas, alertaSextaProvas, ehSextaSP, limparVideosProvas, RETENCAO_VIDEO_DIAS,
-  garantirOcorrencias, mensagemPrazo, alertaPrazos };
+  garantirOcorrencias, mensagemPrazo, alertaPrazos, sincronizarResultadoMl };

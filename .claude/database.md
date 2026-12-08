@@ -979,3 +979,13 @@ A migration troca o CHECK de `devolucao_provas.motivo` (v144) pela FK `devolucao
 ### `devolucao_provas` — v147: `alerta_48h_em`, `alerta_12h_em`
 
 Colunas TIMESTAMPTZ que guardam o dedup dos alertas de prazo no Telegram (`provasAlerta.alertaPrazos`).
+
+### `devolucao_provas` — v148: resultado e reputação vindos do ML
+
+Colunas novas:
+- `ml_resultado` (JSONB): sugestão quando a reclamação fecha.
+- `ml_resultado_em`.
+- `ml_reputacao_bruto` (JSONB): resposta crua da API de reputação.
+- `ml_reputacao_em`: última consulta.
+
+Detalhes em `devolucao-provas.md`.

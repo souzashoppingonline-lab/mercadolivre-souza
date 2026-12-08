@@ -211,6 +211,7 @@
       .pv-alerta{border-radius:10px;padding:9px 12px;font-size:.8rem;margin-bottom:10px;display:flex;gap:8px;align-items:flex-start}
       .pv-alerta.am{background:rgba(245,158,11,.1);border:1px solid rgba(245,158,11,.4);color:#fbbf24}
       .pv-alerta.vm{background:rgba(239,68,68,.1);border:1px solid rgba(239,68,68,.4);color:#fca5a5}
+      .pv-ml{border-color:color-mix(in srgb,var(--c) 55%,transparent);background:linear-gradient(180deg,color-mix(in srgb,var(--c) 9%,transparent),transparent 70%),var(--bg-card)}
       .pv-ia{border-color:rgba(168,85,247,.45);background:linear-gradient(180deg,rgba(168,85,247,.07),transparent 60%),var(--bg-card)}
       .pv-ia-topo{display:flex;gap:14px;align-items:center;margin-bottom:12px}
       .pv-ia-gauge{width:84px;height:84px;border-radius:50%;flex-shrink:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
@@ -272,7 +273,7 @@
             ${Object.entries(ST).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('')}</select>
           <select id="pvMotivoF" onchange="ProvasDev.filtrar()"><option value="">Todos os motivos</option></select>
           <select id="pvPendF" onchange="ProvasDev.filtrar()"><option value="">Todas</option><option value="incompletas">Provas incompletas</option>
-            <option value="urgentes">Prazo próximo / vencido</option><option value="aguardando">Aguardando resultado</option><option value="prejuizo_sem_contestacao">Prejuízo sem contestação</option></select>
+            <option value="urgentes">Prazo próximo / vencido</option><option value="aguardando">Aguardando resultado</option><option value="prejuizo_sem_contestacao">Prejuízo sem contestação</option><option value="encerradas_ml">Encerradas no ML (confirmar)</option></select>
           <input type="search" id="pvBusca" placeholder="Pedido, SKU, anúncio, comprador…" style="min-width:180px;flex:1" oninput="ProvasDev.buscar()">
           <button class="pv-btn alvo-fitts ss-press" id="pvBtnLote" disabled onclick="ProvasDev.pdfSelecionadas()"><i class="fas fa-file-pdf"></i> <span>PDF das marcadas</span></button>
           <button class="pv-btn alvo-fitts ss-press" onclick="ProvasDev.pdfPeriodo()" title="Todas as ocorrências do filtro, cada uma em página nova"><i class="fas fa-file-arrow-down"></i> PDF do filtro</button>
@@ -545,6 +546,7 @@
       c('urgentes', 'fa-hourglass-end', '#ef4444', 'Contestação próxima do prazo', p.urgentes + p.sem_prova_urgentes, 'urgentes'),
       c('aguardando', 'fa-paper-plane', '#a855f7', 'Aguardando resultado', p.aguardando, 'casos'),
       c('prejuizo_sem_contestacao', 'fa-circle-exclamation', '#ef4444', 'Prejuízo sem contestação', p.prejuizo_sem_contestacao, BRL(p.valor_sem_contestacao)),
+      c('encerradas_ml', 'fa-flag-checkered', '#22c55e', 'Encerradas no ML — confirmar', p.encerradas_ml || 0, 'resultado'),
     ].join('');
     document.getElementById('pvPends').innerHTML = html;
     document.getElementById('pvPends2').innerHTML = html;
@@ -599,7 +601,7 @@
           <td onclick="event.stopPropagation()"><input type="checkbox" ${sel ? 'checked' : ''} onchange="ProvasDev.marcar('${o.id}', this.checked)" aria-label="Marcar pedido ${esc(o.order_id)}"></td>
           <td><code>${esc(o.order_id)}</code><span class="pv-mot">${esc(o.loja || '—')} · ${dataBR(o.data_ocorrencia)}</span>${o.reincidencia_comprador ? `<span class="pv-mot" style="color:#f59e0b" title="Este comprador tem outras devoluções"><i class="fas fa-repeat"></i> reincidente (${o.reincidencia_comprador})</span>` : ''}</td>
           <td><div class="pv-anun">${o.capa ? `<img class="pv-capa" loading="lazy" src="${DB.anexoProvaUrl(o.capa)}" alt="">` : ''}<div style="min-width:0"><div class="pv-tit" title="${esc(o.titulo || '')}">${esc(o.titulo || '—')}</div><span class="pv-mot">${esc(o.motivo_label || 'sem motivo')}${o.sku ? ` · SKU ${esc(o.sku)}` : ''}</span></div></div></td>
-          <td>${chip(o.status)}${o.afetou_reputacao === 'sim' ? ' <span class="pv-chip" style="--c:#ef4444" title="Afetou a reputação"><i class="fas fa-star-half-stroke"></i>reputação</span>' : ''}</td>
+          <td>${chip(o.status)}${o.ml_resultado && !FECHADOS.includes(o.status) ? ` <span class="pv-chip" style="--c:#22c55e" title="${esc(o.ml_resultado.explicacao)}"><i class="fas fa-flag-checkered"></i>ML encerrou</span>` : ''}${o.afetou_reputacao === 'sim' ? ' <span class="pv-chip" style="--c:#ef4444" title="Afetou a reputação"><i class="fas fa-star-half-stroke"></i>reputação</span>' : ''}</td>
           <td>${prazoBadge(o.prazo)}</td><td>${ckBadge(o.checklist)}</td>
           <td class="tbl-num"><span style="color:${o.status === 'prejuizo_confirmado' ? 'var(--red)' : 'inherit'}">${o.prejuizo != null ? BRL(o.prejuizo) : '—'}</span>${o.valor_recuperado ? `<span class="pv-mot" style="color:#22c55e;font-weight:700">+${BRL(o.valor_recuperado)}</span>` : ''}</td>
           <td><span class="pv-evid"><span title="Fotos"><i class="fas fa-image"></i> ${o.fotos}</span><span title="Vídeos"><i class="fas fa-video"></i> ${o.videos}</span><span title="Documentos"><i class="fas fa-file-lines"></i> ${o.documentos}</span></span></td>
@@ -697,7 +699,7 @@
     d.innerHTML = `
       <div class="pv-dh"><i class="fas fa-folder-open" style="color:var(--primary)"></i><h3>${o.id ? `Pedido ${esc(o.order_id)}` : 'Nova ocorrência'}</h3>
         ${o.id ? chip(o.status) : ''}<button class="pv-x" onclick="ProvasDev.fechar()" title="Fechar (Esc)"><i class="fas fa-xmark"></i></button></div>
-      <div class="pv-db"><div class="pv-bloco" id="pvCkBox"></div>${o.id ? '<div class="pv-bloco pv-ia" id="pvIaBox"></div>' : ''}${formHtml(o)}</div>
+      <div class="pv-db">${bannerResultadoMl(o)}<div class="pv-bloco" id="pvCkBox"></div>${o.id ? '<div class="pv-bloco pv-ia" id="pvIaBox"></div>' : ''}${formHtml(o)}</div>
       <div class="pv-df">
         <button class="pv-btn pri alvo-fitts ss-press" id="pvSalvar" onclick="ProvasDev.salvar()"><i class="fas fa-floppy-disk ss-sec"></i> Salvar</button>
         ${o.id ? `<a class="pv-btn alvo-fitts ss-press" href="${DB.provaPdfUrl(o.id)}"><i class="fas fa-file-pdf"></i> Baixar PDF</a>` : ''}
@@ -759,6 +761,31 @@
     box.innerHTML = `<h4><i class="fas fa-list-check"></i> Checklist de evidências <span style="margin-left:auto;text-transform:none;letter-spacing:0;color:${ck.faltando.length ? '#f59e0b' : '#22c55e'}">${ok}/${ck.itens.length}</span></h4>
       ${vaiFinalizar && ck.faltando.length ? `<div class="pv-alerta vm"><i class="fas fa-lock"></i><div>Para finalizar falta: <b>${ck.faltando.join(', ')}</b>.</div></div>` : ''}
       <div class="pv-ck">${ck.itens.map(([t, o, ob]) => `<div><i class="fas ${o ? 'fa-circle-check' : ob ? 'fa-circle-xmark' : 'fa-circle-minus'}"></i>${t}</div>`).join('')}</div>`;
+  }
+
+  // ── Resultado vindo do ML (08/12/2026): sugestão quando a reclamação fecha — o usuário confirma ─────
+  function bannerResultadoMl(o) {
+    const r = o.ml_resultado;
+    if (!r || FECHADOS.includes(o.status)) return '';
+    const rec = r.status_sugerido === 'recuperado';
+    return `<div class="pv-bloco pv-ml ss-pop" id="pvMlBox" style="--c:${rec ? '#22c55e' : '#ef4444'}">
+      <h4><i class="fas fa-flag-checkered" style="color:var(--c)"></i> Reclamação encerrada no Mercado Livre</h4>
+      <div style="font-size:.88rem;line-height:1.5">${esc(r.explicacao)}</div>
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px">
+        <span>Sugestão: ${chip(r.status_sugerido)}${r.valor ? ` <span class="pv-ajuda">valor da reclamação ${BRL(r.valor)}</span>` : ''}</span>
+        <button class="pv-btn pri ss-press alvo-fitts" style="margin-left:auto" onclick="ProvasDev.aplicarResultadoMl()"><i class="fas fa-check ss-sec"></i> Aplicar sugestão</button>
+      </div>
+      <div class="pv-ajuda" style="margin-top:6px">Confira na reclamação do ML antes de salvar — a decisão final é sua.</div></div>`;
+  }
+  function aplicarResultadoMl() {
+    const r = S.atual && S.atual.ml_resultado; if (!r) return;
+    const st = document.getElementById('pvStatus');
+    st.value = r.status_sugerido;
+    const campoValor = document.getElementById(r.status_sugerido === 'recuperado' ? 'pvRecuperado' : 'pvPrejuizo');
+    if (!campoValor.value.trim() && r.valor) campoValor.value = String(r.valor).replace('.', ',');
+    statusMudou();
+    campoValor.scrollIntoView({ behavior: 'smooth', block: 'center' }); campoValor.classList.add('ss-pop');
+    toast('', 'Sugestão aplicada', `${ST[r.status_sugerido].label} — confira o valor e clique em Salvar.`);
   }
 
   // ── Análise IA (fase 5) no painel ─────────────────────────────────────────────────────────────────
@@ -990,7 +1017,7 @@
     irStatus(st) { subaba('provas'); document.getElementById('pvStatusF').value = st; document.getElementById('pvPendF').value = ''; aplicarPeriodo('tudo'); recarregar(); },
     pdfProntas() { location.href = DB.provasPdfUrl({ status: 'prova_finalizada' }); },
     documentar(orderId) { abrirDrawer({ status: 'em_analise', data_ocorrencia: hojeSP(), anexos: [], order_id: orderId }); buscarPedido(); },
-    checar, registrar, analisarIa, motivoMudou, salvarMotivo, cancelarMotivo,
+    checar, registrar, analisarIa, aplicarResultadoMl, motivoMudou, salvarMotivo, cancelarMotivo,
     async abrirIa(id) { await ProvasDev.abrir(id); setTimeout(() => { const b = document.getElementById('pvIaBox'); if (b) b.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 450); },
     usarTextoIa() {
       const t = document.getElementById('pvIaTexto').value, ta = document.getElementById('pvContra');

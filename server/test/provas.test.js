@@ -48,9 +48,17 @@ test('provas: tipo da evidência pelo arquivo', () => {
 test('provas: lembrete de sexta', () => {
   assert.equal(ehSextaSP(new Date('2026-12-11T12:00:00Z')), true);
   assert.equal(ehSextaSP(new Date('2026-12-07T12:00:00Z')), false);
-  const m = mensagemSextaProvas({ prontas: [{ loja: 'UNIFULL', order_id: '200001', titulo: 'Xícara <vidro>', valor: 114.99 }], abertas: 2, emAnalise: 1 });
-  assert.match(m, /1<\/b> prova\(s\) finalizada/); assert.match(m, /Xícara &lt;vidro&gt;/); assert.match(m, /R\$\s114,99/);
-  assert.match(m, /2 contestação/); assert.match(mensagemSextaProvas({}), /Nenhuma prova pronta/);
+  const m = mensagemSextaProvas({ base: 'https://x', prontas: [{ id: 7, loja: 'UNIFULL', order_id: '200001', titulo: 'Xícara <vidro>', valor: 114.99 }],
+    prazos: [{ loja: 'TOP', order_id: '300', horas: 30, status: 'em_analise' }, { loja: 'TOP', order_id: '301', horas: 100, status: 'prova_finalizada' }],
+    semEvidencia: [{ loja: 'TOP', order_id: '300', faltando: ['Fotos anexadas'] }], encerradasMl: [{ loja: 'TOP', order_id: '400', sugestao: 'recuperado' }],
+    aguardando: 2, emAnalise: 1 });
+  assert.match(m, /1 prova\(s\) pronta/); assert.match(m, /Xícara &lt;vidro&gt;/); assert.match(m, /R\$\s114,99/);
+  assert.match(m, /pdf\?ids=7">Baixar o PDF do lote/);
+  assert.match(m, /🔴 TOP · <code>300<\/code> · <b>faltam 1 d 6 h<\/b>/); assert.match(m, /🟡 TOP · <code>301<\/code>/);
+  assert.match(m, /falta: Fotos anexadas/); assert.match(m, /sugestão: <b>Recuperado/);
+  assert.match(m, /2 contestação/); assert.match(m, /#provas\/pendencias/);
+  const vazio = mensagemSextaProvas({});
+  assert.match(vazio, /nenhuma prova pronta ✅/); assert.match(vazio, /nenhum prazo/); assert.doesNotMatch(vazio, /Encerradas no ML/);
 });
 
 test('provas: PDF com foto incorporada, QR Code e várias ocorrências', async () => {
@@ -253,4 +261,19 @@ test('provas IA: contraprovas recuperadas entram como referência, marcadas como
   assert.match(texto, /Exemplo 1 \(recuperado R\$\s?80,00\)\nTexto que funcionou/);
   assert.match(provasIa.SISTEMA, /Nunca traga os fatos/);
   assert.doesNotMatch(provasIa.montarFatos(provaCheia, [], {}).texto, /Contraprovas que já recuperaram/);
+});
+
+test('provas: resultado do ML vira sugestão (vendedor/garantia → Recuperado; senão Prejuízo) e reputação', () => {
+  const { sugestaoResultadoMl, reputacaoDaRespostaMl } = require('../src/provasRegras');
+  assert.equal(sugestaoResultadoMl(null), null);
+  assert.equal(sugestaoResultadoMl({ reason: 'no_bpp', benefited: ['respondent'], applied_coverage: false }).status_sugerido, 'recuperado');
+  const cob = sugestaoResultadoMl({ reason: 'coverage_decision', benefited: ['complainant'], applied_coverage: true }, { valor: 89.9 });
+  assert.equal(cob.status_sugerido, 'recuperado'); assert.match(cob.explicacao, /garantia do ML cobriu/); assert.equal(cob.valor, 89.9);
+  const perda = sugestaoResultadoMl({ reason: 'payment_refunded', benefited: ['complainant'], applied_coverage: false, closed_by: 'respondent' });
+  assert.equal(perda.status_sugerido, 'prejuizo_confirmado'); assert.match(perda.explicacao, /reembolso feito ao comprador/);
+  assert.equal(reputacaoDaRespostaMl({ affects_reputation: 'not_affected' }), 'nao');
+  assert.equal(reputacaoDaRespostaMl({ affects_reputation: 'affected' }), 'sim');
+  assert.equal(reputacaoDaRespostaMl({ affects_reputation: true }), 'sim');
+  assert.equal(reputacaoDaRespostaMl({ affects_reputation: 'pending' }), null);
+  assert.equal(reputacaoDaRespostaMl(null), null);
 });

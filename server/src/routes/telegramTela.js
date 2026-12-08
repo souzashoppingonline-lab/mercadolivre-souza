@@ -197,6 +197,7 @@ async function montarPainel() {
   // ── v133: equipe (bipados), ticket, estados, parados, voltaram, reputação, recorrentes ──
   const HOJE = `date_trunc('day', now() AT TIME ZONE 'America/Sao_Paulo') AT TIME ZONE 'America/Sao_Paulo'`;
   const SEM_AMAZON = `o.marketplace_id IS DISTINCT FROM (SELECT id FROM marketplaces WHERE code = 'AMAZON')`;
+  const ritmoEmbP = calcRitmoEmbalagem().catch((e) => { console.warn('[telegram-tela] ritmo embalagem:', e.message); return null; });
   const [{ rows: bipHoje }, { rows: ticket }, { rows: estados }, { rows: parados }, { rows: voltaram }, { rows: reput }, { rows: recorr }] = await Promise.all([
     // Pedidos bipados hoje (vídeo de embalagem gravado) — total e por embalador.
     pool.query(
@@ -479,6 +480,7 @@ async function montarPainel() {
   const t = tot[0];
   const hbIdade = hbWorker ? Math.round((Date.now() - Number(hbWorker)) / 1000) : null;
   const vencidos = tokens.filter(k => !k.token_expires_at || new Date(k.token_expires_at).getTime() < Date.now() - 5 * 60000).map(k => k.nickname);
+  const ritmoEmb = await ritmoEmbP;
   return {
     pendentes,
     servidor,
@@ -507,6 +509,7 @@ async function montarPainel() {
       perto_marco: pertoMarco.map(r => ({ titulo: r.titulo, fase: r.fase, vendas: r.sales_count, every: r.every, faltam: Number(r.faltam), marco: r.sales_count + Number(r.faltam) })),
       frase,
       bipados: { total_envios: bipHoje.reduce((a, b) => a + b.envios, 0), total_pedidos: bipHoje.reduce((a, b) => a + b.pedidos, 0), equipe: bipHoje.slice(0, 6) },
+      ritmo_embalagem: ritmoEmb,
       ticket: { hoje: { pedidos: tk.ped_h, ticket: tk.ped_h ? Number(tk.fat_h) / tk.ped_h : 0, unidades: tk.ped_h ? tk.un_h / tk.ped_h : 0 },
                 ontem: { pedidos: tk.ped_o, ticket: tk.ped_o ? Number(tk.fat_o) / tk.ped_o : 0, unidades: tk.ped_o ? tk.un_o / tk.ped_o : 0 } },
       estados: estados.map(e => ({ estado: e.estado || null, pedidos: e.pedidos, fat: Number(e.fat) })),
@@ -583,6 +586,31 @@ async function resumoFull() {
     risco: risco.slice(0, 4),
     entrou24h: mov.filter((m) => m.entrou).map((m) => ({ titulo: m.titulo, loja: m.loja })),
     saiu24h: mov.filter((m) => !m.entrou).map((m) => ({ titulo: m.titulo, loja: m.loja })),
+  };
+}
+
+// Slide "⏱️ Embalagem — ritmo por hora" (08/12/2026): hoje + último dia anterior com bipagem + pacotes por hora de hoje.
+// Regras em ritmoEmbalagem.js. Best-effort: se falhar, o slide some (não derruba o painel).
+async function calcRitmoEmbalagem() {
+  const re = require('../ritmoEmbalagem');
+  const INI_HOJE = `date_trunc('day', now() AT TIME ZONE 'America/Sao_Paulo') AT TIME ZONE 'America/Sao_Paulo'`;
+  const { rows: [lim] } = await pool.query(
+    `SELECT ${INI_HOJE} AS ini_hoje,
+            (SELECT date_trunc('day', max(created_at) AT TIME ZONE 'America/Sao_Paulo') AT TIME ZONE 'America/Sao_Paulo'
+               FROM packing_videos WHERE created_at < ${INI_HOJE} AND created_at >= now() - interval '15 days') AS ini_ant,
+            EXTRACT(HOUR FROM now() AT TIME ZONE 'America/Sao_Paulo')::int AS hora`);
+  const [{ rows: [h] }, ant, { rows: porHora }] = await Promise.all([
+    pool.query(re.SQL_DIA, [lim.ini_hoje, new Date()]),
+    lim.ini_ant ? pool.query(re.SQL_DIA, [lim.ini_ant, new Date(new Date(lim.ini_ant).getTime() + 86400000)]) : Promise.resolve({ rows: [null] }),
+    pool.query(`SELECT EXTRACT(HOUR FROM created_at AT TIME ZONE 'America/Sao_Paulo')::int AS h, count(*)::int AS n
+                  FROM packing_videos WHERE created_at >= $1 GROUP BY 1 ORDER BY 1`, [lim.ini_hoje]),
+  ]);
+  const diaTxt = (d) => (d ? new Date(d).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo', weekday: 'short', day: '2-digit', month: '2-digit' }) : null);
+  return {
+    modo: re.modoRitmo(lim.hora), hora_corte: re.HORA_CORTE, jornada_h: re.JORNADA_H, pausa_min: re.PAUSA_MIN,
+    hoje: re.resumoDia(h, diaTxt(lim.ini_hoje)),
+    anterior: ant.rows[0] ? re.resumoDia(ant.rows[0], diaTxt(lim.ini_ant)) : null,
+    por_hora: porHora,
   };
 }
 

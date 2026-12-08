@@ -344,3 +344,21 @@ Os 20 princípios aplicados:
 - KPIs em grupo de até 7 e sub-abas em 7.
 
 Limitação: no celular, a página toda já ficava mais larga que a tela por causa da barra do topo (acontece também em Clientes). Isso já existia antes desta aba.
+
+### Tela Telegram — slide 31 "⏱️ Embalagem — ritmo por hora" (08/12/2026)
+
+Pedido do usuário: média de pacotes bipados por hora; a partir das 11h a de hoje; antes das 11h a do dia anterior e quanto dá em 8 h.
+
+**Dados**: `carrossel.ritmo_embalagem` (`calcRitmoEmbalagem` em `routes/telegramTela.js`, regras em `server/src/ritmoEmbalagem.js`). Traz `modo`, `hoje`, `anterior` e `por_hora`.
+- Pacote = 1 vídeo de conferência (`packing_videos`).
+- **Horas de trabalho** = soma dos intervalos entre bipes seguidos, ignorando pausas de mais de 30 min (almoço), mais a duração do 1º pacote.
+- Média/hora = pacotes ÷ horas de trabalho. Com menos de 15 min de trabalho não há média.
+- Projeção = média × 8 h.
+- Tempo médio por pacote = média de `duration_seconds`.
+
+**Tela**
+- Antes das **11h**: mostra a média do **último dia com bipagem** (na segunda, o sábado) e a projeção de 8 h.
+- A partir das 11h: mostra a média de **hoje**, com ▲/▼ contra o dia anterior.
+- Sempre: tempo médio por pacote, pacotes de hoje até agora e barras de pacotes por hora de hoje (sobem com slow in/out).
+
+Retrato real: 07/12 teve 164 pacotes em 7h43 de trabalho, ≈ 21/h e 2 min 35 s por pacote.

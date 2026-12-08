@@ -219,6 +219,12 @@
     .hrw { display:flex; flex-direction:column; height:100%; }
     /* v131: promoções, frase do dia */
     .pr-cont { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:6px; }
+    /* Slide 31 — pacotes por hora (barras sobem com slow in/out) */
+    .rt-barras { display:flex; align-items:flex-end; gap:6px; padding:4px 2px 0; }
+    .rt-barras div { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; min-width:0; }
+    .rt-barras i { width:70%; max-width:26px; background:linear-gradient(180deg,#5ef08a,#2ea043); border-radius:5px 5px 0 0; transform-origin:bottom; animation:rtSobe .7s cubic-bezier(.2,.8,.2,1) both; }
+    .rt-barras b { font-size:.72em; margin-top:2px; } .rt-barras span { font-size:.66em; color:#9fb4c7; }
+    @keyframes rtSobe { from { transform:scaleY(0); } to { transform:scaleY(1); } }
     .pr-cont div { background:#1c2a39; border-radius:12px; padding:8px 10px; } .pr-cont b { display:block; font-size:1.7em; font-weight:900; } .pr-cont span { font-size:.78em; color:#9fb4c7; }
     .pr-sub { font-size:.78em; font-weight:800; color:#9fb4c7; text-transform:uppercase; letter-spacing:.3px; margin:6px 0 2px; }
     /* v133 */
@@ -1345,6 +1351,28 @@ const SLIDES = [
         + (c.bipados ? `<div class="tk-dica" style="color:#f85149">⚠️ <b>${c.bipados} já bipado(s)</b> — tirar o pacote do envio!</div>` : '')
         + c.itens.map(x => `<div class="tp"><div class="pos">${x.bipado ? '⚠️' : '🚫'}</div><div class="t"><b>${esc(x.titulo || '—')}</b><span>${x.mkt === 'SHOPEE' ? 'Shopee' : 'ML'} · ${esc(x.loja)} · ${hora(x.em)}${x.de_hoje ? '' : ' (venda de outro dia)'}${x.motivo ? ' · ' + esc(corta(x.motivo, 40)) : ''}</span></div><div class="v" style="color:#f85149">${R$(x.valor)}<small>${x.qtd} un</small></div></div>`).join('')
         + `<div class="tk-dica">💰 ${R$(c.valor_fat_hoje)} já descontado do faturamento de hoje.</div>`; } },
+  // Slide 31 (pedido do usuário, 08/12/2026): ritmo da embalagem. Antes das 11h → média do último dia com bipagem e
+  // quanto daria em 8 h; a partir das 11h → média de hoje (vs. o dia anterior) + pacotes por hora. Regras: ritmoEmbalagem.js.
+  { tit: '⏱️ Embalagem — ritmo por hora', html: d => { const r = d.carrossel.ritmo_embalagem; if (!r) return '';
+      const tempo = s => s == null ? '—' : s < 60 ? `${s} s` : `${Math.floor(s / 60)} min${s % 60 ? ` ${s % 60} s` : ''}`;
+      const horas = h => `${Math.floor(h)}h${String(Math.round((h % 1) * 60)).padStart(2, '0')}`;
+      const num = v => v == null ? '—' : String(v).replace('.', ',');
+      const hojeValido = r.modo === 'hoje' && r.hoje && r.hoje.media_hora != null;
+      const base = hojeValido ? r.hoje : r.anterior;
+      if (!base || base.media_hora == null) return `<div class="pn-vazio">Ainda sem bipagem suficiente para calcular a média (mín. 15 min de trabalho).</div>`;
+      const ref = hojeValido ? `Hoje · ${base.pacotes} pacote(s) em ${horas(base.horas_trabalho)} de trabalho (${base.primeiro}–${base.ultimo})`
+        : `Média de ${esc(base.dia || 'ontem')} · ${base.pacotes} pacotes em ${horas(base.horas_trabalho)} (${base.primeiro}–${base.ultimo})`;
+      const ant = r.anterior && r.anterior.media_hora != null ? r.anterior.media_hora : null;
+      const vr = hojeValido && ant ? Math.round(((base.media_hora - ant) / ant) * 100) : null;
+      const ph = r.por_hora || [], max = Math.max(1, ...ph.map(x => x.n));
+      return `<div class="pr-cont">
+          <div><b style="color:#5ef08a">${num(base.media_hora)}</b><span>pacotes por hora${vr == null ? '' : ` · <span class="${vr >= 0 ? 'up' : 'dn'}">${vr >= 0 ? '▲' : '▼'} ${Math.abs(vr)}%</span> vs. dia anterior`}</span></div>
+          <div><b style="color:#58a6ff">${base.projecao_8h}</b><span>pacotes em ${r.jornada_h} h de trabalho nesse ritmo</span></div>
+          <div><b>${tempo(base.tempo_medio_seg)}</b><span>tempo médio por pacote</span></div>
+          <div><b>${hojeValido ? base.pacotes : (r.hoje ? r.hoje.pacotes : 0)}</b><span>${hojeValido ? 'pacotes hoje até agora' : 'pacotes hoje até agora (média de hoje às ' + r.hora_corte + 'h)'}</span></div>
+        </div>
+        <div class="tk-dica">${ref}. Pausas de mais de ${r.pausa_min} min não contam como trabalho.</div>
+        ${ph.length ? `<div class="pr-sub">📦 Pacotes por hora — hoje</div><div class="rt-barras">${ph.map(x => `<div title="${x.h}h: ${x.n} pacote(s)"><i style="height:${Math.max(4, Math.round(x.n / max * 58))}px"></i><b>${x.n}</b><span>${x.h}h</span></div>`).join('')}</div>` : ''}`; } },
 ];
 function renderCarrossel() {
   if (!CAR_DADOS || !CAR_DADOS.carrossel) return;

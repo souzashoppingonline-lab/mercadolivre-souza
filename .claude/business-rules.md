@@ -739,3 +739,11 @@ Regras completas em `devolucao-provas.md`. Resumo:
 Onde aparece:
 - **Aviso de venda** no Telegram (`tg_vendas`): linha 🚨 "Comprador reincidente: N devoluções em 90 dias — embalar e filmar com cuidado redobrado". A mensagem fura o silêncio.
 - **Embalagem**: no 1º bipe, faixa vermelha + 4 bipes graves + voz "Atenção! Comprador com N devoluções…". No 2º bipe, a cobrança "confirme que filmou o produto, a embalagem fechada e a etiqueta". O pedido do usuário foi "deve ser falado para o embalador, não deixar passar".
+
+## Ritmo da embalagem (Tela Telegram, 08/12/2026)
+
+- Pacotes/hora = pacotes (vídeos de conferência) ÷ horas de trabalho.
+- Horas de trabalho = intervalos entre bipes, sem contar pausas de mais de 30 min.
+- Antes das 11h a tela usa o último dia com bipagem; a partir das 11h usa hoje.
+- Projeção da jornada = média × 8 h.
+- Constantes em `server/src/ritmoEmbalagem.js` (`PAUSA_MIN`, `HORA_CORTE`, `JORNADA_H`).

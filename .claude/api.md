@@ -535,7 +535,7 @@ Lê só o banco. O detalhe está em `devolucao-provas.md`.
 
 | Rota | O que faz |
 |---|---|
-| `GET /` | Lista. Filtros: `de`, `ate`, `store_id`, `status`, `motivo`, `q` (pedido/SKU/anúncio/comprador/reclamação), `ids`, `fase` (abertas/finalizadas), `pendencia` (incompletas/urgentes/aguardando/prejuizo_sem_contestacao). Cada item traz `checklist`, `prazo`, `motivo_label`, `reincidencia_comprador` e contagem de evidências. A resposta inclui `motivos` |
+| `GET /` | Lista. Filtros: `de`, `ate`, `store_id`, `status`, `situacao` (status personalizado), `motivo`, `q` (pedido/SKU/anúncio/comprador/reclamação), `ids`, `fase` (abertas/finalizadas), `pendencia` (incompletas/urgentes/aguardando/prejuizo_sem_contestacao). Cada item traz `checklist`, `prazo`, `motivo_label`, `reincidencia_comprador` e contagem de evidências. A resposta inclui `motivos` |
 | `GET /pendencias` | Contagem dos 5 cartões (inclui `encerradas_ml`), `prazos` e `sem_prova_com_prazo` |
 | `GET /indicadores` | KPIs, `indice_recuperacao`, `por_loja`/`por_produto` (com `indice`), `por_motivo`, `mensal`, `anuncios_devolucao`, `sem_prova` e `sucesso_contestacao` |
 | `GET /buscar-pedido/:num` | Autopreenche pelo pedido, pack ou envio. Traz SKU, comprador, prazo do ML, `prova_existente`, `reincidencia_comprador` e `devolucoes_anuncio_90d` |
@@ -549,7 +549,7 @@ Lê só o banco. O detalhe está em `devolucao-provas.md`.
 | `GET /situacoes` / `POST /situacoes` | Status personalizados `{chave: {label, status_base}}`; POST `{label (3–30), status_base}` |
 | `GET /motivos` | Lista de motivos ativos `{chave: label}` |
 | `GET /:id/ia` | Últimas 5 análises da IA + `configurada` (se há `ANTHROPIC_API_KEY`) |
-| `GET /relatorios` | Fase 4: `mensal` (12 meses), `comparativo` (mês atual × anterior, com `variacao_pct`) e `reincidencia` (`compradores`, `anuncios`). Filtros: período e loja |
+| `GET /relatorios` | Fase 4: `mensal` (12 meses), `comparativo` (mês atual × anterior, com `variacao_pct`) e `reincidencia` (`compradores`, `anuncios`) e `por_situacao` (`situacao`, `status`, `label`, `base_label`, `ocorrencias`, `prejuizo`, `recuperado` — pela data da ocorrência). Filtros: período e loja |
 | `GET /excel` | Fase 4: planilha `.xlsx` com 7 abas. Mesmos filtros da lista |
 | `GET /:id/historico` | Histórico da ocorrência |
 | `GET /pdf` | PDF em lote, com os mesmos filtros da lista |

@@ -62,6 +62,7 @@ function filtro(q) {
   // Seleção manual (checkbox na lista → PDF em lote só das marcadas)
   const ids = String(q.ids || '').split(',').map((x) => x.trim()).filter((x) => /^\d+$/.test(x)).slice(0, 200);
   if (ids.length) { p.push(ids); w.push(`pv.id = ANY($${p.length}::bigint[])`); }
+  if (/^[a-z0-9_]{1,40}$/.test(q.situacao || '')) { p.push(q.situacao); w.push(`pv.situacao = $${p.length}`); }   // status personalizado (v152)
   if (/^[a-z0-9_]{1,40}$/.test(q.motivo || '')) { p.push(q.motivo); w.push(`pv.motivo = $${p.length}`); }
   if (q.q && String(q.q).trim()) {
     p.push(`%${String(q.q).trim()}%`);
@@ -545,9 +546,21 @@ async function reincidencia(q) {
   return { compradores: compr.rows.map((r) => ({ ...r, pedidos: (r.pedidos || []).slice(0, 5) })), anuncios: anun.rows };
 }
 
+// Levantamento por status (inclui os personalizados) no período — ocorrências pela data da ocorrência (v152, 08/12).
+async function porSituacao(q) {
+  const { where, params } = filtro({ de: q.de, ate: q.ate, store_id: q.store_id });
+  const { rows } = await pool.query(
+    `SELECT COALESCE(pv.situacao, pv.status) AS situacao, pv.status, count(*)::int AS ocorrencias,
+            COALESCE(sum(pv.prejuizo) FILTER (WHERE pv.status = 'prejuizo_confirmado'), 0) AS prejuizo,
+            COALESCE(sum(pv.valor_recuperado), 0) AS recuperado
+       FROM devolucao_provas pv ${where} GROUP BY 1, 2 ORDER BY 3 DESC`, params);
+  const sit = await carregarSituacoes();
+  return rows.map((r) => ({ ...r, label: labelSituacao(sit, r.situacao, r.status), base_label: (STATUS[r.status] || {}).label || r.status,
+    prejuizo: Number(r.prejuizo), recuperado: Number(r.recuperado) }));
+}
 router.get('/relatorios', async (req, res) => {
   try {
-    const [mensal, reinc] = await Promise.all([comparativoMensal(req.query.ate, req.query.store_id), reincidencia(req.query)]);
+    const [mensal, reinc, porSit] = await Promise.all([comparativoMensal(req.query.ate, req.query.store_id), reincidencia(req.query), porSituacao(req.query)]);
     const atual = mensal[mensal.length - 1], anterior = mensal[mensal.length - 2];
     const campos = ['devolucoes', 'ocorrencias', 'contestacoes', 'prejuizo', 'recuperado', 'saldo'];
     res.json({
@@ -555,6 +568,7 @@ router.get('/relatorios', async (req, res) => {
       comparativo: { mes_atual: atual.mes, mes_anterior: anterior.mes,
         itens: Object.fromEntries(campos.map((c) => [c, { atual: atual[c], anterior: anterior[c], variacao_pct: variacao(atual[c], anterior[c]) }])) },
       reincidencia: reinc,
+      por_situacao: porSit,
     });
   } catch (e) { erro(res, 'GET /relatorios', e); }
 });
@@ -572,7 +586,8 @@ router.get('/excel', async (req, res) => {
     const dataBR = (d) => (d ? `${String(d).slice(8, 10)}/${String(d).slice(5, 7)}/${String(d).slice(0, 4)}` : '');
     const ocorr = itens.map((p) => ({
       'Pedido': p.order_id, 'Loja': p.loja || '', 'Anúncio': p.item_id || '', 'SKU': p.sku || '', 'Título': p.titulo || '',
-      'Comprador': p.comprador || '', 'Reclamação': p.claim_id || '', 'Motivo': p.motivo_label || '', 'Status': (STATUS[p.status] || {}).label || p.status,
+      'Comprador': p.comprador || '', 'Reclamação': p.claim_id || '', 'Motivo': p.motivo_label || '', 'Status': p.situacao_label || (STATUS[p.status] || {}).label || p.status,
+      'Status base': (STATUS[p.status] || {}).label || p.status,
       'Data da ocorrência': dataBR(p.data_ocorrencia), 'Contestação aberta em': dataBR(p.contestacao_em), 'Data de conclusão': dataBR(p.data_conclusao),
       'Prazo': p.prazo ? new Date(p.prazo.prazo).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : '',
       'Dias restantes': p.prazo ? p.prazo.dias : null, 'Prejuízo (R$)': n(p.prejuizo), 'Recuperado (R$)': n(p.valor_recuperado),
@@ -595,7 +610,7 @@ router.get('/excel', async (req, res) => {
         'Prejuízo (R$)': Math.round(a.prej * 100) / 100, 'Recuperado (R$)': Math.round(a.rec * 100) / 100,
         'Índice de recuperação (%)': a.prej + a.rec > 0 ? Math.round(a.rec / (a.prej + a.rec) * 1000) / 10 : null }));
     };
-    const [mensal, reinc] = await Promise.all([comparativoMensal(req.query.ate, req.query.store_id), reincidencia(req.query)]);
+    const [mensal, reinc, porSit] = await Promise.all([comparativoMensal(req.query.ate, req.query.store_id), reincidencia(req.query), porSituacao(req.query)]);
     const wb = XLSX.utils.book_new();
     const aba = (dados, nome, larguras) => {
       const ws = XLSX.utils.json_to_sheet(dados.length ? dados : [{ '': 'Sem dados no filtro' }]);
@@ -603,6 +618,8 @@ router.get('/excel', async (req, res) => {
       XLSX.utils.book_append_sheet(wb, ws, nome);
     };
     aba(ocorr, 'Ocorrências', [18, 20, 15, 14, 40, 16, 14, 26, 20, 12, 12, 12, 18, 8, 12, 12, 10, 9, 40, 6, 6, 6, 30, 10, 14, 14, 60, 60]);
+    aba(porSit.map((x) => ({ Status: x.label, 'Funciona como': x.base_label, 'Ocorrências': x.ocorrencias, 'Prejuízo (R$)': x.prejuizo, 'Recuperado (R$)': x.recuperado })),
+      'Por status', [30, 22, 12, 14, 15]);
     aba(agrupar((p) => p.loja).map(({ Grupo, ...r }) => ({ Loja: Grupo, ...r })), 'Por loja', [24, 12, 14, 14, 22]);
     aba(agrupar((p) => p.titulo).map(({ Grupo, ...r }) => ({ Produto: Grupo, ...r })), 'Por produto', [50, 12, 14, 14, 22]);
     aba(agrupar((p) => p.motivo_label).map(({ Grupo, ...r }) => ({ Motivo: Grupo, ...r })), 'Por motivo', [32, 12, 14, 14, 22]);

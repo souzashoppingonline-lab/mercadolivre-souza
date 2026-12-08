@@ -298,3 +298,8 @@ Primeiro retrato da produção (90 dias, 08/12): Jogo 12 Xícaras Porcelana MLB7
 - Finalizados mostra o status final (nome personalizado), a data de conclusão, prejuízo/recuperado com totais, PDF por linha e "PDF dos finalizados".
 - O filtro de status da aba Provas, quando escolhe um status de encerramento, ainda mostra os encerrados.
 - Ao salvar como encerrada, o toast avisa "foi para a aba Finalizados".
+
+**Filtro e relatório por status** (08/12/2026, pedido do usuário: "levantamento final do mês")
+- Filtro de status nas abas **Provas** e **Finalizados** (este só com status finais). Um grupo por status base: "X — todos" (manda `status`) + cada status personalizado (`situacao=<chave>`). Ao criar um status novo o filtro se atualiza.
+- **Relatórios → "Por status"**: no período escolhido (ex.: "Este mês"), cada status (inclusive os personalizados) com "funciona como", ocorrências, % do total, prejuízo confirmado e recuperado, mais a linha Total. Clicar na linha abre a lista filtrada (Provas ou Finalizados).
+- Excel: aba nova **"Por status"** e coluna "Status base" na aba Ocorrências (a coluna Status mostra o nome personalizado).

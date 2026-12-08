@@ -45,6 +45,7 @@
     <option value="__novo__">+ Adicionar outro motivo…</option>`;
   // Botão de copiar o nº do pedido (pedido do usuário, 08/12/2026) — não abre a linha; feedback com squash + toast.
   // Anotações internas no hover da linha (pedido do usuário 08/12/2026): data-nota na <tr> + cadeado ao lado do pedido.
+  const semAcento = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   const notaAttr = (o) => (o.anotacoes_internas && o.anotacoes_internas.trim() ? ` data-nota="${esc(o.anotacoes_internas.trim())}"` : '');
   const notaIco = (o) => (o.anotacoes_internas && o.anotacoes_internas.trim() ? ' <i class="fas fa-lock pv-nota-ico" aria-label="Tem anotação interna"></i>' : '');
   const btnCopiar = (id) => `<button type="button" class="pv-copy alvo-amplo ss-press" title="Copiar nº do pedido" aria-label="Copiar pedido ${esc(id)}" onclick="event.stopPropagation();ProvasDev.copiarPedido('${esc(id)}', this)"><i class="far fa-copy"></i></button>`;
@@ -423,6 +424,10 @@
 
       <section class="pv-sec" data-sec="pendencias" hidden>
         <div class="pv-pends" id="pvPends2"></div>
+        <div class="pv-barra">
+          <input type="search" id="pvPendBusca" class="alvo-fitts" placeholder="Procurar pedido, reclamação, anúncio, loja…" style="min-width:260px;flex:1" oninput="ProvasDev.buscarPend()" aria-label="Procurar pedidos nas pendências">
+          <small class="pv-ajuda" id="pvPendBuscaSub"></small>
+        </div>
         <div class="pv-duas">
           <div class="card ss-pop" style="padding:14px 16px"><h4 class="pv-h4"><i class="fas fa-hourglass-half"></i> Prazos das ocorrências abertas</h4><div id="pvPrazos"></div></div>
           <div class="card ss-pop" style="padding:14px 16px"><h4 class="pv-h4"><i class="fas fa-fire" style="color:var(--red)"></i> Reclamações com prazo e <u>sem prova</u></h4><div id="pvSemProvaPrazo"></div></div>
@@ -843,15 +848,20 @@
     ].join('');
     document.getElementById('pvPends').innerHTML = html;
     document.getElementById('pvPends2').innerHTML = html;
-    const pz = p.prazos || [];
-    document.getElementById('pvPrazos').innerHTML = !pz.length ? '<div class="pv-ajuda">Nenhuma ocorrência aberta com prazo.</div>' : `<table class="pv-mini ss-linhas">
+    // Busca da aba Pendências (08/12/2026): filtra as duas listas na hora, sem acento/maiúscula, pelo pedido, reclamação, anúncio, loja, status, motivo
+    const q = semAcento(val('pvPendBusca').trim());
+    const bate = (o) => !q || semAcento([o.order_id, o.claim_id, o.titulo, o.loja, o.situacao_label, o.motivo].filter(Boolean).join(' ')).includes(q);
+    const pz = (p.prazos || []).filter(bate);
+    document.getElementById('pvPrazos').innerHTML = !pz.length ? `<div class="pv-ajuda">${q ? 'Nenhum pedido encontrado nesta lista.' : 'Nenhuma ocorrência aberta com prazo.'}</div>` : `<table class="pv-mini ss-linhas">
       <thead><tr><th>Pedido</th><th>Status</th><th>Prazo</th><th>Checklist</th></tr></thead><tbody>
       ${pz.map((o) => `<tr${notaAttr(o)} class="${['vencido', 'urgente'].includes(o.prazo.nivel) ? 'urgente' : ''}" style="cursor:pointer" onclick="ProvasDev.abrir(${o.id})">
         <td><code>${esc(o.order_id)}</code>${btnCopiar(o.order_id)}${notaIco(o)}${lojaTag(o.loja)}<span class="pv-mot trunc" style="max-width:200px">${esc(o.titulo || '')}</span></td><td>${chip(o.status, o.situacao_label)}</td>
         <td>${prazoBadge(o.prazo)}<span class="pv-mot">${new Date(o.prazo.prazo).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span></td>
         <td>${ckBadge(o.checklist)}</td></tr>`).join('')}</tbody></table>`;
-    const sp = p.sem_prova_com_prazo || [];
-    document.getElementById('pvSemProvaPrazo').innerHTML = !sp.length ? '<div class="pv-ajuda">Nenhuma reclamação aberta com prazo sem prova. ✅</div>' : `<table class="pv-mini ss-linhas">
+    const sp = (p.sem_prova_com_prazo || []).filter(bate);
+    const sub = document.getElementById('pvPendBuscaSub');
+    if (sub) sub.textContent = q ? `${pz.length + sp.length} encontrado(s)` : '';
+    document.getElementById('pvSemProvaPrazo').innerHTML = !sp.length ? `<div class="pv-ajuda">${q ? 'Nenhum pedido encontrado nesta lista.' : 'Nenhuma reclamação aberta com prazo sem prova. ✅'}</div>` : `<table class="pv-mini ss-linhas">
       <thead><tr><th>Pedido</th><th>Prazo</th><th></th></tr></thead><tbody>
       ${sp.map((r) => `<tr class="${r.prazo && ['vencido', 'urgente'].includes(r.prazo.nivel) ? 'urgente' : ''}"><td><code>${esc(r.order_id)}</code>${btnCopiar(r.order_id)}${lojaTag(r.loja)}<span class="pv-mot trunc" style="max-width:220px" title="${esc(r.titulo || '')}">${esc(r.titulo || '')} · ${esc(r.motivo || '')}</span></td>
         <td>${prazoBadge(r.prazo)}</td><td><button class="pv-btn pri ss-press" style="padding:5px 10px;min-height:34px;font-size:.76rem" onclick="${r.prova_id ? `ProvasDev.abrir(${r.prova_id})` : `ProvasDev.documentar('${esc(r.order_id)}')`}" title="${r.prova_id ? 'Ocorrência já aberta pelo sistema — completar a prova' : 'Abrir ocorrência'}"><i class="fas fa-plus"></i> Documentar</button></td></tr>`).join('')}</tbody></table>`;
@@ -1428,6 +1438,7 @@
     async contarPendencias() { try { atualizarBadge(await DB.getProvasPendencias()); } catch (_) {} },
     irPendencia(k) { subaba('provas'); document.getElementById('pvPendF').value = k; document.getElementById('pvStatusF').value = ''; aplicarPeriodo('tudo'); recarregar(); },
     finalizar, confirmarFinal,
+    buscarPend() { clearTimeout(S.tPend); S.tPend = setTimeout(() => renderPendencias(S.pend), 120); },
     segFin(k) { S.finSeg = k; renderFinalizados(); const c = document.getElementById('pvFinCorpo'); if (c) c.classList.remove('ss-pop'), void c.offsetWidth, c.classList.add('ss-pop'); },
     cancelarFinal() { const b = document.getElementById('pvFin'); if (b) b.hidden = true; S.desfecho = null; },
     // "Recebi o produto" (v154): pergunta na própria linha se teve prejuízo — sem prejuízo / teve prejuízo + valor.

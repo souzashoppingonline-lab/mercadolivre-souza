@@ -293,3 +293,9 @@ Revisão do código inteiro a pedido do usuário. **OK** (conferido): SQL sempre
 10. **Login sem limite de tentativas** e **sessão de 180 dias que não cai ao trocar senha/excluir usuário** — já registrados como risco aceito (`auth-staff.md`); com o item 1 ligado, vale um limite simples (ex.: 10 tentativas/15 min por IP).
 
 - **Provas — formato da API de reputação não confirmado** (08/12/2026): `GET /post-purchase/v1/claims/:id/affects-reputation` é lida de forma tolerante (`reputacaoDaRespostaMl`). Se a resposta real vier em outro formato, `afetou_reputacao` fica em branco, sem erro. Correção esperada: olhar `devolucao_provas.ml_reputacao_bruto` em produção e ajustar o parser.
+
+### Corrigido 09/12/2026 — "às vezes demora muito para salvar" (Devoluções → Provas)
+- **Causa provável:** a página Devoluções recarregava a lista inteira a cada `order_updated` (toda venda/alteração de pedido), mesmo com a aba Provas aberta, disputando o servidor/pool (10 conexões) com o salvar. Consultas das Provas medidas em produção: ~6 ms (não é o banco).
+- **Correção:** `recarregarDevAoVivo` em `pages/devolucoes.html` agrupa os eventos (devolução 2 s, venda 30 s); com a aba Provas aberta ou a página em segundo plano só marca pendente e recarrega ao voltar.
+- **Diagnóstico:** `server.js` registra `[lento]` para toda `/api` acima de 1,5 s, com o estado do pool (`esperando > 0` = faltou conexão). Ver: `journalctl -u ml-dashboard-novo | grep '\[lento\]'`. Se ainda aparecer lentidão, olhar esse log antes de mexer no pool.
+

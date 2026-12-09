@@ -33,6 +33,18 @@ const app = express();
 // pedido recém-criado nunca sincronizava a tempo do bipe na Embalagem.
 app.set('trust proxy', 1);
 app.use(cors());
+// Requisição lenta (09/12/2026 — "às vezes demora muito para salvar"): registra no log toda /api que passa de 1,5 s, com a
+// situação do pool do Postgres (esperando > 0 = faltou conexão). Diagnóstico: journalctl -u ml-dashboard-novo | grep '\[lento\]'
+app.use('/api', (req, res, next) => {
+  const t0 = Date.now();
+  res.on('finish', () => {
+    const ms = Date.now() - t0;
+    if (ms < 1500) return;
+    const pool = require('./db/pool');
+    console.warn(`[lento] ${req.method} ${req.originalUrl.split('?')[0]} ${res.statusCode} ${ms}ms · pool total=${pool.totalCount} livre=${pool.idleCount} esperando=${pool.waitingCount}`);
+  });
+  next();
+});
 // Webhook Shopee ("Mecanismo de Empurra") — montado ANTES do express.json()
 // global porque a validação de assinatura precisa do corpo CRU (o router usa
 // express.raw()). Isolado do gateway ML; público (não passa pelo gate de auth,

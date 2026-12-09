@@ -1329,8 +1329,19 @@ async function syncRetroativo() {
   }
 }
 
-WS.on('devolucao_recebida', load);
-WS.on('order_updated', load);
+// Recarga por evento ao vivo (09/12/2026 — "às vezes demora muito para salvar"): antes TODA venda nova (order_updated)
+// recarregava a lista inteira, mesmo com a aba Provas aberta, disputando o servidor com o salvar. Agora: agrupa os
+// eventos (devolução 2 s, venda 30 s) e, com a aba Provas aberta, só marca pendente e recarrega ao voltar para Devoluções.
+const _recDev = { timer: null, pendente: false };
+function recarregarDevAoVivo(espera) {
+  if (!document.getElementById('abaDevolucoes').hidden && !document.hidden) {
+    if (_recDev.timer) return;   // já tem uma recarga agendada: junta os eventos
+    _recDev.timer = setTimeout(() => { _recDev.timer = null; load(); }, espera);
+  } else _recDev.pendente = true;
+}
+WS.on('devolucao_recebida', () => recarregarDevAoVivo(2000));
+WS.on('order_updated', () => recarregarDevAoVivo(30000));
+document.addEventListener('visibilitychange', () => { if (!document.hidden && _recDev.pendente && !document.getElementById('abaDevolucoes').hidden) { _recDev.pendente = false; load(); } });
 WS.on('devolucoes_sync_start', p => toastDev(`⏳ Atualizando ${p?.total ?? 0} devolução(ões) pendente(s) em segundo plano...`));
 WS.on('devolucoes_sync_done', p => {
   const b = document.getElementById('btnAtualizarPendentes'); if (b) b.disabled = false;
@@ -1350,6 +1361,7 @@ function trocarAbaDev(aba) {
   // mantém a sub-aba do hash (#provas/relatorios) ao abrir por link
   if (provas && !location.hash.startsWith('#provas')) history.replaceState(null, '', '#provas');
   if (!provas) history.replaceState(null, '', location.pathname + location.search);
+  if (!provas && _recDev.pendente) { _recDev.pendente = false; load(); }   // chegou devolução/venda enquanto estava em Provas
   if (provas) ProvasDev.iniciar();
 }
 if (location.hash.startsWith('#provas')) trocarAbaDev('provas');

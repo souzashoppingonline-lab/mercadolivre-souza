@@ -144,6 +144,43 @@ foi pedido — regra do `workflow.md`), manter o Design System, priorizar simpli
 
 ---
 
+## 9. Padrões aprovados para as PRÓXIMAS telas (pedido do usuário, 10/12/2026)
+
+Aplicar **em toda tela nova ou tela alterada a partir de agora** — telas existentes só ganham isso quando forem mexidas
+(nada de implementar retroativamente). Quem implementar primeiro cria o recurso compartilhado indicado (no `style.css`
+ou em `js/ux.js`) e as telas seguintes reutilizam — nunca uma versão própria por página.
+
+### 9.1 Skeleton no carregamento (telas pesadas: Vendas, ADS, BI, Relatórios e similares)
+- No lugar de "Carregando…" ou tela vazia: **blocos cinza com brilho** no formato do conteúdo que vai chegar
+  (KPI = retângulo do tamanho do número; tabela = 5–8 linhas de barras; gráfico = área retangular).
+- Usar a classe pronta **`.ux-skel`** (`css/style.css`). O esqueleto ocupa o mesmo espaço do conteúdo final (a tela não
+  "pula" quando os dados chegam) e é trocado pelo conteúdo com fade de 150 ms.
+- Só aparece se a carga passar de ~300–400 ms (Doherty); carga rápida mostra direto o conteúdo.
+- `prefers-reduced-motion`: bloco cinza sem o brilho (já tratado no CSS).
+
+### 9.2 KPIs com número que sobe + minigráfico de tendência (7 dias)
+- **Contagem animada** ao carregar/atualizar: o número sobe do valor anterior (ou 0) até o novo em **~600 ms** com
+  ease-out, já formatado (R$, milhar, %). Criar `UX.contar(el, valor, {formato})` em `js/ux.js` na primeira tela que usar.
+  Sem animação em atualização muito frequente (< 10 s) nem com reduced-motion (mostra o valor direto). Frequência de uso:
+  em tela de operação contínua, só na primeira carga.
+- **Minigráfico (sparkline) dos últimos 7 dias** dentro do card, embaixo do número: **SVG inline** (sem biblioteca),
+  linha fina 1,5 px na cor do KPI, área com degradê suave, ponto no último dia; `title`/tooltip com o valor do dia.
+  Criar `UX.sparkline(valores, {cor})` → string SVG. Variação vs. período anterior ao lado (▲ verde / ▼ vermelho, %).
+- O backend devolve a série de 7 dias junto com o KPI (uma consulta agregada, com índice; nunca 7 chamadas).
+
+### 9.3 Tabelas longas: cabeçalho fixo + densidade compacta/confortável
+- **Cabeçalho fixo** ao rolar: `position: sticky; top: 0` no `<thead th>` com fundo sólido e sombra sutil quando
+  rolado. Criar a classe `.ux-tabela-fixa` (no contêiner com rolagem) no `style.css`.
+- **Densidade**: botão de alternância "Compacta / Confortável" no cabeçalho da tabela (ícone + rótulo, alvo ≥ 32 px).
+  Compacta = padding vertical da célula ~6 px e fonte .82rem; confortável = padrão atual. Atributo `data-densidade` na
+  tabela; a escolha é lembrada por tela em `localStorage` (com try/catch).
+- Continua valendo o hover de linha (`.ss-linhas`).
+
+### 9.4 Transição suave ao trocar de aba / sub-aba
+- O conteúdo da aba que entra aparece com **fade de 150 ms** (opacidade 0→1 + deslocamento de 4 px, ease-out
+  `--ux-saida`); a que sai some sem animação (troca imediata, não atrasa o clique). Criar `.ux-fade-in` no `style.css`.
+- Sem animar a página inteira; só o painel da aba. Reduced-motion: troca seca.
+
 ## Onde está cada coisa
 
 | Item | Arquivo |
@@ -152,4 +189,5 @@ foi pedido — regra do `workflow.md`), manter o Design System, priorizar simpli
 | `UX.aguardar` / `UX.numero` / `UX.data` | `js/ux.js` |
 | `Motion.poses` / `Motion.arco` | `js/motion.js` |
 | Toasts | `js/toast.js` |
+| A criar no primeiro uso (seção 9) | `UX.contar`, `UX.sparkline` (`js/ux.js`); `.ux-tabela-fixa`, `[data-densidade]`, `.ux-fade-in` (`style.css`) |
 | Checklist detalhado e histórico | `.claude/frontend.md` |

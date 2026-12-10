@@ -102,6 +102,26 @@
     .vv-chopper .fogo.rastro { transform-origin:right center; animation-duration:.12s; }
     @keyframes vvFogo { from { opacity:.7; transform:scale(.96); } to { opacity:1; transform:scale(1.06); } }
     .vv-moto.vv-chopper .placa-bau { left:2%; bottom:74%; width:34%; }
+    /* 10/12/2026: motoqueiro buzinando (balão) + tela pegando fogo em toda venda Flex */
+    .vv-chopper .buzina-balao { position:absolute; right:6%; bottom:96%; background:#fff; color:#b91c1c; border:4px solid #b91c1c; border-radius:14px; padding:6px 14px;
+      font-weight:900; font-size:22px; white-space:nowrap; box-shadow:0 6px 16px rgba(0,0,0,.5); transform-origin:20% 100%; animation:fogoBuzina .38s cubic-bezier(.34,1.56,.64,1) infinite alternate; }
+    .vv-chopper .buzina-balao::after { content:''; position:absolute; left:18%; top:100%; border:10px solid transparent; border-top-color:#b91c1c; }
+    body.tv .vv-chopper .buzina-balao { font-size:28px; }
+    @keyframes fogoBuzina { 0% { transform:scale(.9,1.08) rotate(-4deg); } 100% { transform:scale(1.08,.94) rotate(3deg); } }
+    .tela-fogo { position:fixed; inset:0; z-index:8980; pointer-events:none; overflow:hidden; animation:fogoAcende .45s cubic-bezier(.22,1,.36,1) both; }
+    .tela-fogo.apaga { animation:fogoApaga .6s ease-in forwards; }
+    .tela-fogo .brasa { position:absolute; inset:0; box-shadow:inset 0 0 120px 40px rgba(234,88,12,.75), inset 0 -180px 160px -60px rgba(220,38,38,.65);
+      animation:fogoBrasa .35s ease-in-out infinite alternate; }
+    .tela-fogo i { position:absolute; bottom:-6vh; width:9vw; margin-left:-4.5vw; border-radius:50% 50% 35% 35% / 65% 65% 35% 35%;
+      background:radial-gradient(ellipse at 50% 85%, #fff7ae 0%, #fde047 18%, #f97316 45%, rgba(220,38,38,.85) 68%, rgba(127,29,29,0) 80%);
+      filter:blur(2px); mix-blend-mode:screen; transform-origin:50% 100%; animation:fogoChama .5s ease-in-out infinite alternate; }
+    @keyframes fogoChama { 0% { transform:scale(.85,.8) skewX(-6deg); opacity:.75; } 100% { transform:scale(1.1,1.15) skewX(6deg); opacity:1; } }
+    @keyframes fogoBrasa { from { opacity:.65; } to { opacity:1; } }
+    @keyframes fogoAcende { from { opacity:0; transform:translateY(8vh); } to { opacity:1; transform:none; } }
+    @keyframes fogoApaga { to { opacity:0; transform:translateY(6vh); } }
+    body.treme-fogo #app, body.treme-fogo main, body.treme-fogo .tela { animation:fogoTreme .12s linear infinite; }
+    @keyframes fogoTreme { 0%,100% { transform:translate(0,0); } 25% { transform:translate(-2px,1px); } 75% { transform:translate(2px,-1px); } }
+    @media (prefers-reduced-motion: reduce) { .tela-fogo i { display:none; } body.treme-fogo main { animation:none; } .tela-fogo .brasa { animation:none; } }
     .vv-moto .placa-bau { position:absolute; left:0; bottom:76%; width:46%; min-width:120px; background:#fff; border:3px solid #ea580c; border-radius:10px; padding:5px 8px 6px; text-align:center; box-shadow:0 6px 14px rgba(0,0,0,.45); }
     .vv-moto .placa-bau .txt-l { font-size:17px; } .vv-moto .placa-bau .txt-t { font-size:11px; color:#ea580c; }
     /* raio verde (Full) + placa */
@@ -731,8 +751,9 @@ function htmlVenda(v) {
   if (v.tipo === 'coleta') return { cls: 'vv-anda vv-van vv-caminhao', html: `<div class="mastro"></div><div class="bandeira"><div class="txt-t">🚛 Coleta Mercado Livre</div><div class="txt-l">${loja}</div></div>${window.Veiculos.SVG_CAMINHAO}` };
   if (v.tipo === 'envios') return { cls: 'vv-anda vv-van', html: `<div class="mastro"></div><div class="bandeira"><div class="txt-t">📦 Mercado Envios</div><div class="txt-l">${loja}</div></div>${SVG_VAN}` };
   if (v.tipo === 'flex') {
-    const chopper = v.loja === 'TESTE' || janelaFlexMotoboy();   // v197.14: chopper só seg–sáb 11:30–12:15 (teste 🎉 sempre)
-    return { cls: 'vv-anda vv-moto' + (chopper ? ' vv-chopper' : ''), html: `<div class="placa-bau"><div class="txt-t">🏍️ Flex</div><div class="txt-l">${loja}</div></div>${chopper ? SVG_CHOPPER : SVG_MOTO}` };
+    // 10/12/2026 (pedido do usuário): TODA venda Flex passa com a chopper (antes só seg–sáb 11:30–12:15), a tela pega fogo e o
+    // motoqueiro buzina — balão "FOM FOM!" + buzina e grito de sempre ("Vendas Flex, já já tô aí!!!").
+    return { cls: 'vv-anda vv-moto vv-chopper', html: `<div class="buzina-balao">📢 FOM FOM!</div><div class="placa-bau"><div class="txt-t">🏍️ Flex</div><div class="txt-l">${loja}</div></div>${SVG_CHOPPER}` };
   }
   if (v.tipo === 'full') return { cls: 'vv-anda vv-full', html: `${SVG_RAIO}<div class="placa-full"><div class="txt-t">⚡ Full</div><div class="txt-l">${loja}</div></div>` };
   if (v.tipo === 'shopee') return { cls: 'vv-sobe vv-balao shopee', html: `<div class="flutua">${svgBalao('#ee4d2d', '#9a2412')}<div class="dentro"><div class="ico">🛍️</div><div class="txt-t">Shopee</div><div class="txt-l">${loja}</div></div></div>` };
@@ -742,7 +763,7 @@ const filaCaras = []; let caraRodando = false;
 function filaCarinha(m) {
   // Bipe curto em TODA venda (pedido do usuário): com a animação desligada toca na hora;
   // ligada, toca quando a animação da venda aparece (proximaCarinha). Só com 🔊 Som ligado.
-  if (!caraLigada) { if (somLigado) bipeVenda(); const vv = m.tipo ? m : lojaDaVenda(m); if (vv.tipo === 'flex') motoboyFlex(); return; }
+  if (!caraLigada) { if (somLigado) bipeVenda(); const vv = m.tipo ? m : lojaDaVenda(m); if (vv.tipo === 'flex') motoboyFlex(true); return; }
   if (filaCaras.length < 6) filaCaras.push(m.tipo ? m : lojaDaVenda(m));
   if (!caraRodando) proximaCarinha();
 }
@@ -757,7 +778,7 @@ function proximaCarinha() {
     if (cls.includes('vv-sobe')) el.style.left = (15 + Math.random() * 55) + 'vw';   // balão sobe num ponto diferente a cada vez
     document.body.appendChild(el);
     if (somLigado) bipeVenda();
-    if (v.tipo === 'flex') motoboyFlex(v.loja === 'TESTE');   // v197.12: buzina + grito (seg–sáb 11:30–12:15; teste 🎉 sempre)
+    if (v.tipo === 'flex') { telaPegandoFogo(); motoboyFlex(true); }   // 10/12/2026: fogo na tela + buzina + grito em toda venda Flex
   } catch (e) { console.warn('[tela-telegram] animação da venda:', e.message); }
   setTimeout(() => { if (el) el.remove(); proximaCarinha(); }, 5000);   // 5 s (pedido do usuário)
 }
@@ -846,6 +867,22 @@ function gritoMotoboy() {
     const v = voz; if (v) u.voice = v;
     speechSynthesis.speak(u);
   } catch (_) {}
+}
+// Tela pegando fogo (10/12/2026): labaredas subindo do rodapé + brilho laranja nas bordas e tremida leve, 5 s (o tempo
+// da moto passar). Camada por cima de tudo, sem clique; some sozinha. Com "reduzir movimento" do sistema, só o brilho.
+function telaPegandoFogo() {
+  document.querySelector('.tela-fogo')?.remove();
+  const f = document.createElement('div'); f.className = 'tela-fogo'; f.setAttribute('aria-hidden', 'true');
+  let chamas = '';
+  for (let i = 0; i < 18; i++) {
+    const x = (i / 17) * 100, h = 22 + Math.random() * 26, d = (0.35 + Math.random() * 0.35).toFixed(2), a = (Math.random() * 0.4).toFixed(2);
+    chamas += `<i style="left:${x.toFixed(1)}%;height:${h.toFixed(0)}vh;animation-duration:${d}s;animation-delay:-${a}s"></i>`;
+  }
+  f.innerHTML = `<div class="brasa"></div>${chamas}`;
+  document.body.appendChild(f);
+  document.body.classList.add('treme-fogo');
+  setTimeout(() => { f.classList.add('apaga'); document.body.classList.remove('treme-fogo'); }, 4400);
+  setTimeout(() => f.remove(), 5000);
 }
 function motoboyFlex(forcar = false) {
   if (!somLigado || (!forcar && !janelaFlexMotoboy())) return;

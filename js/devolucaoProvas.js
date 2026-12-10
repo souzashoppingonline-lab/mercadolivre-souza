@@ -135,7 +135,10 @@
       .pv-evid{display:inline-flex;gap:8px;color:var(--text-muted);font-size:.78rem;white-space:nowrap}
       .pv-capa{width:38px;height:38px;border-radius:6px;object-fit:cover;background:#222;flex-shrink:0}
       .pv-anun{display:flex;align-items:center;gap:8px;max-width:250px}
-      #pvBarraFiltros.so-nova>:not(:first-child){display:none}
+      #pvBarraFiltros.so-nova>:not(:first-child):not(.pv-loc){display:none}
+      .pv-loc{display:flex;gap:6px;flex:1 1 260px;min-width:240px;margin-left:auto}
+      .pv-loc input{flex:1;min-height:44px;background:#0d1117;border:1.5px solid var(--border);color:var(--text);border-radius:12px;padding:0 12px;font:inherit}
+      .pv-loc input:focus{border-color:var(--primary);outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--primary) 25%,transparent)}
       .pv-tit{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
       /* Painel lateral (mesmo padrão do "Detalhe do dia" do ADS) */
       .pv-fundo{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:1000;opacity:0;transition:opacity .3s var(--ss-suave,ease)}
@@ -332,6 +335,10 @@
         ${periodos}
         <input type="date" id="pvDe" title="De" onchange="ProvasDev.datas()"> <input type="date" id="pvAte" title="Até" onchange="ProvasDev.datas()">
         <select id="pvLojaF" onchange="ProvasDev.filtrar()"><option value="">Todas as lojas</option></select>
+        <form class="pv-loc" onsubmit="event.preventDefault();ProvasDev.localizar(this)" role="search">
+          <input id="pvLocNum" inputmode="numeric" autocomplete="off" placeholder="Buscar venda pelo nº do pedido" aria-label="Buscar venda pelo número do pedido, pacote ou reclamação" title="Nº do pedido, do pacote, do envio ou da reclamação — Enter">
+          <button class="pv-btn pri alvo-fitts ss-press" title="Buscar"><i class="fas fa-magnifying-glass ss-sec"></i></button>
+        </form>
       </div>
 
       <section class="pv-sec" data-sec="geral">
@@ -1563,6 +1570,28 @@
     // Excel: na aba Provas leva os filtros da lista; nas outras, só período e loja
     excel() { const p = params(); location.href = DB.provasExcelUrl(S.aba === 'provas' ? { ...p, fase: SEM_PEND.includes(p.status) ? '' : filtrandoProvas(p) ? 'abertas' : 'atendimento' } : { de: p.de, ate: p.ate, store_id: p.store_id }); },
     nova() { abrirDrawer({ status: 'em_analise', data_ocorrencia: hojeSP(), anexos: [] }); },
+    // Busca do topo (10/12/2026): acha a venda pelo nº (pedido/pacote/envio/reclamação) por índice e abre a ocorrência na aba
+    // em que ela está; sem ocorrência, abre "Nova ocorrência" já com o pedido preenchido.
+    async localizar(form) {
+      const inp = form.querySelector('input'), num = (inp.value || '').trim().replace(/[^0-9A-Za-z-]/g, '');
+      if (num.length < 4) { inp.focus(); return toast('aviso', 'Número curto', 'Digite o nº do pedido.'); }
+      const r = await UX.aguardar(form.querySelector('button'), DB.localizarVendaProva(num));
+      if (!r || r.error) return toast('erro', 'Não buscou', esc((r && r.error) || 'erro'));
+      const NOME = { pendencias: 'Pendências e prazos', provas: 'Prova / abrir chamado', aguardando: 'Aguardando devolução', finalizados: 'Finalizados' };
+      if (r.provas.length) {
+        const p = r.provas[0];
+        if (FECHADOS.includes(p.status)) S.finSeg = '';
+        subaba(p.aba);
+        await ProvasDev.abrir(p.id);
+        return toast('', `Pedido ${esc(p.order_id)}`, `${esc(p.situacao_label)} · está em <b>${NOME[p.aba]}</b>`);
+      }
+      if (r.pedidos.length) {
+        abrirDrawer({ status: 'em_analise', data_ocorrencia: hojeSP(), anexos: [], order_id: r.pedidos[0] });
+        setTimeout(() => ProvasDev.buscarPedido(), 380);
+        return toast('aviso', 'Venda sem ocorrência', 'Abri uma nova ocorrência com o pedido preenchido — complete e salve.');
+      }
+      toast('aviso', 'Venda não encontrada', `Nenhum pedido ${esc(num)} no sistema.`);
+    },
     async abrir(id, ev) {
       if (ev && ev.target.closest('a,button,input')) return;
       try { abrirDrawer(await DB.getProva(id)); } catch (e) { toast('erro', 'Não abriu', esc(e.message)); }

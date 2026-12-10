@@ -307,6 +307,30 @@ router.post('/situacoes', async (req, res) => {
 
 // ── Autopreencher pelo nº do pedido (aceita o pack/"pedido de venda" e o nº do envio) ─────────────────
 // Também devolve: ocorrência já existente (evita duplicidade), reincidência do comprador e prazo da reclamação.
+// Localizar venda pelo número (10/12/2026 — busca do topo da aba Provas): nº do pedido, do pacote, do envio ou da reclamação.
+// Tudo por índice: devolucao_provas.order_id (uidx), orders.ml_id (PK), pack_id (idx_orders_pack_id, v156), shipping_id.
+// Devolve a ocorrência (se houver, com a aba onde ela está) e o pedido no sistema (para criar uma ocorrência nova).
+router.get('/localizar/:num', async (req, res) => {
+  try {
+    const num = String(req.params.num || '').replace(/[^0-9A-Za-z-]/g, '');
+    if (num.length < 4 || num.length > 40) return res.status(400).json({ error: 'digite o número do pedido' });
+    const { rows: ped } = await pool.query(
+      `SELECT o.ml_id FROM orders o WHERE o.ml_id = $1
+        UNION SELECT o.ml_id FROM orders o WHERE o.raw_data->>'pack_id' = $1
+        UNION SELECT o.ml_id FROM orders o WHERE o.shipping_id = $1 LIMIT 20`, [num]);
+    const ids = [num, ...ped.map((r) => r.ml_id)];
+    const { rows: provas } = await pool.query(
+      `SELECT pv.id, pv.order_id, pv.status, pv.situacao FROM devolucao_provas pv
+        WHERE pv.apagado_em IS NULL AND (pv.order_id = ANY($1::text[]) OR pv.claim_id = $2) ORDER BY pv.id DESC LIMIT 5`, [ids, num]);
+    const sit = await carregarSituacoes();
+    const aba = (st) => (FECHADOS.includes(st) ? 'finalizados' : st === AGUARDANDO_DEV ? 'aguardando' : st === 'em_analise' ? 'pendencias' : 'provas');
+    res.json({
+      provas: provas.map((p) => ({ ...p, situacao_label: labelSituacao(sit, p.situacao, p.status), aba: aba(p.status) })),
+      pedidos: ped.map((r) => r.ml_id),
+    });
+  } catch (e) { erro(res, 'GET /localizar', e); }
+});
+
 router.get('/buscar-pedido/:num', async (req, res) => {
   try {
     const num = String(req.params.num || '').trim().replace(/[^0-9A-Za-z-]/g, '');

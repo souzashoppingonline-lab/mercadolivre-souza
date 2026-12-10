@@ -1133,7 +1133,7 @@ router.get('/videos/:id/sem-texto', async (req, res) => {
     const { rows } = await pool.query(`SELECT file_path, order_ids, created_at FROM packing_videos WHERE id=$1`, [req.params.id]);
     if (!rows.length) return res.status(404).json({ error: 'vídeo não encontrado' });
     const ped = String((rows[0].order_ids || [])[0] || req.params.id).replace(/[^0-9a-zA-Z_-]/g, '');
-    await require('../videoSemTexto').enviar(res, path.resolve(rows[0].file_path), 4, `embalagem_pedido_${ped}`);
+    require('../videoSemTexto').enviar(req, res, path.resolve(rows[0].file_path), 4, `embalagem_pedido_${ped}`);
   } catch (e) {
     console.error('[api/embalagem] GET /videos/:id/sem-texto', e.message);
     if (!res.headersSent) res.status(500).json({ error: e.message });

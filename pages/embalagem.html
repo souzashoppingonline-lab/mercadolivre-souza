@@ -1785,6 +1785,7 @@ function videoRowHtml(v, { showStore = false } = {}) {
       </div>
       <div class="dur">${fmtDuration(v.duration_seconds)}</div>
       <button class="emb-btn" onclick="playVideo(${v.id}, '${escapeHtml(v.sample_title || v.shipping_id).replace(/'/g,"\\'")}')"><i class="fas fa-play"></i> Assistir</button>
+      <a class="emb-btn" href="${DB.videoEmbalagemSemTextoUrl(v.id)}" download title="Cópia MP4 com a faixa de texto (data, pedido, comprador, produto) borrada — o original continua com a prova" onclick="this.style.pointerEvents='none';setTimeout(()=>this.style.pointerEvents='',15000)"><i class="fas fa-eye-slash"></i> Baixar sem texto</a>
     </div>`;
 }
 

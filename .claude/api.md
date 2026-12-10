@@ -573,3 +573,5 @@ Lê só o banco. O detalhe está em `devolucao-provas.md`.
 | `DELETE /anexos/:aid` | Exclusão lógica |
 
 **Público**: `GET /api/publico/prova/:token?e=&s=` é o link temporário assinado (60 dias). Expirado → 410. Assinatura inválida → 404.
+
+- `GET /api/embalagem/videos/:id/sem-texto` e `GET /api/devolucao-videos/:id/sem-texto` (10/12/2026): download de uma cópia MP4 do vídeo com a faixa de texto borrada (ffmpeg no servidor; 429 se já houver um sendo gerado, 501 sem ffmpeg). Ver `embalagem.md`.

@@ -969,12 +969,14 @@ function abrirVideosDev(id, aviso) {
     ? `<div class="vid-item"><div class="info">📦 Vídeo da embalagem<small>gravado em ${quando(emb.created_at)} · prova de que saiu certo</small></div>
         <button class="btn-vid" onclick="playDevVideo(${emb.id})"><i class="fas fa-play"></i> Assistir</button>
         <a class="btn-vid" href="${DB.videoEmbalagemDownloadUrl(emb.id)}" download><i class="fas fa-download"></i> Baixar</a>
+        <a class="btn-vid" href="${DB.videoEmbalagemSemTextoUrl(emb.id)}" download onclick="avisoSemTexto(this)" title="Cópia MP4 com a faixa de texto (data, pedido, comprador, produto) borrada — o original continua com a prova"><i class="fas fa-eye-slash"></i> Baixar sem texto</a>
         <button class="btn-vid" onclick="copiarLinkVideo('embalagem', ${emb.id}, this)"><i class="fas fa-link"></i> Copiar link</button></div>`
     : '<div class="vid-item"><div class="info">📦 Sem vídeo de embalagem pra este pedido<small>não foi bipado na Embalagem ou já passou de 30 dias</small></div></div>';
   const devHtml = dev.length ? dev.map(v => `<div class="vid-item"><div class="info">🎬 ${quando(v.created_at)}${v.duration_seconds != null ? ` · ${fmtDur(v.duration_seconds)}` : ''}${v.file_size ? ` · ${fmtMB(v.file_size)}` : ''}
         <small>${[v.staff_user_name ? 'por ' + escD(v.staff_user_name) : '', v.observacao ? '“' + escD(v.observacao) + '”' : '', (v.mime || '').includes('mp4') ? 'MP4' : 'WebM'].filter(Boolean).join(' · ')}</small></div>
         <button class="btn-vid" onclick="playDevVideo(null, 'Vídeo da devolução', DB.videoDevolucaoUrl(${v.id}))"><i class="fas fa-play"></i> Assistir</button>
         <a class="btn-vid" href="${DB.videoDevolucaoUrl(v.id, true)}" download><i class="fas fa-download"></i> Baixar</a>
+        <a class="btn-vid" href="${DB.videoDevolucaoSemTextoUrl(v.id)}" download onclick="avisoSemTexto(this)" title="Cópia MP4 com a faixa de texto borrada — o original continua com a prova"><i class="fas fa-eye-slash"></i> Sem texto</a>
         <button class="btn-vid" onclick="copiarLinkVideo('devolucao', ${v.id}, this)"><i class="fas fa-link"></i> Copiar link</button>
         <button class="btn-vid" style="color:var(--text-muted)" title="Apagar este vídeo" onclick="apagarVideoDev(${id}, ${v.id})"><i class="fas fa-trash"></i></button></div>`).join('')
     : '<div class="vid-item"><div class="info">Nenhum vídeo da devolução ainda.</div></div>';
@@ -1352,6 +1354,8 @@ WS.on('_connected', () => { const el=document.getElementById('wsStatus'); if(el)
 load();
 
 // Abas Devoluções | Provas / Recuperação — lembra a última aba (#provas) para voltar nela.
+// "Baixar sem texto": o servidor prepara a cópia (alguns segundos) — avisa para a pessoa não clicar de novo.
+function avisoSemTexto(a) { if (typeof toastDev === 'function') toastDev('⏳ Preparando a cópia sem texto… o download começa sozinho em alguns segundos.'); a.style.pointerEvents = 'none'; setTimeout(() => { a.style.pointerEvents = ''; }, 15000); }
 function trocarAbaDev(aba) {
   const provas = aba === 'provas';
   document.getElementById('abaDevolucoes').hidden = provas;

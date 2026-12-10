@@ -1126,6 +1126,20 @@ router.get('/videos/:id/file', async (req, res) => {
   }
 });
 
+// GET /api/embalagem/videos/:id/sem-texto — cópia MP4 sem a faixa de texto (data/pedido/comprador/produto borrados).
+// O original não muda (é a prova). Ver server/src/videoSemTexto.js.
+router.get('/videos/:id/sem-texto', async (req, res) => {
+  try {
+    const { rows } = await pool.query(`SELECT file_path, order_ids, created_at FROM packing_videos WHERE id=$1`, [req.params.id]);
+    if (!rows.length) return res.status(404).json({ error: 'vídeo não encontrado' });
+    const ped = String((rows[0].order_ids || [])[0] || req.params.id).replace(/[^0-9a-zA-Z_-]/g, '');
+    await require('../videoSemTexto').enviar(res, path.resolve(rows[0].file_path), 4, `embalagem_pedido_${ped}`);
+  } catch (e) {
+    console.error('[api/embalagem] GET /videos/:id/sem-texto', e.message);
+    if (!res.headersSent) res.status(500).json({ error: e.message });
+  }
+});
+
 // GET /api/embalagem/relatorio?date_from&date_to&staff_user_name&marketplace
 // — agregação por embalador (staff_user_name) e marketplace (código do marketplace).
 // Devolve lista de {staff_user_name, marketplace, count} — estatísticas de embalagem.

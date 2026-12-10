@@ -624,6 +624,8 @@ const DB = {
   anexoProvaUrl(aid, download)           { return `${this.BASE}/devolucao-provas/anexos/${aid}/arquivo${download ? '?download=1' : ''}`; },
   provaPdfUrl(id)                        { return `${this.BASE}/devolucao-provas/${id}/pdf`; },
   provasPdfUrl(params={})                { const q = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== '' && v != null)); return `${this.BASE}/devolucao-provas/pdf?${q}`; },
+  videoEmbalagemSemTextoUrl(id)          { return `${this.BASE}/embalagem/videos/${id}/sem-texto`; },
+  videoDevolucaoSemTextoUrl(id)          { return `${this.BASE}/devolucao-videos/${id}/sem-texto`; },
   videoEmbalagemDownloadUrl(id)          { return `${this.BASE}/embalagem/videos/${id}/file?download=1`; },
   async getEmbalagemHistorico(params={}) { return this._get('/embalagem/historico', params); },
   async getRelatorioEmbalagem(params={}) { return this._get('/embalagem/relatorio', params); },

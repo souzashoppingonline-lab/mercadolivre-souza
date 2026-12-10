@@ -190,3 +190,5 @@ redis-cli PUBLISH worker:cmd '{"cmd":"dailySync"}'
 # Diagnóstico OAuth
 curl https://multimixvendas.duckdns.org/auth/config
 ```
+
+- **ffmpeg** (10/12/2026): necessário para "Baixar sem texto" dos vídeos (`server/src/videoSemTexto.js`). Instalar uma vez: `sudo apt install -y ffmpeg`.

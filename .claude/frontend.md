@@ -288,6 +288,8 @@ Vale para **todas** as sidebars (ML `layout.js`, Amazon, Shopee, TikTok, Finance
 
 **Topbar "vidro" (v197.43, pedido do usuário: "deixar do mesmo jeito a parte superior")** — mesmo vidro da sidebar no `.topbar` de todos os layouts (CSS em `css/sidebar.css`, bloco v197.43; nada muda no HTML): barra flutuante grudada a 12 px do topo (o conteúdo passa por trás borrado ao rolar), cantos 18 px, botões de ícone em círculos de vidro, switchers de módulo/marketplace e seletor de loja em pílulas (ativo amarelo com brilho), hover sobe 1 px e clique achata. **Celular**: título numa linha com "…" e a fileira de botões rola de lado dentro da barra (antes o título quebrava em 3 linhas e os botões vazavam da tela).
 
+> **10/12/2026:** o padrão completo e permanente de UX/UI (tempos por interação, 8 estados de componente, skeleton, performance, checklist) está em **`docs/UX_UI_STANDARDS.md`** — esta seção continua valendo e usa as mesmas classes/tokens. Novos no `style.css`: `--ux-t-hover/botao/menu/modal/transicao`, curvas `--ux-saida`/`--ux-suave` e o skeleton `.ux-skel`.
+
 ## Os 20 princípios do front — checklist de toda alteração/inclusão (regra do projeto, pedido do usuário em 06/12/2026)
 
 O usuário mandou a lista (imagem de referência "tela dura × tela viva") — mais o **hover de linha** que pediu depois — e pediu: **sempre que mexer no front, aplicar essas regras**. Antes de entregar qualquer tela/alteração de front, passar por esta lista (o que não se aplica, ignora — "quando fizer sentido"). Animação (1–12) detalhada na seção "Animação" acima; leis de UX (13–20) na seção abaixo.

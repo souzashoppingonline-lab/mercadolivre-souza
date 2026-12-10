@@ -192,6 +192,53 @@ ou em `js/ux.js`) e as telas seguintes reutilizam — nunca uma versão própria
   dizendo **o que** aconteceu e **para onde foi** (ex.: "Pedido copiado", "foi para a aba Finalizados") —
   `js/toast.js`, nunca `alert()`. Erro também em toast, dizendo como corrigir.
 
+## 10. Fluidez e modernidade — aplicar em toda tela nova/alterada sempre que couber (pedido do usuário, 10/12/2026)
+
+"Tudo que traga fluidez e modernidade" — escolher o que faz sentido para a tela (Hick/Frequência: não empilhar tudo).
+Sempre leve: CSS/JS puro, sem biblioteca nova, respeitando `prefers-reduced-motion`.
+
+**Resposta e velocidade percebida**
+- **Atualização otimista**: ações simples e reversíveis (marcar, mover, renomear) mudam na tela na hora e confirmam em
+  segundo plano; se o servidor recusar, volta ao estado anterior com toast explicando.
+- **Desfazer em vez de confirmar**: exclusão lógica/arquivar mostra toast "Excluído · Desfazer" por ~6 s em vez de
+  janela "Tem certeza?" (confirmação só para o que não tem volta).
+- **Busca instantânea**: filtra enquanto digita (espera ~200 ms), sem botão "buscar" quando a lista já está na tela;
+  destaca o termo encontrado.
+- **Pré-carregar** o que provavelmente será aberto (detalhe ao passar o mouse/foco na linha) quando for barato.
+- **Progresso real** em tarefa longa (envio de arquivo, gerar vídeo/PDF): barra ou "Na fila (Nº)…/Preparando…", nunca
+  só um girando eterno.
+- **Carregamento progressivo**: mostrar primeiro o essencial (KPIs), depois tabelas/gráficos; listas grandes em páginas
+  ou "carregar mais", nunca milhares de linhas de uma vez.
+
+**Navegação e continuidade**
+- **Estado preservado**: filtros, aba, ordenação e densidade lembrados (URL/hash quando for compartilhável;
+  `localStorage` para preferência). Voltar do navegador volta para onde estava.
+- **Transição entre telas/abas** com fade de 150 ms (9.4); painel/drawer entra deslizando do lado (220 ms, ease-out).
+- **Rolagem suave** para âncoras e para o item recém-criado/encontrado, que ganha destaque breve (pulso de cor 1,5 s).
+- **Barra de ação fixa** no rodapé de formulários longos e painéis (Salvar sempre visível — Fitts).
+- **Atalhos de teclado** nas telas de trabalho (`/` buscar, `N` novo, `Esc` fechar, `Ctrl+Enter` salvar), com dica
+  discreta no `title` dos botões. Busca global `Ctrl+K` quando for implementada.
+
+**Microinterações**
+- Checkbox, toggle e seleção com transição curta (≤ 150 ms) e o efeito `.ss-press`.
+- Botões de copiar com troca de ícone por ✓ por 1,5 s + toast.
+- Contadores e badges que mudam de valor "pulam" levemente (`.ss-pop`) — só quando mudam.
+- Hover em cards: elevação sutil (sombra + 2 px), não aumentar de tamanho.
+- Foco visível bonito (anel na cor primária com 2–3 px de folga) em todo elemento navegável por teclado.
+
+**Visual moderno**
+- Hierarquia por **tamanho e peso** de fonte (número grande, rótulo pequeno em caixa-alta espaçada), não por excesso de cor.
+- Cores com propósito: verde = bom/recuperado, vermelho = perda/erro, âmbar = atenção, azul/roxo = informação/processo.
+- Cantos arredondados e sombras dos tokens do `style.css`; bordas finas e discretas; muito espaço em branco.
+- Ícones da mesma família (Font Awesome) e mesmo tamanho por contexto.
+- **Tempo relativo** onde ajuda ("há 5 min", "amanhã 23:59") com a data exata no hover.
+- Estados vazios com ilustração leve (ícone grande suave) + frase útil + próxima ação.
+- Celular: botões de ação grandes ao alcance do polegar (barra inferior em telas usadas pela equipe no celular), tabelas
+  viram cartões quando não cabem.
+
+**Nunca**: parallax, blur pesado (`backdrop-filter` em área grande), animação em loop em tela de trabalho, efeito que
+atrase o clique, ou mudar o que já funciona só por estética.
+
 ## Onde está cada coisa
 
 | Item | Arquivo |

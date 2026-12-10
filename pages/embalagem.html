@@ -1777,7 +1777,8 @@ async function baixarSemTextoEmb(ev, a) {
   ev.preventDefault();
   if (a.dataset.ocupado) return false;
   a.dataset.ocupado = '1'; const html = a.innerHTML; a.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Preparando…';
-  const r = await DB.baixarGerado(a.href, 'video_sem_texto.mp4');
+  const r = await DB.baixarGerado(a.href, 'video_sem_texto.mp4',
+    (s) => { a.innerHTML = `<i class="fas fa-spinner fa-spin"></i> ${s.posicao > 0 ? `Na fila (${s.posicao}º)…` : 'Preparando…'}`; });
   a.innerHTML = html; delete a.dataset.ocupado;
   if (r.error) alert('Não gerou a cópia sem texto: ' + r.error);
   return false;

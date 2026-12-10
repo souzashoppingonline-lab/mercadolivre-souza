@@ -626,8 +626,20 @@ const DB = {
   provasPdfUrl(params={})                { const q = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== '' && v != null)); return `${this.BASE}/devolucao-provas/pdf?${q}`; },
   // Baixa um arquivo gerado na hora (ex.: vídeo "sem texto"): se o servidor recusar, devolve { error } em vez de salvar o JSON
   // de erro como se fosse o arquivo (bug 10/12/2026: "vem um json"). Sucesso → dispara o download com o nome do servidor.
-  async baixarGerado(url, nomePadrao = 'arquivo') {
+  // Arquivo preparado em segundo plano (vídeo sem texto): consulta `?status=1` a cada 3 s até ficar pronto (até 15 min),
+  // avisando o progresso por aoEsperar(estado); depois baixa.
+  async baixarGerado(url, nomePadrao = 'arquivo', aoEsperar) {
     try {
+      const sep = url.includes('?') ? '&' : '?';
+      for (let i = 0; i < 300; i++) {
+        const st = await fetch(`${url}${sep}status=1`);
+        const b = await st.json().catch(() => ({}));
+        if (!st.ok && st.status !== 202) return { error: b.error || `HTTP ${st.status}` };
+        if (b.pronto) break;
+        if (aoEsperar) aoEsperar(b);
+        await new Promise((ok) => setTimeout(ok, 3000));
+        if (i === 299) return { error: 'demorou demais — tente de novo mais tarde' };
+      }
       const res = await fetch(url);
       if (!res.ok) { const b = await res.json().catch(() => ({})); return { error: b.error || `HTTP ${res.status}` }; }
       const blob = await res.blob();

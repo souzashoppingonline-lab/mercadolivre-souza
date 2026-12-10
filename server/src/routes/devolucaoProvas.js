@@ -310,6 +310,13 @@ router.patch('/modelos-texto/:mid(\\d+)', async (req, res) => {
     if (b.uso) await pool.query(`UPDATE devolucao_modelos_texto SET usos = usos + 1 WHERE id = $1`, [req.params.mid]);
     if (b.funcionou !== undefined) await pool.query(`UPDATE devolucao_modelos_texto SET funcionou = $2 WHERE id = $1`, [req.params.mid, !!b.funcionou]);
     if (b.excluir) await pool.query(`UPDATE devolucao_modelos_texto SET ativo = false WHERE id = $1`, [req.params.mid]);   // some da lista; fica no banco
+    // Editar nome/texto (10/12/2026, pedido do usuário)
+    if (b.titulo !== undefined || b.texto !== undefined) {
+      const titulo = String(b.titulo || '').trim().slice(0, 80), texto = String(b.texto || '').trim().slice(0, 6000);
+      if (titulo.length < 3) return res.status(400).json({ error: 'dê um nome ao modelo (3 a 80 letras)' });
+      if (texto.length < 10) return res.status(400).json({ error: 'o texto do modelo está vazio' });
+      await pool.query(`UPDATE devolucao_modelos_texto SET titulo = $2, texto = $3 WHERE id = $1 AND ativo`, [req.params.mid, titulo, texto]);
+    }
     res.json({ ok: true });
   } catch (e) { erro(res, 'PATCH /modelos-texto', e); }
 });

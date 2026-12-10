@@ -323,6 +323,7 @@ Primeiro retrato da produção (90 dias, 08/12): Jogo 12 Xícaras Porcelana MLB7
 - Bloco **"Mensagem para o atendimento / IA do ML"** no painel: campo `mensagem_ml` (salvo na ocorrência, auditado; **não vai para o PDF nem para a IA**), select "Usar modelo de frase…", **Copiar** (para colar no chat da reclamação) e **Salvar como modelo**.
 - Biblioteca `devolucao_modelos_texto` (tipo `mensagem_ml` ou `contraprova`, `funcionou` ⭐, `usos`, excluir = desativar). Os de tipo contraprova aparecem em "⭐ Meus modelos" no "Usar modelo" da contraprova, que também ganhou "＋ Salvar este texto como modelo".
 - Marcadores trocados ao usar: `{pedido}`, `{video}` (link do Drive), `{produto}` e `{embalagem}` = data e horário da bipagem do pedido (`packing_videos`, início = fim − duração; vídeos ficam 30 dias). Ao salvar um texto como modelo, os dados do pedido voltam a ser marcadores.
+- **✎ Editar / excluir modelos** (nos dois selects): painel com a lista, nome, texto cru (com os marcadores), ⭐ já funcionou, Salvar e Excluir (`PATCH /modelos-texto/:id { titulo, texto, funcionou }`).
 - Modelo inicial (⭐): "Pedir analista humano — vídeo da embalagem", a frase que funcionou, com os trechos do caso entre [colchetes].
 
 **Buscar venda pelo nº do pedido** (10/12/2026, pedido do usuário)

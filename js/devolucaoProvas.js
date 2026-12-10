@@ -210,6 +210,11 @@
       .pv-rec{display:flex;gap:6px;flex-wrap:wrap;align-items:center;justify-content:flex-end;white-space:normal}
       .pv-rec-valor{display:flex;gap:6px;align-items:center}.pv-rec-valor input{width:120px;min-height:44px;background:#0d1117;border:1px solid var(--border);color:var(--text);border-radius:10px;padding:0 10px;font:inherit}
       .pv-msgml{border-color:#a855f755}
+      .pv-edit-modelo{border:1.5px dashed #a855f777;border-radius:12px;padding:12px;margin:0 0 10px;display:flex;flex-direction:column;gap:8px}
+      .pv-edit-modelo input:not([type=checkbox]),.pv-edit-modelo textarea{width:100%;background:#0d1117;border:1.5px solid var(--border);color:var(--text);border-radius:10px;padding:10px 12px;font:inherit;font-size:.86rem;line-height:1.45;box-sizing:border-box}
+      .pv-edit-modelo input:not([type=checkbox]){min-height:44px}
+      .pv-edit-modelo input:focus,.pv-edit-modelo textarea:focus{border-color:#a855f7;outline:none}
+      .pv-edit-modelo label{white-space:nowrap}
       .pv-msg-barra{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px}
       .pv-msg-barra select{flex:1 1 220px;min-height:44px}
       .pv-full{display:inline-block;background:#16a34a;color:#fff;font-weight:800;font-size:.62rem;letter-spacing:.06em;line-height:1;padding:3px 7px;border-radius:6px;margin-left:6px;vertical-align:middle;box-shadow:0 0 0 1px #22c55e55}
@@ -1046,7 +1051,7 @@
             <optgroup label="Modelos base"><option value="transporte">Avaria no transporte (frágil)</option><option value="desistencia">Desistência (chegou bem)</option><option value="divergencia">Produto conforme o anúncio</option></optgroup>
             <optgroup label="⭐ Meus modelos" id="pvModelosMeus"></optgroup>
             <optgroup label="✅ Já recuperaram dinheiro" id="pvModelosRec"><option disabled>carregando…</option></optgroup>
-            <option value="__salvar__">＋ Salvar este texto como modelo…</option></select></label>
+            <option value="__salvar__">＋ Salvar este texto como modelo…</option><option value="__gerenciar__">✎ Editar / excluir modelos…</option></select></label>
           <textarea id="pvContra" style="min-height:170px">${esc(o.contra_prova || '')}</textarea>
           <span class="pv-ajuda">Vai completo no PDF. Troque os trechos entre [colchetes].</span></div>
         ${campo('pvLink', 'Link do vídeo (Google Drive)', `<input id="pvLink" value="${esc(o.video_link || '')}" placeholder="https://drive.google.com/…" oninput="ProvasDev.checar()">`, 'Vira link + QR Code no PDF. Deixe o vídeo no Drive como "qualquer pessoa com o link".')}
@@ -1062,6 +1067,19 @@
           <label style="display:flex;align-items:center;gap:6px;font-size:.78rem;white-space:nowrap"><input type="checkbox" id="pvNovoModeloOk"> já funcionou</label>
           <button type="button" class="pv-btn pri alvo-fitts ss-press" onclick="ProvasDev.salvarModeloTexto()">Salvar</button>
           <button type="button" class="pv-btn alvo-fitts ss-press" onclick="document.getElementById('pvNovoModelo').hidden=true">×</button>
+        </div>
+        <div class="pv-edit-modelo" id="pvEditModelo" hidden>
+          <div class="pv-msg-barra"><select id="pvEditSel" onchange="ProvasDev.editarModelo(this.value)" aria-label="Modelo a editar"></select></div>
+          <input id="pvEditTit" maxlength="80" placeholder="Nome do modelo">
+          <textarea id="pvEditTxt" style="min-height:160px" placeholder="Texto do modelo. Marcadores: {pedido} {video} {embalagem} {produto}"></textarea>
+          <div class="pv-msg-barra" style="margin:8px 0 0;align-items:center">
+            <label style="display:flex;align-items:center;gap:6px;font-size:.8rem"><input type="checkbox" id="pvEditOk"> ⭐ já funcionou</label>
+            <span style="flex:1"></span>
+            <button type="button" class="pv-btn perigo alvo-fitts ss-press" onclick="ProvasDev.excluirModelo()"><i class="fas fa-trash"></i> Excluir</button>
+            <button type="button" class="pv-btn alvo-fitts ss-press" onclick="document.getElementById('pvEditModelo').hidden=true">Fechar</button>
+            <button type="button" class="pv-btn pri alvo-fitts ss-press" onclick="ProvasDev.salvarEdicaoModelo(this)"><i class="fas fa-floppy-disk ss-sec"></i> Salvar modelo</button>
+          </div>
+          <span class="pv-ajuda">Os marcadores {pedido} {video} {embalagem} {produto} são trocados sozinhos ao usar o modelo; trechos entre [colchetes] ficam para você completar.</span>
         </div>
         <div class="pv-campo"><textarea id="pvMsgMl" style="min-height:150px" placeholder="Escolha um modelo acima ou escreva a mensagem. Marcadores trocados sozinhos: {pedido} {video} {embalagem} {produto}">${esc(o.mensagem_ml || '')}</textarea>
         <span class="pv-ajuda">${o.embalagem ? `Embalagem deste pedido: <b>${esc(embalagemTxt(o.embalagem))}</b> (da bipagem).` : 'Sem vídeo de embalagem deste pedido no sistema (ficam 30 dias) — o horário fica entre [colchetes].'} Troque os trechos entre [colchetes]. ⭐ = modelo que já funcionou.</span></div>
@@ -1327,7 +1345,7 @@
       S.modelosTexto = Object.fromEntries((r.itens || []).map((m) => [String(m.id), m]));
       const opc = (tipo) => (r.itens || []).filter((m) => m.tipo === tipo).map((m) => `<option value="txt:${m.id}">${m.funcionou ? '⭐ ' : ''}${esc(m.titulo)}</option>`).join('');
       const sel = document.getElementById('pvMsgModelo');
-      if (sel) sel.innerHTML = `<option value="">Usar modelo de frase…</option>${opc('mensagem_ml') || '<option disabled>nenhum modelo ainda</option>'}<option value="__gerenciar__">⚙ Excluir um modelo…</option>`;
+      if (sel) sel.innerHTML = `<option value="">Usar modelo de frase…</option>${opc('mensagem_ml') || '<option disabled>nenhum modelo ainda</option>'}<option value="__gerenciar__">✎ Editar / excluir modelos…</option>`;
       const g = document.getElementById('pvModelosMeus');
       if (g) g.innerHTML = opc('contraprova') || '<option disabled>nenhum ainda — salve um texto</option>';
     } catch (_) { /* a lista de modelos é ajuda: sem ela, o campo continua funcionando */ }
@@ -1365,18 +1383,46 @@
     await carregarModelosTexto();
     toast('', 'Modelo salvo', `<b>${esc(r.titulo)}</b> — aparece em "Usar modelo" nos próximos casos.`);
   }
-  async function gerenciarModelos() {
+  // Editar / excluir modelos (10/12/2026): painel com a lista, nome, texto cru (com os marcadores) e ⭐.
+  function gerenciarModelos(id) {
     const lista = Object.values(S.modelosTexto || {});
     if (!lista.length) return toast('aviso', 'Sem modelos', 'Nenhum modelo salvo ainda.');
-    const n = prompt('Qual modelo excluir? Digite o número:\n\n' + lista.map((m, i) => `${i + 1}. ${m.funcionou ? '⭐ ' : ''}${m.titulo} (${m.tipo === 'contraprova' ? 'contraprova' : 'mensagem ML'})`).join('\n'));
-    const m = lista[Number(n) - 1]; if (!m) return;
+    const box = document.getElementById('pvEditModelo'); box.hidden = false;
+    document.getElementById('pvEditSel').innerHTML = lista.map((m) => `<option value="${m.id}">${m.funcionou ? '⭐ ' : ''}${esc(m.titulo)} — ${m.tipo === 'contraprova' ? 'contraprova' : 'mensagem ao ML'}</option>`).join('');
+    editarModelo(id || lista[0].id);
+    box.classList.remove('ss-pop'); void box.offsetWidth; box.classList.add('ss-pop');
+    box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+  function editarModelo(id) {
+    const m = (S.modelosTexto || {})[String(id)]; if (!m) return;
+    S.editModelo = m.id;
+    document.getElementById('pvEditSel').value = String(m.id);
+    document.getElementById('pvEditTit').value = m.titulo;
+    document.getElementById('pvEditTxt').value = m.texto;
+    document.getElementById('pvEditOk').checked = !!m.funcionou;
+  }
+  async function salvarEdicaoModelo(btn) {
+    const id = S.editModelo; if (!id) return;
+    const body = { titulo: document.getElementById('pvEditTit').value, texto: document.getElementById('pvEditTxt').value, funcionou: document.getElementById('pvEditOk').checked };
+    const r = await UX.aguardar(btn, DB.marcarModeloTexto(id, body));
+    if (!r || r.error) return toast('erro', 'Não salvou', esc((r && r.error) || 'erro'));
+    await carregarModelosTexto(); gerenciarModelos(id);
+    toast('', 'Modelo atualizado', esc(body.titulo.trim()));
+  }
+  async function excluirModelo() {
+    const m = (S.modelosTexto || {})[String(S.editModelo)]; if (!m) return;
     if (!confirm(`Excluir o modelo "${m.titulo}"? Ele some da lista (fica guardado no banco).`)) return;
     await DB.marcarModeloTexto(m.id, { excluir: true });
-    await carregarModelosTexto(); toast('', 'Modelo excluído', esc(m.titulo));
+    await carregarModelosTexto();
+    document.getElementById('pvEditModelo').hidden = !Object.keys(S.modelosTexto || {}).length;
+    if (Object.keys(S.modelosTexto || {}).length) gerenciarModelos();
+    toast('', 'Modelo excluído', esc(m.titulo));
   }
+
 
   function modelo(sel) {
     if (sel.value === '__salvar__') { sel.value = ''; return novoModeloTexto('pvContra', 'contraprova'); }
+    if (sel.value === '__gerenciar__') { sel.value = ''; return gerenciarModelos(); }
     if (sel.value.startsWith('txt:')) return usarModeloTexto(sel, 'pvContra');
     const rec = S.modelosRec && S.modelosRec[sel.value];
     const t = rec ? rec.contra_prova : MODELOS[sel.value]; sel.value = '';
@@ -1584,6 +1630,7 @@
     async contarPendencias() { try { atualizarBadge(await DB.getProvasPendencias()); } catch (_) {} },
     irPendencia(k) { subaba('provas'); document.getElementById('pvPendF').value = k; document.getElementById('pvStatusF').value = ''; aplicarPeriodo('tudo'); recarregar(); },
     finalizar, confirmarFinal, usarModeloTexto, novoModeloTexto, salvarModeloTexto,
+    editarModelo, salvarEdicaoModelo, excluirModelo,
     async copiarMsgMl(btn) {
       const t = document.getElementById('pvMsgMl').value.trim(); if (!t) return toast('aviso', 'Mensagem vazia', 'Escolha um modelo ou escreva a mensagem.');
       try { await navigator.clipboard.writeText(t); } catch (_) { const ta = document.getElementById('pvMsgMl'); ta.select(); document.execCommand('copy'); }

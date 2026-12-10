@@ -485,7 +485,19 @@ body.embed-tv .data-table td { padding: 12px 14px; }
 .ss-linhas tbody tr:hover td, .ss-linhas:not(table) > *:hover { transform: translateX(4px); }
 .ss-linhas tbody tr:hover td:first-child, .ss-linhas:not(table) > *:hover { box-shadow: inset 3px 0 0 var(--ss-linha-cor); }
 
+/* ── Padrão UX/UI (10/12/2026, docs/UX_UI_STANDARDS.md): tempos por tipo de interação + skeleton ──────────────
+   Hover 120–180 ms · botão 100–180 ms · menu 150–200 ms · modal/drawer 180–250 ms · transição 150–250 ms.
+   Curvas: --ux-saida (ease-out, entrada/abrir) e --ux-suave (ease-in-out, troca de estado); a mola (--ss-mola) só onde há squash. */
+:root { --ux-t-hover: 150ms; --ux-t-botao: 140ms; --ux-t-menu: 180ms; --ux-t-modal: 220ms; --ux-t-transicao: 200ms;
+  --ux-saida: cubic-bezier(.22, 1, .36, 1); --ux-suave: cubic-bezier(.45, 0, .55, 1); }
+/* Skeleton loading: bloco cinza com brilho passando — use no lugar de tela vazia enquanto carrega (Doherty). */
+.ux-skel { position: relative; overflow: hidden; background: rgba(148, 163, 184, .14); border-radius: 8px; color: transparent !important; min-height: 1em; }
+.ux-skel::after { content: ''; position: absolute; inset: 0; transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .09), transparent); animation: uxSkel 1.2s var(--ux-suave) infinite; }
+@keyframes uxSkel { to { transform: translateX(100%); } }
+
 @media (prefers-reduced-motion: reduce) {
+  .ux-skel::after { animation: none; }
   .ss-linhas tbody tr:hover td, .ss-linhas:not(table) > *:hover { transform: none !important; }
   .ss-sec, .ss-pop .ss-sec, .ss-salto .ss-sec, .ss-bounce .ss-sec, .ss-drop .ss-sec { animation: none !important; }
   .ss-pop, .ss-bounce, .ss-drop, .ss-salto, .ss-sai, .ss-avanca { animation: none !important; }

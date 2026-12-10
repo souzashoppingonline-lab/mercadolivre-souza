@@ -181,6 +181,17 @@ ou em `js/ux.js`) e as telas seguintes reutilizam — nunca uma versão própria
   `--ux-saida`); a que sai some sem animação (troca imediata, não atrasa o clique). Criar `.ux-fade-in` no `style.css`.
 - Sem animar a página inteira; só o painel da aba. Reduced-motion: troca seca.
 
+### 9.5 Hover e confirmação (já usados nas Provas — padrão para todas as telas)
+- **Hover de linha**: toda linha de tabela/lista desliza 4 px com barrinha de cor à esquerda (`.ss-linhas`, cor em
+  `--ss-linha-cor`).
+- **Hover que mostra o texto completo**: todo texto cortado com "…" (selo de status, título longo, anotação) mostra o
+  conteúdo inteiro num balão ao passar o mouse — balão escuro, acima do elemento, sem cortar na borda da tabela
+  (referências: selo de status com `data-dica` e o balão das anotações internas que segue o mouse em
+  `js/devolucaoProvas.js`). Nunca depender só do `title` nativo para informação importante.
+- **Toast de confirmação**: toda ação concluída (salvar, copiar, excluir, mover de aba, baixar) confirma com toast curto
+  dizendo **o que** aconteceu e **para onde foi** (ex.: "Pedido copiado", "foi para a aba Finalizados") —
+  `js/toast.js`, nunca `alert()`. Erro também em toast, dizendo como corrigir.
+
 ## Onde está cada coisa
 
 | Item | Arquivo |

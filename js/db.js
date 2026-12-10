@@ -624,6 +624,19 @@ const DB = {
   anexoProvaUrl(aid, download)           { return `${this.BASE}/devolucao-provas/anexos/${aid}/arquivo${download ? '?download=1' : ''}`; },
   provaPdfUrl(id)                        { return `${this.BASE}/devolucao-provas/${id}/pdf`; },
   provasPdfUrl(params={})                { const q = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== '' && v != null)); return `${this.BASE}/devolucao-provas/pdf?${q}`; },
+  // Baixa um arquivo gerado na hora (ex.: vídeo "sem texto"): se o servidor recusar, devolve { error } em vez de salvar o JSON
+  // de erro como se fosse o arquivo (bug 10/12/2026: "vem um json"). Sucesso → dispara o download com o nome do servidor.
+  async baixarGerado(url, nomePadrao = 'arquivo') {
+    try {
+      const res = await fetch(url);
+      if (!res.ok) { const b = await res.json().catch(() => ({})); return { error: b.error || `HTTP ${res.status}` }; }
+      const blob = await res.blob();
+      const m = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(res.headers.get('content-disposition') || '');
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = m ? decodeURIComponent(m[1]) : nomePadrao;
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+      return { ok: true };
+    } catch (e) { return { error: e.message || 'sem conexão com o servidor' }; }
+  },
   videoEmbalagemSemTextoUrl(id)          { return `${this.BASE}/embalagem/videos/${id}/sem-texto`; },
   videoDevolucaoSemTextoUrl(id)          { return `${this.BASE}/devolucao-videos/${id}/sem-texto`; },
   videoEmbalagemDownloadUrl(id)          { return `${this.BASE}/embalagem/videos/${id}/file?download=1`; },

@@ -319,6 +319,12 @@ Primeiro retrato da produção (90 dias, 08/12): Jogo 12 Xícaras Porcelana MLB7
 
 **Erro "Cannot read properties of null (reading 'id')" ao salvar** (corrigido 08/12/2026): `DB._post/_patch` devolviam `null` quando o servidor recusava, e o salvar quebrava sem dizer o motivo. `criarProva`/`atualizarProva` agora usam `DB._send`, que devolve `{ error, ...detalhes }` — a tela mostra o motivo real (pedido já documentado → abre a existente; valor faltando; checklist).
 
+**Modelos de frases para a disputa com a IA do ML** (v157, pedido do usuário 10/12/2026: "essa frase funcionou com a IA do Mercado Livre")
+- Bloco **"Mensagem para o atendimento / IA do ML"** no painel: campo `mensagem_ml` (salvo na ocorrência, auditado; **não vai para o PDF nem para a IA**), select "Usar modelo de frase…", **Copiar** (para colar no chat da reclamação) e **Salvar como modelo**.
+- Biblioteca `devolucao_modelos_texto` (tipo `mensagem_ml` ou `contraprova`, `funcionou` ⭐, `usos`, excluir = desativar). Os de tipo contraprova aparecem em "⭐ Meus modelos" no "Usar modelo" da contraprova, que também ganhou "＋ Salvar este texto como modelo".
+- Marcadores trocados ao usar: `{pedido}`, `{video}` (link do Drive), `{produto}` e `{embalagem}` = data e horário da bipagem do pedido (`packing_videos`, início = fim − duração; vídeos ficam 30 dias). Ao salvar um texto como modelo, os dados do pedido voltam a ser marcadores.
+- Modelo inicial (⭐): "Pedir analista humano — vídeo da embalagem", a frase que funcionou, com os trechos do caso entre [colchetes].
+
 **Buscar venda pelo nº do pedido** (10/12/2026, pedido do usuário)
 - Campo no topo das Provas (ao lado de "Todas as lojas", aparece em todas as abas com filtro). Aceita nº do pedido, do pacote, do envio ou da reclamação; Enter busca.
 - Achou ocorrência → vai para a aba onde ela está (Pendências / Prova-abrir chamado / Aguardando devolução / Finalizados) e abre o painel. Venda sem ocorrência → abre "Nova ocorrência" com o pedido preenchido. Não achou → avisa.

@@ -281,6 +281,39 @@ router.get('/modelos', async (req, res) => {
   } catch (e) { erro(res, 'GET /modelos', e); }
 });
 
+// ── Modelos de frases (v157): biblioteca para a disputa com a IA/atendimento do ML e para contraprovas ──────
+router.get('/modelos-texto', async (req, res) => {
+  try {
+    const tipo = ['mensagem_ml', 'contraprova'].includes(req.query.tipo) ? req.query.tipo : null;
+    const { rows } = await pool.query(
+      `SELECT id, titulo, texto, tipo, funcionou, usos, criado_por, created_at FROM devolucao_modelos_texto
+        WHERE ativo AND ($1::text IS NULL OR tipo = $1) ORDER BY funcionou DESC, usos DESC, id DESC LIMIT 200`, [tipo]);
+    res.json({ itens: rows });
+  } catch (e) { erro(res, 'GET /modelos-texto', e); }
+});
+router.post('/modelos-texto', async (req, res) => {
+  try {
+    const b = req.body || {};
+    const titulo = String(b.titulo || '').trim().slice(0, 80), texto = String(b.texto || '').trim().slice(0, 6000);
+    const tipo = ['mensagem_ml', 'contraprova'].includes(b.tipo) ? b.tipo : 'mensagem_ml';
+    if (titulo.length < 3) return res.status(400).json({ error: 'dê um nome ao modelo (3 a 80 letras)' });
+    if (texto.length < 10) return res.status(400).json({ error: 'o texto do modelo está vazio' });
+    const { rows } = await pool.query(
+      `INSERT INTO devolucao_modelos_texto (titulo, texto, tipo, funcionou, criado_por) VALUES ($1, $2, $3, $4, $5)
+       RETURNING id, titulo, texto, tipo, funcionou, usos`, [titulo, texto, tipo, !!b.funcionou, usuarioDe(req)]);
+    res.json(rows[0]);
+  } catch (e) { erro(res, 'POST /modelos-texto', e); }
+});
+router.patch('/modelos-texto/:mid(\\d+)', async (req, res) => {
+  try {
+    const b = req.body || {};
+    if (b.uso) await pool.query(`UPDATE devolucao_modelos_texto SET usos = usos + 1 WHERE id = $1`, [req.params.mid]);
+    if (b.funcionou !== undefined) await pool.query(`UPDATE devolucao_modelos_texto SET funcionou = $2 WHERE id = $1`, [req.params.mid, !!b.funcionou]);
+    if (b.excluir) await pool.query(`UPDATE devolucao_modelos_texto SET ativo = false WHERE id = $1`, [req.params.mid]);   // some da lista; fica no banco
+    res.json({ ok: true });
+  } catch (e) { erro(res, 'PATCH /modelos-texto', e); }
+});
+
 // ── Situações / status personalizados (v152) ────────────────────────────────────────────────────────
 router.get('/situacoes', async (req, res) => {
   try { res.json({ situacoes: await carregarSituacoes(), base: STATUS }); } catch (e) { erro(res, 'GET /situacoes', e); }
@@ -739,6 +772,11 @@ router.get('/:id(\\d+)', async (req, res) => {
     o.anexos = anexos.map(({ token, ...a }) => ({ ...a, link_publico: link(token),
       link_interno: `${baseUrl(req)}/api/devolucao-provas/anexos/${a.id}/arquivo` }));
     o.link_validade_dias = LINK_DIAS;
+    // Horário da embalagem (bipagem) deste pedido — preenche {embalagem} nos modelos (vídeos ficam 30 dias; índice GIN em order_ids)
+    const { rows: [emb] } = await pool.query(
+      `SELECT min(created_at - make_interval(secs => COALESCE(duration_seconds, 0))) AS inicio, max(created_at) AS fim
+         FROM packing_videos WHERE order_ids @> ARRAY[$1::text]`, [o.order_id]).catch(() => ({ rows: [{}] }));
+    o.embalagem = emb && emb.fim ? { inicio: emb.inicio, fim: emb.fim } : null;
     res.json(o);
   } catch (e) { erro(res, 'GET /:id', e); }
 });
@@ -843,11 +881,11 @@ async function completarDoPedido(client, dados) {
 }
 
 const COLS = ['return_id', 'store_id', 'order_id', 'claim_id', 'item_id', 'sku', 'comprador', 'titulo', 'motivo', 'contra_prova', 'o_que_houve', 'anotacoes_internas', 'situacao',
-  'video_link', 'status', 'prejuizo', 'valor_recuperado', 'data_ocorrencia', 'data_conclusao', 'prazo_contestacao', 'contestacao_em', 'aguardando_desde', 'afetou_reputacao', 'full_manual'];
+  'video_link', 'status', 'prejuizo', 'valor_recuperado', 'data_ocorrencia', 'data_conclusao', 'prazo_contestacao', 'contestacao_em', 'aguardando_desde', 'afetou_reputacao', 'full_manual', 'mensagem_ml'];
 // Campos que entram na auditoria (os automáticos do pedido ficam de fora — não são escolha do usuário).
 const AUDITADOS = ['order_id', 'store_id', 'titulo', 'motivo', 'contra_prova', 'o_que_houve', 'anotacoes_internas', 'video_link', 'prejuizo', 'valor_recuperado',
-  'data_ocorrencia', 'data_conclusao', 'prazo_contestacao', 'afetou_reputacao', 'full_manual'];
-const TEXTO_LONGO = ['contra_prova', 'o_que_houve', 'anotacoes_internas'];
+  'data_ocorrencia', 'data_conclusao', 'prazo_contestacao', 'afetou_reputacao', 'full_manual', 'mensagem_ml'];
+const TEXTO_LONGO = ['contra_prova', 'o_que_houve', 'anotacoes_internas', 'mensagem_ml'];
 const resumoAuditoria = (dif) => Object.fromEntries(Object.entries(dif).map(([k, [a, d]]) =>
   [k, TEXTO_LONGO.includes(k) ? [a ? `${String(a).slice(0, 120)}${String(a).length > 120 ? '…' : ''}` : null, d ? `${String(d).slice(0, 120)}${String(d).length > 120 ? '…' : ''}` : null] : [a, d]]));
 

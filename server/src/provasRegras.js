@@ -133,7 +133,8 @@ function normalizarProva(body = {}, anterior = null, hoje = hojeSP(), motivos = 
     store_id: body.store_id !== undefined ? (body.store_id ? String(body.store_id) : null) : anterior ? anterior.store_id : null,
     titulo: campo('titulo', 300),
     contra_prova: campo('contra_prova', 20000),
-    anotacoes_internas: campo('anotacoes_internas', 20000),   // só interno: não vai para PDF nem IA
+    anotacoes_internas: campo('anotacoes_internas', 20000),
+    mensagem_ml: campo('mensagem_ml', 6000),   // mensagem ao atendimento/IA do ML (v157) — interna, não vai para o PDF   // só interno: não vai para PDF nem IA
     situacao,
     o_que_houve: campo('o_que_houve', 10000),
     video_link: link,

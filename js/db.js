@@ -608,6 +608,7 @@ const DB = {
   async analisarProvaIa(id)              { return this._post(`/devolucao-provas/${id}/ia`, {}); },
   async registrarProvaHistorico(id, body){ return this._post(`/devolucao-provas/${id}/historico`, body); },
   async getProvasIndicadores(params={})  { return this._get('/devolucao-provas/indicadores', params); },
+  async localizarVendaProva(num)        { return this._get(`/devolucao-provas/localizar/${encodeURIComponent(num)}`); },
   async buscarPedidoProva(num)           { return this._get(`/devolucao-provas/buscar-pedido/${encodeURIComponent(num)}`); },
   async getProva(id)                     { return this._get(`/devolucao-provas/${id}`); },
   async criarProva(body)                 { return this._send('POST', '/devolucao-provas', body); },

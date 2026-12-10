@@ -319,6 +319,12 @@ Primeiro retrato da produção (90 dias, 08/12): Jogo 12 Xícaras Porcelana MLB7
 
 **Erro "Cannot read properties of null (reading 'id')" ao salvar** (corrigido 08/12/2026): `DB._post/_patch` devolviam `null` quando o servidor recusava, e o salvar quebrava sem dizer o motivo. `criarProva`/`atualizarProva` agora usam `DB._send`, que devolve `{ error, ...detalhes }` — a tela mostra o motivo real (pedido já documentado → abre a existente; valor faltando; checklist).
 
+**Buscar venda pelo nº do pedido** (10/12/2026, pedido do usuário)
+- Campo no topo das Provas (ao lado de "Todas as lojas", aparece em todas as abas com filtro). Aceita nº do pedido, do pacote, do envio ou da reclamação; Enter busca.
+- Achou ocorrência → vai para a aba onde ela está (Pendências / Prova-abrir chamado / Aguardando devolução / Finalizados) e abre o painel. Venda sem ocorrência → abre "Nova ocorrência" com o pedido preenchido. Não achou → avisa.
+- Tudo por índice (`GET /localizar/:num`): `uidx_devprovas_order`, PK de `orders`, `idx_orders_pack_id` (v156) e `idx_orders_shipping_id`.
+- O índice v156 também tirou a varredura de ~4 s de `orders` (por `raw_data->>'pack_id'`) da lupa do pedido e da criação de ocorrência.
+
 **Venda Full** (v155, pedido do usuário 08/12/2026)
 - Rótulo verde **FULL** ao lado do pedido em todas as listas: Prova / abrir chamado, Análise IA, Aguardando devolução, Finalizados, Pendências (em análise e sem prova), Visão geral e no topo do painel.
 - Vem **sozinho** da logística do pedido (`orders.shipping_type` = fulfillment). No painel, o campo "Venda Full?" fica em "Automático"; pode marcar **Sim** ou **Não** à mão (`full_manual`, vai para a auditoria).

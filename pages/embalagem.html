@@ -1772,6 +1772,16 @@ function fmtDuration(sec) {
   const m = Math.floor(sec / 60), s = Math.round(sec % 60);
   return `${m}min ${String(s).padStart(2, '0')}s`;
 }
+// "Baixar sem texto" (10/12/2026): mostra o motivo se o servidor recusar (ex.: ffmpeg não instalado), em vez de baixar o JSON.
+async function baixarSemTextoEmb(ev, a) {
+  ev.preventDefault();
+  if (a.dataset.ocupado) return false;
+  a.dataset.ocupado = '1'; const html = a.innerHTML; a.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Preparando…';
+  const r = await DB.baixarGerado(a.href, 'video_sem_texto.mp4');
+  a.innerHTML = html; delete a.dataset.ocupado;
+  if (r.error) alert('Não gerou a cópia sem texto: ' + r.error);
+  return false;
+}
 function videoRowHtml(v, { showStore = false } = {}) {
   const storeBit = showStore && v.store_nickname ? ` · <i class="fas fa-store"></i> ${escapeHtml(v.store_nickname)}` : '';
   const mktBadge = v.marketplace === 'SHOPEE'
@@ -1785,7 +1795,7 @@ function videoRowHtml(v, { showStore = false } = {}) {
       </div>
       <div class="dur">${fmtDuration(v.duration_seconds)}</div>
       <button class="emb-btn" onclick="playVideo(${v.id}, '${escapeHtml(v.sample_title || v.shipping_id).replace(/'/g,"\\'")}')"><i class="fas fa-play"></i> Assistir</button>
-      <a class="emb-btn" href="${DB.videoEmbalagemSemTextoUrl(v.id)}" download title="Cópia MP4 com a faixa de texto (data, pedido, comprador, produto) borrada — o original continua com a prova" onclick="this.style.pointerEvents='none';setTimeout(()=>this.style.pointerEvents='',15000)"><i class="fas fa-eye-slash"></i> Baixar sem texto</a>
+      <a class="emb-btn" href="${DB.videoEmbalagemSemTextoUrl(v.id)}" title="Cópia MP4 com a faixa de texto (data, pedido, comprador, produto) borrada — o original continua com a prova" onclick="return baixarSemTextoEmb(event, this)"><i class="fas fa-eye-slash"></i> Baixar sem texto</a>
     </div>`;
 }
 

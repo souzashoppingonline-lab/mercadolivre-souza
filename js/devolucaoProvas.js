@@ -231,6 +231,10 @@
       .pv-data-l{display:flex;align-items:center;gap:6px;font-size:.76rem;color:var(--text-muted);white-space:nowrap;line-height:1.6}
       .pv-data-l b{color:var(--text);font-weight:600}
       .pv-datas-ped{display:flex;gap:16px;flex-wrap:wrap;margin-top:4px}
+      .pv-cfg-linha{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+      .pv-cfg-linha input[type=date]{min-height:44px;background:#0d1117;border:1.5px solid var(--border);color:var(--text);border-radius:10px;padding:0 10px;font:inherit}
+      .pv-inicio-aviso{font-size:.78rem;color:var(--text-muted);margin:-4px 0 10px}
+      .pv-inicio-aviso a{color:var(--primary)}
       .pv-full{display:inline-block;background:#16a34a;color:#fff;font-weight:800;font-size:.62rem;letter-spacing:.06em;line-height:1;padding:3px 7px;border-radius:6px;margin-left:6px;vertical-align:middle;box-shadow:0 0 0 1px #22c55e55}
       .pv-dh .pv-full{font-size:.72rem;padding:4px 9px}
       .pv-nota-ico{color:#f59e0b;font-size:.72rem;margin-left:4px;vertical-align:middle}
@@ -366,7 +370,7 @@
       <section class="pv-sec" data-sec="geral">
         <div id="pvSexta"></div>
         <div class="pv-pends" id="pvPends"></div>
-        <div class="pv-kpis" id="pvKpis"></div>
+        <div class="pv-inicio-aviso" id="pvInicioAviso"></div><div class="pv-kpis" id="pvKpis"></div>
         <div class="pv-graf">
           <div class="card ss-pop"><h4>Prejuízo por loja</h4><div id="pvPorLoja"></div></div>
           <div class="card ss-pop"><h4>Prejuízo por produto</h4><div id="pvPorProduto"></div></div>
@@ -494,7 +498,20 @@
           <div class="card ss-pop" style="padding:14px 16px"><h4 class="pv-h4"><i class="fas fa-repeat" style="color:var(--red)"></i> Anúncios com devolução repetida</h4><div id="pvReincAnun"></div></div>
         </div>
       </section>
-      ${fase('config', 7, 'Configurações e automações', 'fa-gear', ['Alertas de prazo no Telegram (vencendo em 48 h)', 'Rotina de sexta completa no Telegram', 'Dias de validade do link de evidência', 'Backup das evidências fora do servidor'])}
+      <section class="pv-sec" data-sec="config" hidden>
+        <div class="card ss-pop pv-cfg" style="padding:16px 18px;margin-bottom:14px;max-width:760px">
+          <h4 class="pv-h4"><i class="fas fa-flag" style="color:var(--primary)"></i> Início do controle</h4>
+          <div class="pv-ajuda" style="margin-bottom:10px">A partir desta data contam: indicadores da Visão geral e de Prejuízos, "Reclamações abertas sem prova", Pendências e a criação automática de ocorrências. Reclamações anteriores ficam guardadas no histórico (Relatórios, Finalizados e Excel), mas não são mais cobradas.</div>
+          <form class="pv-cfg-linha" onsubmit="event.preventDefault();ProvasDev.salvarInicio(this)">
+            <input type="date" id="pvCfgInicio" aria-label="Data de início do controle">
+            <button class="pv-btn pri alvo-fitts ss-press"><i class="fas fa-floppy-disk ss-sec"></i> Salvar</button>
+            <button type="button" class="pv-btn alvo-fitts ss-press" onclick="document.getElementById('pvCfgInicio').value='';ProvasDev.salvarInicio(this.form)" title="Contar todo o histórico">Sem data (tudo)</button>
+            <span class="pv-ajuda" id="pvCfgInicioTxt"></span>
+          </form>
+        </div>
+        <div class="pv-fase ss-pop"><i class="fas fa-gear" style="font-size:2rem;color:var(--primary)"></i><h3>Próximas automações — fase 7</h3>
+          <ul><li>Dias de validade do link de evidência</li><li>Backup das evidências fora do servidor</li></ul></div>
+      </section>
 
       <div class="pv-fundo" id="pvFundo" hidden onclick="ProvasDev.fechar()"></div>
       <aside class="pv-drawer" id="pvDrawer" hidden aria-label="Ocorrência"></aside>`;
@@ -602,6 +619,10 @@
     } catch (e) { toast('erro', 'Não adicionou', esc(e.message)); }
   }
 
+  function mostrarInicio(d) {
+    const i = document.getElementById('pvCfgInicio'); if (i) i.value = d || '';
+    const t = document.getElementById('pvCfgInicioTxt'); if (t) t.textContent = d ? `Hoje valendo: ${dataBR(d)}` : 'Hoje valendo: todo o histórico';
+  }
   function subaba(k) {
     S.aba = k;
     document.querySelectorAll('.pv-sub button').forEach((b) => b.classList.toggle('on', b.dataset.sub === k));
@@ -611,6 +632,7 @@
     barra.style.display = ['ia', 'config'].includes(k) ? 'none' : '';
     barra.classList.toggle('so-nova', k === 'pendencias');   // pendências não dependem do período
     if (k === 'anuncios' && document.getElementById('pvAnCorpo')) carregarAnuncios();
+    if (k === 'config') DB.getProvasConfig().then((r) => r && !r.error && mostrarInicio(r.inicio_controle)).catch(() => null);
     window.scrollTo({ top: 0, behavior: 'smooth' });
     history.replaceState(null, '', `#provas${k === 'geral' ? '' : '/' + k}`);
   }
@@ -643,6 +665,9 @@
   function renderKpis(i) {
     const k = (l, v, s, c) => `<div class="pv-kpi ss-pop"${c ? ` style="--c:${c}"` : ''}><div class="l">${l}</div><div class="v">${v}</div>${s ? `<div class="s">${s}</div>` : ''}</div>`;
     const pct = i.total_devolucoes ? Math.round(i.ocorrencias / i.total_devolucoes * 100) : 0;
+    S.inicioControle = i.inicio_controle || null;
+    const aviso = document.getElementById('pvInicioAviso');
+    if (aviso) aviso.innerHTML = S.inicioControle ? `<i class="fas fa-flag"></i> Contando a partir de <b>${dataBR(S.inicioControle)}</b> (início do controle) · <a href="#" onclick="ProvasDev.subaba('config');return false">mudar</a>` : '';
     const suc = i.sucesso_contestacao || {};
     document.getElementById('pvKpis').innerHTML = [
       k('Total de devoluções', (i.total_devolucoes || 0).toLocaleString('pt-BR'), 'reclamações/devoluções do ML no período'),
@@ -1726,6 +1751,14 @@
     pdfFinalizados() { const p = params(); location.href = DB.provasPdfUrl({ de: p.de, ate: p.ate, store_id: p.store_id, q: val('pvFinBusca').trim(), ...filtroStatus(val('pvFinStatusF')), fase: 'finalizadas' }); },
     // Excel: na aba Provas leva os filtros da lista; nas outras, só período e loja
     excel() { const p = params(); location.href = DB.provasExcelUrl(S.aba === 'provas' ? { ...p, fase: SEM_PEND.includes(p.status) ? '' : filtrandoProvas(p) ? 'abertas' : 'atendimento' } : { de: p.de, ate: p.ate, store_id: p.store_id }); },
+    async salvarInicio(form) {
+      const v = form.querySelector('#pvCfgInicio').value || '';
+      const r = await UX.aguardar(form.querySelector('.pri'), DB.salvarProvasConfig({ inicio_controle: v }));
+      if (!r || r.error) return toast('erro', 'Não salvou', esc((r && r.error) || 'erro'));
+      mostrarInicio(r.inicio_controle);
+      toast('', 'Início do controle', r.inicio_controle ? `Contando a partir de <b>${dataBR(r.inicio_controle)}</b>` : 'Contando todo o histórico');
+      recarregar();
+    },
     nova() { abrirDrawer({ status: 'em_analise', data_ocorrencia: hojeSP(), anexos: [] }); },
     // Busca do topo (10/12/2026): acha a venda pelo nº (pedido/pacote/envio/reclamação) por índice e abre a ocorrência na aba
     // em que ela está; sem ocorrência, abre "Nova ocorrência" já com o pedido preenchido.

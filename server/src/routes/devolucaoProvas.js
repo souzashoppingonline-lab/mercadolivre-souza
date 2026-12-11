@@ -321,6 +321,17 @@ router.patch('/modelos-texto/:mid(\\d+)', async (req, res) => {
   } catch (e) { erro(res, 'PATCH /modelos-texto', e); }
 });
 
+// ── Configurações (v158): data de início do controle ────────────────────────────────────────────────
+router.get('/config', async (req, res) => {
+  try { res.json({ inicio_controle: await require('../provasConfig').inicioControle() }); } catch (e) { erro(res, 'GET /config', e); }
+});
+router.put('/config', async (req, res) => {
+  try {
+    const d = (req.body && req.body.inicio_controle) || '';
+    res.json({ inicio_controle: await require('../provasConfig').salvarInicio(d) });
+  } catch (e) { if (e.status) return res.status(e.status).json({ error: e.message }); erro(res, 'PUT /config', e); }
+});
+
 // ── Situações / status personalizados (v152) ────────────────────────────────────────────────────────
 router.get('/situacoes', async (req, res) => {
   try { res.json({ situacoes: await carregarSituacoes(), base: STATUS }); } catch (e) { erro(res, 'GET /situacoes', e); }
@@ -453,9 +464,10 @@ router.get('/pendencias', async (req, res) => {
                       FROM returns r LEFT JOIN orders o ON o.ml_id = r.order_id
                       LEFT JOIN stores s ON s.id = COALESCE(o.store_id, r.store_id) LEFT JOIN claim_reasons cr ON cr.id = r.reason
                      WHERE r.status = 'opened' AND r.order_id IS NOT NULL
+                       AND ($1::date IS NULL OR r.date >= ($1::date)::timestamp AT TIME ZONE 'America/Sao_Paulo')
                        AND NOT EXISTS (SELECT 1 FROM devolucao_provas pv WHERE pv.order_id = r.order_id AND pv.apagado_em IS NULL
                                           AND NOT ${SQL_AGUARDANDO})) x
-                   WHERE prazo_ml IS NOT NULL ORDER BY prazo_ml LIMIT 50`),
+                   WHERE prazo_ml IS NOT NULL ORDER BY prazo_ml LIMIT 50`, [await require('../provasConfig').inicioControle()]),
     ]);
     const [motivos, situacoes] = await Promise.all([carregarMotivos(), carregarSituacoes()]);
     // Só entram nos cartões/prazos as ocorrências em que alguém já interveio; as criadas pelo sistema e ainda
@@ -486,6 +498,9 @@ const INDICE = `round(100.0 * COALESCE(sum(pv.valor_recuperado), 0)
   / NULLIF(COALESCE(sum(pv.valor_recuperado), 0) + COALESCE(sum(pv.prejuizo) FILTER (WHERE pv.status = 'prejuizo_confirmado'), 0), 0), 1)`;
 router.get('/indicadores', async (req, res) => {
   try {
+    // Início do controle (v158): indicadores e "sem prova" não olham antes dele
+    const inicio = await require('../provasConfig').inicioControle();
+    req.query = { ...req.query, de: require('../provasConfig').maiorData(DATA.test(req.query.de || '') ? req.query.de : null, inicio) || '' };
     const { where, params } = filtro({ ...req.query, status: '', q: '', pendencia: '' });
     const [motivos, situacoes] = await Promise.all([carregarMotivos(), carregarSituacoes()]);
     const base = `FROM devolucao_provas pv LEFT JOIN stores s ON s.id = pv.store_id ${where}`;
@@ -565,6 +580,7 @@ router.get('/indicadores', async (req, res) => {
       por_loja: porLoja.rows, por_produto: porProduto.rows, mensal: mensal.rows,
       por_motivo: porMotivo.rows.map((r) => ({ ...r, label: r.motivo === 'sem_motivo' ? 'Sem motivo informado' : (motivos[r.motivo] || r.motivo) })),
       anuncios_devolucao: anuncios.rows, sem_prova: pendentes.rows,
+      inicio_controle: inicio,
       sucesso_contestacao: { recuperadas: qtd('recuperado'), perdidas: qtd('prejuizo_confirmado'),
         taxa_pct: qtd('recuperado') + qtd('prejuizo_confirmado') ? Math.round(qtd('recuperado') / (qtd('recuperado') + qtd('prejuizo_confirmado')) * 1000) / 10 : null },
     });

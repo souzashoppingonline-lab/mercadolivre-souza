@@ -103,10 +103,11 @@ async function garantirOcorrencias({ pool }) {
        LEFT JOIN orders o ON o.ml_id = r.order_id
        LEFT JOIN claim_reasons cr ON cr.id = r.reason
       WHERE r.status = 'opened' AND r.order_id IS NOT NULL
+        AND ($1::date IS NULL OR r.date >= ($1::date)::timestamp AT TIME ZONE 'America/Sao_Paulo')   -- início do controle (v158)
         AND NOT EXISTS (SELECT 1 FROM devolucao_provas pv WHERE pv.order_id = r.order_id)
       ORDER BY r.order_id, r.date DESC
      ON CONFLICT DO NOTHING
-     RETURNING id, claim_id`);
+     RETURNING id, claim_id`, [await require('./provasConfig').inicioControle()]);
   for (const r of rows) {
     await pool.query(`INSERT INTO devolucao_prova_historico (prova_id, tipo, descricao, usuario) VALUES ($1, 'criada', $2, 'sistema')`,
       [r.id, `Criada automaticamente pela reclamação ${r.claim_id || ''} do Mercado Livre (Em análise)`.replace('  ', ' ')]);

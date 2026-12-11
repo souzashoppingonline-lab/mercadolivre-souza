@@ -224,3 +224,5 @@ Todo envio passa por `resendClient.sendEmail` (resumo diário/top vendas 06:10, 
 - Aviso de venda (`tg_vendas`): ganhou a linha de comprador reincidente (`compradorReincidente.js`). Com ela, a mensagem sai por `tgNotifyForce`.
 - O vigia das Provas (15 min) também roda `provasAlerta.sincronizarResultadoMl`. Ele grava a sugestão de resultado quando a reclamação fecha (só banco) e consulta a reputação no ML (`/post-purchase/v1/claims/:id/affects-reputation`, até 15 por rodada).
 - A sexta 9h (`alertaSextaProvas`) agora manda a rotina completa: prontas + PDF do lote, prazos da semana, sem evidência, encerradas no ML.
+
+- **Sync de ADS (v159, 11/12/2026)**: além dos anúncios do dia, `adsSync.sincronizarShareDia` grava a disputa por impressões de cada campanha no dia em `ads_campanha_dia` (impression_share, top, perdidas por orçamento/classificação). Erro nessa parte só vai para o log — não derruba o sync do dia.

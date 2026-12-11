@@ -52,5 +52,37 @@
     finally { clearTimeout(t); el.classList.remove('ux-esperando'); el.disabled = false; el.removeAttribute('aria-busy'); }
   }
 
-  root.UX = { numero, data, aguardar, DOHERTY_MS };
+  // Padrão UX/UI 9.2 (docs/UX_UI_STANDARDS.md): número que sobe até o valor (~600 ms, ease-out) já formatado.
+  // formato(v) devolve o texto; sem animação com prefers-reduced-motion (mostra direto).
+  function contar(el, valor, { formato = (v) => String(Math.round(v)), de = 0, ms = 600 } = {}) {
+    if (!el) return;
+    const fim = Number(valor);
+    const reduzir = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!Number.isFinite(fim) || reduzir || typeof requestAnimationFrame !== 'function') { el.textContent = Number.isFinite(fim) ? formato(fim) : formato(valor); return; }
+    const t0 = performance.now(), ini = Number(de) || 0;
+    const passo = (t) => {
+      const p = Math.min(1, (t - t0) / ms), e = 1 - Math.pow(1 - p, 3);   // ease-out cúbico
+      el.textContent = formato(ini + (fim - ini) * e);
+      if (p < 1) requestAnimationFrame(passo); else el.textContent = formato(fim);
+    };
+    requestAnimationFrame(passo);
+  }
+
+  // Padrão UX/UI 9.2: minigráfico SVG inline (sem biblioteca). valores = números (null = sem dado). → string SVG.
+  function sparkline(valores, { cor = 'currentColor', w = 120, h = 32, titulo = '' } = {}) {
+    const v = (valores || []).map((x) => (x == null ? null : Number(x)));
+    const ok = v.filter((x) => Number.isFinite(x));
+    if (ok.length < 2) return '';
+    const min = Math.min(...ok), max = Math.max(...ok), amp = max - min || 1, pad = 3;
+    const pts = v.map((x, i) => (Number.isFinite(x) ? [pad + (i * (w - 2 * pad)) / (v.length - 1), h - pad - ((x - min) / amp) * (h - 2 * pad)] : null)).filter(Boolean);
+    const linha = pts.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ');
+    const area = `${linha} L${pts[pts.length - 1][0].toFixed(1)},${h} L${pts[0][0].toFixed(1)},${h} Z`;
+    const id = 'sp' + Math.random().toString(36).slice(2, 8), u = pts[pts.length - 1];
+    return `<svg class="ux-spark" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="${titulo || 'tendência'}">${titulo ? `<title>${titulo}</title>` : ''}`
+      + `<defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${cor}" stop-opacity=".28"/><stop offset="1" stop-color="${cor}" stop-opacity="0"/></linearGradient></defs>`
+      + `<path d="${area}" fill="url(#${id})"/><path d="${linha}" fill="none" stroke="${cor}" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>`
+      + `<circle cx="${u[0].toFixed(1)}" cy="${u[1].toFixed(1)}" r="2.4" fill="${cor}"/></svg>`;
+  }
+
+  root.UX = { numero, data, aguardar, contar, sparkline, DOHERTY_MS };
 })(typeof window !== 'undefined' ? window : globalThis);

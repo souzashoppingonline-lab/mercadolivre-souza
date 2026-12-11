@@ -247,5 +247,6 @@ atrase o clique, ou mudar o que já funciona só por estética.
 | `UX.aguardar` / `UX.numero` / `UX.data` | `js/ux.js` |
 | `Motion.poses` / `Motion.arco` | `js/motion.js` |
 | Toasts | `js/toast.js` |
-| A criar no primeiro uso (seção 9) | `UX.contar`, `UX.sparkline` (`js/ux.js`); `.ux-tabela-fixa`, `[data-densidade]`, `.ux-fade-in` (`style.css`) |
+| Número que sobe / minigráfico (9.2) | `UX.contar(el, valor, {formato})`, `UX.sparkline(valores, {cor})` — `js/ux.js` (criados em 11/12/2026, painel da campanha ADS) |
+| A criar no primeiro uso (seção 9) | `.ux-tabela-fixa`, `[data-densidade]`, `.ux-fade-in` (`style.css`) |
 | Checklist detalhado e histórico | `.claude/frontend.md` |

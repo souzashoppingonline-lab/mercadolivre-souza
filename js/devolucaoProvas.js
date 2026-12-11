@@ -53,6 +53,17 @@
   const fullTag = (o) => (o && o.is_full ? '<span class="pv-full" title="Venda Full (estoque no Mercado Livre)">FULL</span>' : '');
   const notaAttr = (o) => (o.anotacoes_internas && o.anotacoes_internas.trim() ? ` data-nota="${esc(o.anotacoes_internas.trim())}"` : '');
   const notaIco = (o) => (o.anotacoes_internas && o.anotacoes_internas.trim() ? ' <i class="fas fa-lock pv-nota-ico" aria-label="Tem anotação interna"></i>' : '');
+  // Datas para o analista (11/12/2026): reclamação aberta pelo comprador e chamado aberto por nós no ML.
+  // Chamado = 1º registro "chamado" no histórico; sem ele, o dia em que foi para "Contestação aberta".
+  const dataHora = (d) => new Date(d).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' });
+  const diaMes = (d) => new Date(d).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: '2-digit' });
+  function datasChamado(o, longo) {
+    const rec = o.data_reclamacao, ch = o.chamado_em || (o.contestacao_em ? `${String(o.contestacao_em).slice(0, 10)}T12:00:00-03:00` : null);
+    const soDia = !o.chamado_em;   // veio só do dia da contestação (sem hora registrada)
+    const fmt = (d, dia) => (longo && !dia ? dataHora(d) : longo ? new Date(d).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : diaMes(d));
+    const item = (ic, cor, rot, curto, d, dia) => `<span class="pv-data-l" title="${rot}: ${d ? fmt(d, dia) : 'não registrado'}"><i class="fas ${ic}" style="color:${cor}"></i>${longo ? rot : curto} <b>${d ? fmt(d, dia) : '—'}</b></span>`;
+    return item('fa-triangle-exclamation', '#f59e0b', 'Reclamação aberta em', 'Recl.', rec, false) + item('fa-headset', '#a855f7', 'Chamado aberto em', 'Chamado', ch, soDia);
+  }
   const btnCopiar = (id) => `<button type="button" class="pv-copy alvo-amplo ss-press" title="Copiar nº do pedido" aria-label="Copiar pedido ${esc(id)}" onclick="event.stopPropagation();ProvasDev.copiarPedido('${esc(id)}', this)"><i class="far fa-copy"></i></button>`;
   // Loja em destaque nas listas de pedido (pedido do usuário: "tem que aparecer qual é a loja")
   const lojaTag = (l) => `<span class="pv-loja"><i class="fas fa-store"></i>${esc(l || 'loja ?')}</span>`;
@@ -217,6 +228,9 @@
       .pv-edit-modelo label{white-space:nowrap}
       .pv-msg-barra{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px}
       .pv-msg-barra select{flex:1 1 220px;min-height:44px}
+      .pv-data-l{display:flex;align-items:center;gap:6px;font-size:.76rem;color:var(--text-muted);white-space:nowrap;line-height:1.6}
+      .pv-data-l b{color:var(--text);font-weight:600}
+      .pv-datas-ped{display:flex;gap:16px;flex-wrap:wrap;margin-top:4px}
       .pv-full{display:inline-block;background:#16a34a;color:#fff;font-weight:800;font-size:.62rem;letter-spacing:.06em;line-height:1;padding:3px 7px;border-radius:6px;margin-left:6px;vertical-align:middle;box-shadow:0 0 0 1px #22c55e55}
       .pv-dh .pv-full{font-size:.72rem;padding:4px 9px}
       .pv-nota-ico{color:#f59e0b;font-size:.72rem;margin-left:4px;vertical-align:middle}
@@ -381,8 +395,8 @@
           <div class="table-responsive">
             <table class="data-table ss-linhas" id="pvTabela">
               <thead><tr><th style="width:34px"><input type="checkbox" id="pvTodas" title="Marcar todas" onchange="ProvasDev.marcarTodas(this.checked)"></th>
-                <th>Pedido</th><th>Anúncio / motivo</th><th>Status</th><th>Prazo</th><th>Checklist</th><th class="tbl-num">Prejuízo / recup.</th><th>Evid.</th><th style="width:50px"></th></tr></thead>
-              <tbody id="pvCorpo"><tr><td colspan="9" class="pv-vazio">Carregando…</td></tr></tbody>
+                <th>Pedido</th><th>Anúncio / motivo</th><th>Status</th><th>Reclamação / chamado</th><th>Prazo</th><th>Checklist</th><th class="tbl-num">Prejuízo / recup.</th><th>Evid.</th><th style="width:50px"></th></tr></thead>
+              <tbody id="pvCorpo"><tr><td colspan="10" class="pv-vazio">Carregando…</td></tr></tbody>
             </table>
           </div>
         </div>
@@ -622,7 +636,7 @@
       if (S.aba === 'anuncios') carregarAnuncios();
       atualizarBadge(pend);
     } catch (e) {
-      document.getElementById('pvCorpo').innerHTML = `<tr><td colspan="9" class="pv-vazio">Erro ao carregar: ${esc(e.message)}</td></tr>`;
+      document.getElementById('pvCorpo').innerHTML = `<tr><td colspan="10" class="pv-vazio">Erro ao carregar: ${esc(e.message)}</td></tr>`;
     }
   }
 
@@ -928,8 +942,8 @@
     const soAtend = !filtrandoProvas(params());
     document.getElementById('pvSub').textContent = `· ${S.itens.length} ${soAtend ? 'com prova pronta (atendimento humano)' : 'no filtro'}${S.sel.size ? ` · ${S.sel.size} marcada(s)` : ''}`;
     if (!S.itens.length) {
-      corpo.innerHTML = soAtend ? '<tr><td colspan="9" class="pv-vazio">Nenhuma prova pronta para o atendimento humano. As ocorrências em análise ficam em <b>Pendências e prazos</b> — quando a prova estiver pronta (status "Prova finalizada"), ela aparece aqui.</td></tr>'
-        : '<tr><td colspan="9" class="pv-vazio">Nenhuma ocorrência no filtro. Clique em <b>Nova ocorrência</b> para documentar uma devolução.</td></tr>';
+      corpo.innerHTML = soAtend ? '<tr><td colspan="10" class="pv-vazio">Nenhuma prova pronta para o atendimento humano. As ocorrências em análise ficam em <b>Pendências e prazos</b> — quando a prova estiver pronta (status "Prova finalizada"), ela aparece aqui.</td></tr>'
+        : '<tr><td colspan="10" class="pv-vazio">Nenhuma ocorrência no filtro. Clique em <b>Nova ocorrência</b> para documentar uma devolução.</td></tr>';
     } else {
       corpo.innerHTML = S.itens.map((o) => {
         const sel = S.sel.has(String(o.id));
@@ -939,6 +953,7 @@
           <td><code>${esc(o.order_id)}</code>${btnCopiar(o.order_id)}${notaIco(o)}${fullTag(o)}<span class="pv-mot">${esc(o.loja || '—')} · ${dataBR(o.data_ocorrencia)}</span>${o.reincidencia_comprador ? `<span class="pv-mot" style="color:#f59e0b" title="Este comprador tem outras devoluções"><i class="fas fa-repeat"></i> reincidente (${o.reincidencia_comprador})</span>` : ''}</td>
           <td><div class="pv-anun">${o.capa ? `<img class="pv-capa" loading="lazy" src="${DB.anexoProvaUrl(o.capa)}" alt="">` : ''}<div style="min-width:0"><div class="pv-tit" title="${esc(o.titulo || '')}">${esc(o.titulo || '—')}</div><span class="pv-mot">${esc(o.motivo_label || 'sem motivo')}${o.sku ? ` · SKU ${esc(o.sku)}` : ''}</span></div></div></td>
           <td>${chip(o.status, o.situacao_label)}${o.aguardando_intervencao ? ' <span class="pv-chip" style="--c:#94a3b8" title="Criada pelo sistema a partir da reclamação — ninguém mexeu ainda"><i class="fas fa-robot"></i>aguardando você</span>' : ''}${o.ml_resultado && !FECHADOS.includes(o.status) ? ` <span class="pv-chip" style="--c:#22c55e" title="${esc(o.ml_resultado.explicacao)}"><i class="fas fa-flag-checkered"></i>ML encerrou</span>` : ''}${o.afetou_reputacao === 'sim' ? ' <span class="pv-chip" style="--c:#ef4444" title="Afetou a reputação"><i class="fas fa-star-half-stroke"></i>reputação</span>' : ''}</td>
+          <td>${datasChamado(o)}</td>
           <td>${prazoBadge(o.prazo)}</td><td>${ckBadge(o.checklist)}</td>
           <td class="tbl-num"><span style="color:${o.status === 'prejuizo_confirmado' ? 'var(--red)' : 'inherit'}">${o.prejuizo != null ? BRL(o.prejuizo) : '—'}</span>${o.valor_recuperado ? `<span class="pv-mot" style="color:#22c55e;font-weight:700">+${BRL(o.valor_recuperado)}</span>` : ''}</td>
           <td><span class="pv-evid"><span title="Fotos"><i class="fas fa-image"></i> ${o.fotos}</span><span title="Vídeos"><i class="fas fa-video"></i> ${o.videos}</span><span title="Documentos"><i class="fas fa-file-lines"></i> ${o.documentos}</span></span></td>
@@ -1030,6 +1045,7 @@
             <option value="nao" ${o.full_manual === 'nao' ? 'selected' : ''}>Não é Full</option></select>`, 'Vem sozinho do pedido; mude só se estiver errado.')}
         </div>
         <div id="pvAuto" class="pv-auto">${o.claim_id ? `Reclamação ${esc(o.claim_id)}` : ''}${o.sku ? ` · SKU ${esc(o.sku)}` : ''}${o.comprador ? ` · comprador ${esc(o.comprador)}` : ''}</div>
+        ${o.id ? `<div class="pv-datas-ped">${datasChamado(o, true)}</div>` : ''}
         ${o.reincidencia_comprador ? `<div class="pv-alerta am"><i class="fas fa-repeat"></i><div><b>Comprador reincidente:</b> ${o.reincidencia_comprador} outra(s) devolução(ões) deste comprador. Vale citar na contestação.</div></div>` : ''}
         ${campo('pvTitulo', 'Título do anúncio', `<input id="pvTitulo" value="${esc(o.titulo || '')}">`)}
         <div class="pv-g2">

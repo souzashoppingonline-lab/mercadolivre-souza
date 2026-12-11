@@ -326,6 +326,8 @@ Primeiro retrato da produção (90 dias, 08/12): Jogo 12 Xícaras Porcelana MLB7
 - **✎ Editar / excluir modelos** (nos dois selects): painel com a lista, nome, texto cru (com os marcadores), ⭐ já funcionou, Salvar e Excluir (`PATCH /modelos-texto/:id { titulo, texto, funcionou }`).
 - Modelo inicial (⭐): "Pedir analista humano — vídeo da embalagem", a frase que funcionou, com os trechos do caso entre [colchetes].
 
+**Visão geral → "Reclamações abertas sem prova"** (11/12/2026, pedido do usuário): a lista só mostra reclamações **abertas** no ML sem ocorrência; as encerradas saíram (não há mais o que contestar).
+
 **Datas para o analista: reclamação e chamado** (11/12/2026, pedido do usuário)
 - Coluna **"Reclamação / chamado"** em **todas as abas** (Visão geral sem ocorrência, Prova / abrir chamado, Análise IA, Aguardando devolução, Finalizados, Pendências — em análise e sem prova; `datasChamado()`): `Recl. dd/mm/aa` (quando o comprador abriu a reclamação — `returns.date` pela `claim_id`, senão pelo pedido) e `Chamado dd/mm/aa` (1º registro "chamado" no histórico; sem ele, o dia em que foi para Contestação aberta). Hover mostra data e hora.
 - No painel do pedido, logo abaixo do nº da reclamação: "Reclamação aberta em dd/mm/aaaa, hh:mm" e "Chamado aberto em …" (só a data quando não há hora registrada).

@@ -326,6 +326,11 @@ Primeiro retrato da produção (90 dias, 08/12): Jogo 12 Xícaras Porcelana MLB7
 - **✎ Editar / excluir modelos** (nos dois selects): painel com a lista, nome, texto cru (com os marcadores), ⭐ já funcionou, Salvar e Excluir (`PATCH /modelos-texto/:id { titulo, texto, funcionou }`).
 - Modelo inicial (⭐): "Pedir analista humano — vídeo da embalagem", a frase que funcionou, com os trechos do caso entre [colchetes].
 
+**Datas para o analista: reclamação e chamado** (11/12/2026, pedido do usuário)
+- Coluna **"Reclamação / chamado"** na lista Prova / abrir chamado: `Recl. dd/mm/aa` (quando o comprador abriu a reclamação — `returns.date` pela `claim_id`, senão pelo pedido) e `Chamado dd/mm/aa` (1º registro "chamado" no histórico; sem ele, o dia em que foi para Contestação aberta). Hover mostra data e hora.
+- No painel do pedido, logo abaixo do nº da reclamação: "Reclamação aberta em dd/mm/aaaa, hh:mm" e "Chamado aberto em …" (só a data quando não há hora registrada).
+- Excel: colunas "Data da reclamação" e "Chamado aberto em". Vem do `SELECT_LISTA` (`data_reclamacao`, `chamado_em`) com índice (claim_id único em `returns`; histórico por `prova_id`).
+
 **Buscar venda pelo nº do pedido** (10/12/2026, pedido do usuário)
 - Campo no topo das Provas (ao lado de "Todas as lojas", aparece em todas as abas com filtro). Aceita nº do pedido, do pacote, do envio ou da reclamação; Enter busca.
 - Achou ocorrência → vai para a aba onde ela está (Pendências / Prova-abrir chamado / Aguardando devolução / Finalizados) e abre o painel. Venda sem ocorrência → abre "Nova ocorrência" com o pedido preenchido. Não achou → avisa.

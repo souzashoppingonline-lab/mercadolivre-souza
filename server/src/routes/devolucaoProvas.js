@@ -404,6 +404,10 @@ const SQL_FULL_AUTO = `(SELECT lower(COALESCE(ofu.shipping_type, '')) LIKE '%ful
 const SQL_FULL = `(CASE WHEN pv.full_manual IS NOT NULL THEN pv.full_manual = 'sim' ELSE COALESCE(${SQL_FULL_AUTO}, false) END)`;
 const SELECT_LISTA = `
   SELECT pv.*, s.nickname AS loja, ${PRAZO_EFETIVO} AS prazo_efetivo, ${SQL_FULL} AS is_full, COALESCE(${SQL_FULL_AUTO}, false) AS full_auto,
+         -- Datas para o analista (11/12/2026): quando o comprador abriu a reclamação e quando abrimos o chamado no ML
+         COALESCE((SELECT min(rc.date) FROM returns rc WHERE rc.claim_id = pv.claim_id),
+                  (SELECT min(ro.date) FROM returns ro WHERE ro.order_id = pv.order_id)) AS data_reclamacao,
+         (SELECT min(hc.created_at) FROM devolucao_prova_historico hc WHERE hc.prova_id = pv.id AND hc.tipo = 'chamado') AS chamado_em,
          COALESCE(a.fotos, 0) AS fotos, COALESCE(a.videos, 0) AS videos, COALESCE(a.documentos, 0) AS documentos, a.capa,
          (SELECT count(*)::int FROM returns rr JOIN orders oo ON oo.ml_id = rr.order_id
            WHERE pv.comprador IS NOT NULL AND oo.buyer_nickname = pv.comprador AND rr.order_id <> pv.order_id) AS reincidencia_comprador,
@@ -673,7 +677,9 @@ router.get('/excel', async (req, res) => {
       'Pedido': p.order_id, 'Loja': p.loja || '', 'Full': p.is_full ? 'FULL' : '', 'Anúncio': p.item_id || '', 'SKU': p.sku || '', 'Título': p.titulo || '',
       'Comprador': p.comprador || '', 'Reclamação': p.claim_id || '', 'Motivo': p.motivo_label || '', 'Status': p.situacao_label || (STATUS[p.status] || {}).label || p.status,
       'Status base': (STATUS[p.status] || {}).label || p.status,
-      'Data da ocorrência': dataBR(p.data_ocorrencia), 'Contestação aberta em': dataBR(p.contestacao_em), 'Data de conclusão': dataBR(p.data_conclusao),
+      'Data da ocorrência': dataBR(p.data_ocorrencia), 'Data da reclamação': p.data_reclamacao ? new Date(p.data_reclamacao).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : '',
+      'Chamado aberto em': p.chamado_em ? new Date(p.chamado_em).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : dataBR(p.contestacao_em),
+      'Contestação aberta em': dataBR(p.contestacao_em), 'Data de conclusão': dataBR(p.data_conclusao),
       'Prazo': p.prazo ? new Date(p.prazo.prazo).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : '',
       'Dias restantes': p.prazo ? p.prazo.dias : null, 'Prejuízo (R$)': n(p.prejuizo), 'Recuperado (R$)': n(p.valor_recuperado),
       'Afetou reputação': p.afetou_reputacao === 'sim' ? 'Sim' : p.afetou_reputacao === 'nao' ? 'Não' : '',

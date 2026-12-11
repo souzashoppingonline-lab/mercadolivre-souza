@@ -375,7 +375,7 @@
         </div>
         <div class="pv-duas">
           <div class="card ss-pop" style="padding:14px 16px"><h4 class="pv-h4"><i class="fas fa-triangle-exclamation" style="color:var(--red)"></i> Anúncios que mais geram devolução</h4><div id="pvAnuncios"></div></div>
-          <div class="card ss-pop" style="padding:14px 16px"><h4 class="pv-h4"><i class="fas fa-folder-minus" style="color:#f59e0b"></i> Devoluções sem prova <small id="pvSemProvaN" class="pv-ajuda"></small></h4><div id="pvSemProva"></div></div>
+          <div class="card ss-pop" style="padding:14px 16px"><h4 class="pv-h4"><i class="fas fa-folder-minus" style="color:#f59e0b"></i> Reclamações abertas sem prova <small id="pvSemProvaN" class="pv-ajuda"></small></h4><div id="pvSemProva"></div></div>
         </div>
       </section>
 
@@ -694,7 +694,7 @@
         <td class="trunc" style="max-width:170px" title="${esc(a.motivo_comum || '')}">${esc(a.motivo_comum || '—')}</td><td class="num">${a.provas}</td></tr>`).join('')}</tbody></table>`;
     const sp = i.sem_prova || [];
     document.getElementById('pvSemProvaN').textContent = sp.length ? `· ${sp.length}${sp.length >= 30 ? '+' : ''}` : '';
-    document.getElementById('pvSemProva').innerHTML = !sp.length ? '<div class="pv-ajuda">Todas as devoluções do período têm ocorrência. ✅</div>' : `<table class="pv-mini ss-linhas">
+    document.getElementById('pvSemProva').innerHTML = !sp.length ? '<div class="pv-ajuda">Nenhuma reclamação aberta sem prova no período. ✅</div>' : `<table class="pv-mini ss-linhas">
       <thead><tr><th>Pedido</th><th>Anúncio / motivo</th><th>Reclamação / chamado</th><th class="num">Valor</th><th></th></tr></thead><tbody>
       ${sp.slice(0, 12).map((r) => `<tr><td><code>${esc(r.order_id)}</code>${btnCopiar(r.order_id)}${fullTag(r)}${lojaTag(r.loja)}<span class="pv-mot">${dataBR(r.data)} · ${r.status === 'opened' ? '<b style="color:#f59e0b">aberta</b>' : r.status === 'closed' ? 'encerrada' : esc(r.status || '')}</span></td>
         <td class="trunc" title="${esc(r.titulo || '')}">${esc(r.titulo || '—')}<span class="pv-mot">${esc(r.motivo || '')}</span></td><td>${datasChamado({ data_reclamacao: r.data })}</td><td class="num">${BRL(r.amount)}</td>

@@ -542,16 +542,17 @@ router.get('/indicadores', async (req, res) => {
                    ORDER BY d.devolucoes DESC, d.prejuizo DESC`,
         [DATA.test(req.query.de || '') ? req.query.de : null, DATA.test(req.query.ate || '') ? req.query.ate : null,
          /^\d+$/.test(req.query.store_id || '') ? req.query.store_id : null]),
-      // Devoluções do período SEM ocorrência documentada (o que ainda falta contestar), abertas primeiro.
+      // Devoluções do período SEM ocorrência documentada (o que ainda falta contestar). Só as ABERTAS no ML (11/12/2026,
+      // pedido do usuário: "os que estão fechados pode retirar") — encerrada não tem mais o que contestar.
       pool.query(`SELECT r.order_id, COALESCE(o.title, r.title) AS titulo, s.nickname AS loja, COALESCE(cr.detail, r.reason) AS motivo,
                          r.status, r.amount, r.claim_id, to_char(r.date AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM-DD') AS data,
                          (SELECT pv.id FROM devolucao_provas pv WHERE pv.order_id = r.order_id AND pv.apagado_em IS NULL LIMIT 1) AS prova_id
                     FROM returns r LEFT JOIN orders o ON o.ml_id = r.order_id LEFT JOIN stores s ON s.id = COALESCE(o.store_id, r.store_id)
                     LEFT JOIN claim_reasons cr ON cr.id = r.reason
-                   WHERE r.order_id IS NOT NULL
+                   WHERE r.order_id IS NOT NULL AND r.status = 'opened'
                      AND NOT EXISTS (SELECT 1 FROM devolucao_provas pv WHERE pv.order_id = r.order_id AND pv.apagado_em IS NULL
                                         AND NOT ${SQL_AGUARDANDO}) ${wDevSql}
-                   ORDER BY (r.status = 'opened') DESC, r.date DESC LIMIT 30`, totalDevParams),
+                   ORDER BY r.date DESC LIMIT 30`, totalDevParams),
     ]);
     const t = tot.rows[0];
     const prej = Number(t.prejuizo_confirmado), rec = Number(t.valor_recuperado);

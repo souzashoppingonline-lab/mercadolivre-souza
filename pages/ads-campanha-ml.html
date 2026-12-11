@@ -79,6 +79,13 @@
     .graf { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:16px; } .graf > .ad-card { min-width:0; } @media(max-width:1000px){ .graf { grid-template-columns:1fr; } }
     .graf .ad-card { margin:0; } .cv { position:relative; height:280px; width:100%; }
     .al { display:flex; gap:12px; padding:11px 13px; border-radius:12px; margin-bottom:8px; border:1px solid; align-items:flex-start; }
+    .al-clic { cursor:pointer; transition:transform var(--ux-t-hover,150ms) var(--ux-saida,ease-out), box-shadow var(--ux-t-hover,150ms) var(--ux-saida,ease-out); }
+    .al-clic:hover { transform:translateX(3px); } .al.alto.al-clic:hover { box-shadow:inset 3px 0 0 #f85149; } .al.medio.al-clic:hover { box-shadow:inset 3px 0 0 #f59e0b; }
+    .al-clic:active { transform:scale(.99); } .al-clic:focus-visible { outline:2px solid #635bff; outline-offset:2px; }
+    .dwc-alit { border-left:3px solid #f59e0b; background:rgba(245,158,11,.07); border-radius:8px; padding:8px 10px; margin-top:6px; font-size:13px; }
+    .dwc-alit.alto { border-color:#f85149; background:rgba(248,81,73,.07); }
+    .dwc-alacao { margin-top:4px; color:var(--text-muted,#94a3b8); }
+    @media (prefers-reduced-motion: reduce) { .al-clic, .al-clic:hover { transition:none; transform:none; } }
     .al.alto { background:rgba(248,81,73,.07); border-color:rgba(248,81,73,.35); } .al.medio { background:rgba(245,158,11,.07); border-color:rgba(245,158,11,.35); }
     .al b { display:block; font-size:13.5px; } .al small { color:var(--text-muted); font-size:12px; } .al .t { font-size:11px; font-weight:900; text-transform:uppercase; letter-spacing:.3px; }
     .ia-box { background:linear-gradient(135deg,rgba(124,58,237,.12),rgba(59,130,246,.07)); border:1px solid rgba(167,139,250,.35); border-radius:14px; padding:16px 18px; line-height:1.6; font-size:14px; }
@@ -532,7 +539,7 @@ function renderCampanhas() {
     && casa(q, [c.nome, c.campaign_id])), ordC);
   const cols = [['nome', 'Campanha', 1], ['status', 'Status', 1], ['classe', 'Classe', 1], ['daily_budget', 'Orçamento/dia'], ['investimento', 'Investimento'], ['faturamento_ads', 'Fat. atribuído'],
     ['vendas', 'Vendas'], ['impressoes', 'Impressões'], ['cliques', 'Cliques'], ['cpc', 'CPC'], ['ctr', 'CTR'], ['acos', 'ACOS'], ['roas', 'ROAS'], ['tacos', 'TACOS'], ['mc_pct', 'Margem %'], ['lucro_ads', 'Lucro estimado']];
-  DWC.lista = lista.map(c => String(c.campaign_id));
+  if (!DWC.alerta) DWC.lista = lista.map(c => String(c.campaign_id));
   document.getElementById('adTabC').innerHTML = th(cols, ordC, 'ordC_') + '<tbody>' + (lista.length ? lista.map(c => `<tr${c.campaign_id ? ` data-c="${esc(c.campaign_id)}" tabindex="0" title="Abrir detalhes, raio-x e análise de IA"` : ''}>
     <td class="txt"><div class="nome" title="${esc(c.nome)}">${esc(c.nome)}</div><span class="sub">ID ${esc(c.campaign_id || '—')} · ${esc(c.loja)}${c.strategy ? ' · ' + esc(c.strategy) : ''} · ${c.anuncios} anúncio(s)</span></td>
     <td class="txt"><span class="st ${stCls(c.status)}">${stTxt(c.status)}</span></td>
@@ -916,10 +923,16 @@ function desenharDia() {
   document.querySelectorAll('#dwB .dw-c').forEach((el, i) => { el.style.opacity = '0'; setTimeout(() => { el.style.opacity = ''; Motion.aplicar(el, 'ss-drop'); }, i * 50); });   // staging
 }
 // ── Painel de UMA campanha (11/12/2026) ─────────────────────────────────────────────────────────────────────
-const DWC = { id: null, aberto: false, req: 0, lista: [], dados: null, foco: null };
+const DWC = { id: null, aberto: false, req: 0, lista: [], dados: null, foco: null, alerta: false };   // alerta: aberto pela aba Alertas → período e resumo do alerta
 const corNota = v => v == null ? '#64748b' : v >= 75 ? '#3fb950' : v >= 55 ? '#f59e0b' : '#f85149';
 const VEREDITO = { escalar: ['🚀 Escalar', '#3fb950'], manter: ['👍 Manter', '#58a6ff'], otimizar: ['🛠 Otimizar', '#f59e0b'], reduzir: ['📉 Reduzir', '#f97316'], pausar: ['⏸ Pausar', '#f85149'] };
-function abrirCampanha(id) {
+// Aberto pela aba Alertas: mesmo período do alerta (7 dias fechados × 7 anteriores), para os números baterem.
+function paramsCampanha() {
+  if (!DWC.alerta || !AL || !AL.periodo) return params();
+  return { periodo: 'custom', de: AL.periodo.de, ate: AL.periodo.ate, store_id: document.getElementById('adLoja').value };
+}
+function abrirCampanha(id, deAlerta) {
+  DWC.alerta = !!deAlerta;
   DWC.id = String(id); DWC.aberto = true;
   const dw = document.getElementById('dwc');
   if (!dw.classList.contains('on')) { DWC.foco = document.activeElement; document.body.classList.add('dw-aberto'); document.getElementById('dwcOv').classList.add('on'); dw.classList.add('on'); dw.setAttribute('aria-hidden', 'false'); setTimeout(() => document.getElementById('dwcX').focus(), 60); }
@@ -930,6 +943,7 @@ function abrirCampanha(id) {
 }
 function fecharCampanha() {
   if (!DWC.aberto) return; DWC.aberto = false;
+  if (DWC.alerta) { DWC.alerta = false; DWC.lista = [...document.querySelectorAll('#adTabC tbody tr[data-c]')].map(tr => tr.dataset.c); }   // volta à navegação da aba Campanhas
   const dw = document.getElementById('dwc'); dw.classList.remove('on'); dw.setAttribute('aria-hidden', 'true');
   document.getElementById('dwcOv').classList.remove('on'); document.body.classList.remove('dw-aberto');
   document.querySelectorAll('#adTabC tbody tr.gd-sel').forEach(tr => tr.classList.remove('gd-sel'));
@@ -943,7 +957,8 @@ async function carregarCampanha() {
   // skeleton no formato do conteúdo (padrão 9.1)
   b.innerHTML = `<div class="dwc-kpis">${'<div class="dw-esq"></div>'.repeat(8)}</div><div class="dw-sec"><div class="dw-esq" style="height:220px"></div></div><div class="dw-sec"><div class="dw-esq" style="height:120px"></div></div>`;
   b.scrollTop = 0;
-  const [r, ia] = await Promise.all([DB.mlAdsCampanha(DWC.id, params()), DB.mlAdsCampanhaIa(DWC.id, params())]);
+  const pr = paramsCampanha();
+  const [r, ia] = await Promise.all([DB.mlAdsCampanha(DWC.id, pr), DB.mlAdsCampanhaIa(DWC.id, pr)]);
   if (n !== DWC.req || !DWC.aberto) return;
   if (!r || r.error) { b.innerHTML = `<div class="dw-vazio">⚠️ ${esc((r && r.error) || DB.lastError || 'Falha ao carregar a campanha')} — confira o período e a conta escolhidos.</div>`; return; }
   DWC.dados = r; DWC.ia = ia && !ia.error ? ia : null;
@@ -969,7 +984,7 @@ function desenharCampanha() {
     ['🖱 Cliques', c.cliques, INT, 'cliques', true, '#94a3b8'], ['🧮 TACOS', c.tacos, x => PCT(x), null, false, '#94a3b8']];
   const chaveVar = { 'faturamento_ads': 'faturamento_ads', investimento: 'investimento', vendas: 'vendas', roas: 'roas', acos: 'acos', cpc: 'cpc', ctr: 'ctr', taxa_conversao: 'taxa_conversao', impressoes: 'impressoes', cliques: 'cliques' };
   const it = r.itens || [];
-  b.innerHTML = `
+  b.innerHTML = `${DWC.alerta ? resumoAlertaHtml(r) : ''}
     <div class="dw-sec"><div class="dwc-chips"><span class="st ${stCls(c.status)}">${stTxt(c.status)}</span><span class="cls ${c.classe}" title="${esc(c.motivo || '')}">${cls}</span>
       ${c.strategy ? `<span class="dwc-chip">Estratégia ${esc(c.strategy)}</span>` : ''}${c.acos_target != null ? `<span class="dwc-chip">ACOS alvo ${PCT(c.acos_target, 0)}</span>` : ''}
       ${c.daily_budget != null ? `<span class="dwc-chip">Orçamento ${BRL(c.daily_budget)}/dia</span>` : ''}${c.mc_pct != null ? `<span class="dwc-chip" title="ACOS acima disso = venda no prejuízo">Margem ${PCT(c.mc_pct)}</span>` : ''}
@@ -1066,8 +1081,8 @@ document.getElementById('adTabC').addEventListener('keydown', e => { const tr = 
 document.getElementById('dwcB').addEventListener('click', e => { const tr = e.target.closest('tr[data-rx]'); if (!tr || e.target.closest('a')) return; document.getElementById('dwcRx' + tr.dataset.rx).classList.toggle('on'); });
 document.getElementById('dwcB').addEventListener('keydown', e => { const tr = e.target.closest('tr[data-rx]'); if (tr && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); document.getElementById('dwcRx' + tr.dataset.rx).classList.toggle('on'); } });
 document.getElementById('dwcX').onclick = fecharCampanha; document.getElementById('dwcOv').onclick = fecharCampanha;
-document.getElementById('dwcPrev').onclick = () => { const i = DWC.lista.indexOf(DWC.id); if (i > 0) abrirCampanha(DWC.lista[i - 1]); };
-document.getElementById('dwcNext').onclick = () => { const i = DWC.lista.indexOf(DWC.id); if (i >= 0 && i < DWC.lista.length - 1) abrirCampanha(DWC.lista[i + 1]); };
+document.getElementById('dwcPrev').onclick = () => { const i = DWC.lista.indexOf(DWC.id); if (i > 0) abrirCampanha(DWC.lista[i - 1], DWC.alerta); };
+document.getElementById('dwcNext').onclick = () => { const i = DWC.lista.indexOf(DWC.id); if (i >= 0 && i < DWC.lista.length - 1) abrirCampanha(DWC.lista[i + 1], DWC.alerta); };
 document.addEventListener('keydown', e => {
   if (!DWC.aberto) return;
   if (e.key === 'Escape') { e.stopImmediatePropagation(); fecharCampanha(); }
@@ -1132,9 +1147,47 @@ function renderAlertas() {
   const box = document.getElementById('adAlertas');
   if (!AL) { box.innerHTML = '<div class="vazio">Carregando…</div>'; return; }
   if (AL.erro) { box.innerHTML = `<div class="vazio">⚠️ ${esc(AL.erro)}</div>`; return; }
-  box.innerHTML = AL.alertas.length ? AL.alertas.map(a => `<div class="al ${a.nivel}"><div style="font-size:20px" class="ss-sec">${(ROT_ALERTA[a.tipo] || '⚠️').split(' ')[0]}</div><div>
+  box.innerHTML = AL.alertas.length ? AL.alertas.map((a, i) => `<div class="al ${a.nivel} al-clic" data-al="${i}" tabindex="0" role="button" title="Abrir resumo do que está acontecendo"><div style="font-size:20px" class="ss-sec">${(ROT_ALERTA[a.tipo] || '⚠️').split(' ')[0]}</div><div>
     <span class="t" style="color:${a.nivel === 'alto' ? '#f85149' : '#f59e0b'}">${esc((ROT_ALERTA[a.tipo] || a.tipo).replace(/^\S+\s/, ''))}</span><b>${esc(a.nome || '')}</b><small>${esc(a.loja || '')} · ${esc(a.texto)}</small></div></div>`).join('')
     : '<div class="vazio">✅ Nenhum alerta nos últimos 7 dias.</div>';
+}
+// Campanha do alerta: alerta de campanha traz campaign_id; alerta de produto usa a campanha principal do anúncio.
+function campDoAlerta(a) {
+  if (a.campaign_id) return String(a.campaign_id);
+  const p = a.item_id && (D && D.produtos || []).find(x => x.item_id === a.item_id);
+  return p && p.campaign_id ? String(p.campaign_id) : null;
+}
+function abrirAlerta(i) {
+  const a = AL.alertas[i]; if (!a) return;
+  const id = campDoAlerta(a);
+  if (!id) { if (a.item_id) window.open('anuncio-raio-x.html?item=' + encodeURIComponent(a.item_id), '_blank', 'noopener'); else Toast.show('Campanha desse alerta não encontrada no período carregado', 'erro'); return; }
+  DWC.lista = [...new Set(AL.alertas.map(campDoAlerta).filter(Boolean))];   // ‹ › passa pelas campanhas com alerta
+  abrirCampanha(id, true);
+}
+// O que fazer em cada tipo de alerta (regra fixa, sem IA — a análise de IA continua no fim do painel).
+const ACAO_ALERTA = {
+  acima_orcamento: 'O ML gastou mais que o orçamento diário. Se o ACOS está dentro da margem, aumente o orçamento para não perder vendas; se não está, mantenha o orçamento e revise o ACOS alvo.',
+  sem_vendas: 'Gasto sem nenhuma venda atribuída. Confira preço, estoque e qualidade dos anúncios (raio-x abaixo); se nada mudar em poucos dias, pause ou baixe o ACOS alvo.',
+  roas_baixo: 'Cada R$ investido está voltando menos que a meta. Veja na tabela de anúncios quais têm ACOS acima da margem e tire-os da campanha ou baixe o ACOS alvo.',
+  acos_alto: 'ACOS acima do limite: o anúncio está pagando caro por venda. Reduza o ACOS alvo ou melhore a conversão (preço, fotos, frete).',
+  cpc_alta: 'O clique ficou mais caro — mais concorrência no leilão. Compare com a conversão: se ela caiu junto, o retorno piora; revise o ACOS alvo e o preço.',
+  conversao_queda: 'Mais gente clica e menos compra. Confira preço vs concorrentes, estoque, prazo de entrega e perguntas/avaliações recentes do anúncio.',
+  margem_negativa: 'Depois do ADS esse anúncio dá prejuízo. Revise o custo cadastrado, suba o preço ou tire o anúncio da campanha.',
+};
+function resumoAlertaHtml(r) {
+  const c = r.campanha, its = new Set((r.itens || []).map(x => x.item_id));
+  const meus = (AL && AL.alertas || []).filter(a => String(a.campaign_id || '') === String(c.campaign_id) || (a.item_id && its.has(a.item_id)));
+  if (!meus.length) return '';
+  const v = r.variacao || {}, d = r.disputa, pc = x => `${x > 0 ? '+' : ''}${DEC(x, 1)}%`;
+  const fatos = [];
+  if (v.investimento != null) fatos.push(`investimento ${pc(v.investimento)}`);
+  if (v.vendas != null) fatos.push(`vendas ${pc(v.vendas)}`);
+  if (v.roas != null) fatos.push(`ROAS ${pc(v.roas)}`);
+  if (d && d.perdidas_classificacao != null) fatos.push(`perdeu ${PCT(d.perdidas_classificacao, 0)} das impressões por classificação e ${PCT(d.perdidas_orcamento, 0)} por orçamento`);
+  return `<div class="dw-sec dwc-alres ss-pop"><div class="dw-st">🚨 Resumo do que está acontecendo <span class="neu" style="text-transform:none;font-weight:500">7 dias fechados × 7 anteriores</span></div>
+    ${meus.map(a => `<div class="dwc-alit ${a.nivel}"><b>${esc(ROT_ALERTA[a.tipo] || a.tipo)}</b>${a.item_id ? ` <span class="neu">· ${esc(a.nome || a.item_id)}</span>` : ''}<div>${esc(a.texto)}</div>
+      <div class="dwc-alacao">👉 ${esc(ACAO_ALERTA[a.tipo] || 'Veja os números abaixo e a análise de IA no fim do painel.')}</div></div>`).join('')}
+    ${fatos.length ? `<div class="dw-sub" style="margin-top:6px">Contra os 7 dias anteriores: ${fatos.join(' · ')}.</div>` : ''}</div>`;
 }
 
 // ── Metas / sync ──
@@ -1206,6 +1259,8 @@ document.getElementById('adLoja').onchange = () => carregar();
 document.getElementById('adBuscaC').oninput = () => renderCampanhas();
 document.getElementById('adBuscaP').oninput = () => renderProdutos();
 FP_IDS.forEach(id => document.getElementById(id).addEventListener('change', () => renderProdutos()));
+document.getElementById('adAlertas').addEventListener('click', e => { const el = e.target.closest('[data-al]'); if (el) abrirAlerta(+el.dataset.al); });
+document.getElementById('adAlertas').addEventListener('keydown', e => { const el = e.target.closest('[data-al]'); if (el && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); abrirAlerta(+el.dataset.al); } });
 document.getElementById('fpLimpar').onclick = () => { FP_IDS.forEach(id => { document.getElementById(id).value = ''; }); renderProdutos(); };
 (function init() {
   const hoje = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });

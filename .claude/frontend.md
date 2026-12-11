@@ -372,3 +372,6 @@ Clicar (ou Enter) numa linha da aba Campanhas abre o painel lateral `#dwc` (mesm
 
 ## ADS Campanha ML — filtros da aba Produtos (11/12/2026)
 Abaixo da busca, 7 seletores combináveis (todos no navegador, sobre `D.produtos` — sem rota nova): conta, campanha (principal do anúncio), estoque (0 / 1–5 / > 5), resultado após ADS (lucro / prejuízo / sem custo), ACOS × margem (acima / dentro), vendas (com vendas / gastou e não vendeu), anúncio em 2+ campanhas. Seletor ativo fica destacado (`.on`); botão "✕ Limpar filtros N" aparece só com filtro ativo. Somam com os chips de destaque e a busca.
+
+## ADS Campanha ML — alerta clicável (11/12/2026)
+Na aba Alertas, clicar (ou Enter) num alerta abre o mesmo painel da campanha (`#dwc`) no **período do alerta** (`AL.periodo` — 7 dias fechados, para os números baterem), com a seção **🚨 Resumo do que está acontecendo** no topo: todos os alertas daquela campanha (inclusive os de produto dela), o que fazer em cada tipo (`ACAO_ALERTA`, regra fixa sem IA) e a variação contra os 7 dias anteriores. Alerta de produto abre a campanha principal do anúncio (`D.produtos`); sem campanha, abre o raio-x do anúncio. ‹ › navega entre as campanhas com alerta; ao fechar, volta a navegação da aba Campanhas.

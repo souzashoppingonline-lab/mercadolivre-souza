@@ -576,3 +576,5 @@ Lê só o banco. O detalhe está em `devolucao-provas.md`.
 **Público**: `GET /api/publico/prova/:token?e=&s=` é o link temporário assinado (60 dias). Expirado → 410. Assinatura inválida → 404.
 
 - `GET /api/embalagem/videos/:id/sem-texto` e `GET /api/devolucao-videos/:id/sem-texto` (10/12/2026): download de uma cópia MP4 do vídeo com a faixa de texto borrada (ffmpeg no servidor, em segundo plano: `?status=1` → `{pronto, preparando, posicao}` — 202 enquanto prepara; sem o parâmetro baixa o MP4 quando pronto; 501 sem ffmpeg). Ver `embalagem.md`.
+
+- **ADS Campanha ML — painel da campanha (11/12/2026)**: `GET /api/ml-ads/campanha/:id?periodo…&store_id` → `{ periodo, metas, campanha, itens[] (com raio_x: estrategia/qualidade/faltando), serie[] (dia a dia), anterior, variacao, disputa: {ganhas, perdidas_orcamento, perdidas_classificacao, topo, dias, anterior, serie} }`; `GET|POST /api/ml-ads/campanha/:id/analise-ia` → análise de IA só dessa campanha (cache em `ads_ia_analises`, escopo `camp:<id>|de|ate|loja`). Só lê o banco; a API do ML é chamada só pelo worker.

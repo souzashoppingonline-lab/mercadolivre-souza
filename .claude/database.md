@@ -1023,6 +1023,7 @@ Status personalizados. Colunas:
 - 7º status base `aguardando_devolucao` (CHECK de `devolucao_provas.status` e de `devolucao_situacoes.status_base` recriados com ele).
 - Situações novas: `aguardando_devolucao` "Aguardando devolução" e `produto_recebido` "Produto recebido" (→ devolução concluída).
 - v154: situação `recebido_com_prejuizo` "Recebido com prejuízo" (→ prejuízo confirmado).
+- v159: `ads_campanha_dia` (campaign_id, dia PK; store_id, prints, impression_share, top_impression_share, lost_by_budget, lost_by_rank em %, atualizado_em; índice (store_id, dia)) — disputa por impressões por campanha/dia (sync de ADS).
 - v158: `app_config` key `provas_inicio_controle` = '2026-12-11' (data de início do controle das Provas).
 - v157: tabela `devolucao_modelos_texto` (id, titulo 3–80, texto 10–6000, tipo mensagem_ml|contraprova, funcionou, ativo, usos, criado_por, created_at; índice (tipo, ativo)) + `devolucao_provas.mensagem_ml TEXT`.
 - v156: índice `idx_orders_pack_id ON orders ((raw_data->>'pack_id')) WHERE ... IS NOT NULL` — busca por nº do pacote sem varrer `orders` (antes ~4 s em produção).

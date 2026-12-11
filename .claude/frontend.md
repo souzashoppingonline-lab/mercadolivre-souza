@@ -366,3 +366,6 @@ Pedido do usuário: média de pacotes bipados por hora; a partir das 11h a de ho
 - Sempre: tempo médio por pacote, pacotes de hoje até agora e barras de pacotes por hora de hoje (sobem com slow in/out).
 
 Retrato real: 07/12 teve 164 pacotes em 7h43 de trabalho, ≈ 21/h e 2 min 35 s por pacote.
+
+## ADS Campanha ML — painel da campanha (11/12/2026)
+Clicar (ou Enter) numa linha da aba Campanhas abre o painel lateral `#dwc` (mesmo componente `.dw` do detalhe do dia; ‹ › navega entre campanhas da lista, Esc fecha): chips (status, classe, estratégia, ACOS alvo, orçamento, margem), 12 KPIs com número que sobe (`UX.contar`) + minigráfico diário (`UX.sparkline`) + variação vs período anterior, **Desempenho ao competir por impressões** (rosca SVG: ganhas / perdidas por orçamento / perdidas por classificação, variação em p.p. e dica do que fazer), **anúncios com raio-x** (clicar abre estratégia: preço/promoção/logística/estoque; qualidade: nota `item_seo_score` + fotos/vídeo/título/descrição/30 dias; o que está faltando; link para o raio-x completo) e **análise de IA da campanha** (nota, veredito, pontos fortes, problemas, ações com impacto em R$). Skeleton ao carregar. Primeiro uso de `UX.contar`/`UX.sparkline` (`js/ux.js`, padrão 9.2 do `docs/UX_UI_STANDARDS.md`).

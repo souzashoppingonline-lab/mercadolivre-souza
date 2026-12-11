@@ -23,6 +23,36 @@ async function sincronizarCampanhas({ pool, ml, storeId, adv }) {
   return lista.length;
 }
 
+// Disputa por impressões por campanha no dia (v159): ganhas / perdidas por orçamento / perdidas por classificação.
+// Falha aqui NUNCA derruba o sync do dia (só registra no log) — é informação extra.
+const METRICAS_SHARE = 'prints,impression_share,top_impression_share,lost_impression_share_by_budget,lost_impression_share_by_ad_rank';
+function normalizarShare(m) {
+  const v = (k) => (m[k] == null || m[k] === '' ? null : Number(m[k]));
+  let s = v('impression_share'), t = v('top_impression_share'), b = v('lost_impression_share_by_budget'), r = v('lost_impression_share_by_ad_rank');
+  // A API pode mandar fração (0,12) ou % (12): se ganhas + perdidas somam ~1, é fração → vira %.
+  const soma = (s || 0) + (b || 0) + (r || 0);
+  if (soma > 0 && soma <= 1.5) [s, t, b, r] = [s, t, b, r].map((x) => (x == null ? null : x * 100));
+  return { s, t, b, r };
+}
+async function sincronizarShareDia({ pool, ml, storeId, adv, dia }) {
+  const site = adv.site_id || 'MLB';
+  const camps = await paginar(ml, storeId, `/advertising/${site}/advertisers/${adv.advertiser_id}/product_ads/campaigns/search?date_from=${dia}&date_to=${dia}&metrics=${METRICAS_SHARE}`);
+  let n = 0;
+  for (const c of camps) {
+    const m = c.metrics || {};
+    const { s, t, b, r } = normalizarShare(m);
+    if (s == null && b == null && r == null) continue;
+    await pool.query(
+      `INSERT INTO ads_campanha_dia (campaign_id, dia, store_id, prints, impression_share, top_impression_share, lost_by_budget, lost_by_rank, atualizado_em)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,now())
+       ON CONFLICT (campaign_id, dia) DO UPDATE SET store_id=EXCLUDED.store_id, prints=EXCLUDED.prints, impression_share=EXCLUDED.impression_share,
+         top_impression_share=EXCLUDED.top_impression_share, lost_by_budget=EXCLUDED.lost_by_budget, lost_by_rank=EXCLUDED.lost_by_rank, atualizado_em=now()`,
+      [c.id, storeId, dia, num(m.prints) || null, s, t, b, r]);
+    n++;
+  }
+  return n;
+}
+
 async function sincronizarDia({ pool, ml, storeId, adv, dia }) {
   const site = adv.site_id || 'MLB';
   const ads = await paginar(ml, storeId, `/advertising/${site}/advertisers/${adv.advertiser_id}/product_ads/ads/search?date_from=${dia}&date_to=${dia}&metrics=${METRICAS}`);
@@ -70,7 +100,10 @@ async function sincronizarLoja({ pool, ml, storeId, dias = [], backfill = 0, cam
   const lista = [...new Set([...dias, ...(backfill ? await diasFaltando(pool, storeId, backfill) : [])])];
   let anuncios = 0, erros = 0;
   for (const dia of lista) {
-    try { anuncios += await sincronizarDia({ pool, ml, storeId, adv, dia }); }
+    try {
+      anuncios += await sincronizarDia({ pool, ml, storeId, adv, dia });
+      try { await sincronizarShareDia({ pool, ml, storeId, adv, dia }); } catch (e) { log(`[ads-hist] loja ${storeId} dia ${dia} disputa de impressões: ${e.message}`); }
+    }
     catch (e) {
       erros++; log(`[ads-hist] loja ${storeId} dia ${dia}: ${e.message}`);
       await pool.query(`INSERT INTO ads_sync_dias (store_id, dia, erro, atualizado_em) VALUES ($1,$2,$3,now())
@@ -81,4 +114,4 @@ async function sincronizarLoja({ pool, ml, storeId, dias = [], backfill = 0, cam
   return { campanhas: nCamp, dias: lista.length, anuncios, erros };
 }
 
-module.exports = { sincronizarLoja, sincronizarDia, sincronizarCampanhas, diasFaltando };
+module.exports = { sincronizarLoja, sincronizarDia, sincronizarCampanhas, sincronizarShareDia, normalizarShare, diasFaltando };

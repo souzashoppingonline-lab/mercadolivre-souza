@@ -194,6 +194,27 @@
     .dw-prod { display:flex; gap:10px; align-items:center; min-width:0; } .dw-prod img, .dw-prod .sf { width:34px; height:34px; border-radius:8px; object-fit:cover; flex:none; background:rgba(255,255,255,.06); display:flex; align-items:center; justify-content:center; }
     .dw-prod .tt { font-weight:700; font-size:12.5px; overflow:hidden; text-overflow:ellipsis; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; }
     .dw-prod .sb { font-size:10.5px; color:var(--text-muted); }
+    /* Painel da campanha (11/12/2026) — padrão docs/UX_UI_STANDARDS.md: skeleton, número que sobe + sparkline, hover de linha */
+    #adTabC tbody tr[data-c] { cursor:pointer; } #adTabC tbody tr[data-c]:focus-visible { outline:2px solid #635bff; outline-offset:-2px; }
+    #adTabC tbody tr.gd-sel td { background:rgba(99,91,255,.14) !important; }
+    .dwc-kpis { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:10px; } @media(max-width:900px){ .dwc-kpis { grid-template-columns:repeat(2, minmax(0,1fr)); } }
+    .dwc-kpis .dw-c { position:relative; overflow:hidden; transition:transform var(--ux-t-hover,150ms) var(--ux-saida), box-shadow var(--ux-t-hover,150ms) var(--ux-saida); }
+    .dwc-kpis .dw-c:hover { transform:translateY(-2px); box-shadow:0 8px 20px rgba(0,0,0,.25); }
+    .dwc-kpis .v { font-size:19px !important; } .dwc-kpis .ux-spark { display:block; margin-top:6px; width:100%; height:28px; }
+    .dwc-chips { display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; }
+    .dwc-chip { font-size:11px; font-weight:700; padding:3px 9px; border-radius:99px; background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.08); color:var(--text-main); }
+    .dwc-nota { display:inline-flex; align-items:center; justify-content:center; min-width:38px; padding:2px 7px; border-radius:8px; font-weight:800; font-size:12px; color:#0b0f14; }
+    .dwc-rx { display:none; } .dwc-rx.on { display:table-row; animation:uxFade var(--ux-t-transicao,200ms) var(--ux-saida); }
+    .dwc-rx > td { background:rgba(255,255,255,.02); padding:12px 10px 14px !important; text-align:left !important; white-space:normal !important; }
+    .dwc-rxg { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:12px; } @media(max-width:900px){ .dwc-rxg { grid-template-columns:1fr; } }
+    .dwc-rxg h5 { margin:0 0 6px; font-size:10.5px; color:var(--text-muted); letter-spacing:.4px; text-transform:uppercase; }
+    .dwc-rxg li { font-size:12px; margin:3px 0; list-style:none; } .dwc-rxg ul { margin:0; padding:0; }
+    .dwc-falta li::before { content:'⚠ '; color:#f59e0b; } .dwc-ok { color:#3fb950; font-size:12px; }
+    .dwc-barra { height:6px; border-radius:99px; background:rgba(255,255,255,.07); overflow:hidden; margin:4px 0 8px; } .dwc-barra i { display:block; height:100%; border-radius:99px; }
+    .dwc-ver { font-size:11px; font-weight:800; padding:3px 10px; border-radius:99px; text-transform:uppercase; letter-spacing:.4px; }
+    .dwc-lista li { font-size:12.5px; margin:4px 0; }
+    @keyframes uxFade { from { opacity:0; transform:translateY(4px); } to { opacity:1; transform:none; } }
+    @media (prefers-reduced-motion: reduce) { .dwc-rx.on { animation:none; } .dwc-kpis .dw-c:hover { transform:none; } }
     .dw-esq { height:74px; border-radius:12px; background:rgba(148,163,184,.1); animation:ad-pulsa 1.2s var(--ss-suave) infinite; }
     .dw-vazio { color:var(--text-muted); font-size:12.5px; padding:10px 0; }
     .dw-tag { display:inline-block; font-size:10px; font-weight:800; border-radius:6px; padding:1px 6px; margin-left:6px; background:rgba(255,255,255,.07); color:var(--text-muted); }
@@ -356,6 +377,16 @@
   </header>
   <div class="dw-b" id="dwB"></div>
 </aside>
+<!-- Painel de UMA campanha (11/12/2026): mesmo componente do detalhe do dia — mais informações, raio-x dos anúncios e análise de IA -->
+<div class="dw-ov" id="dwcOv"></div>
+<aside class="dw" id="dwc" role="dialog" aria-modal="true" aria-labelledby="dwcTit" aria-hidden="true">
+  <header class="dw-h">
+    <div style="min-width:0"><div class="dw-k">Campanha</div><h2 id="dwcTit">—</h2><div class="dw-sub" id="dwcSub"></div></div>
+    <div class="dw-nav"><button id="dwcPrev" title="Campanha anterior (←)" aria-label="Campanha anterior">‹</button><button id="dwcNext" title="Próxima campanha (→)" aria-label="Próxima campanha">›</button>
+      <button id="dwcX" class="dw-x" title="Fechar (Esc)" aria-label="Fechar">×</button></div>
+  </header>
+  <div class="dw-b" id="dwcB"></div>
+</aside>
 
 <script src="../js/db.js"></script>
 <script src="../js/toast.js"></script>
@@ -485,7 +516,8 @@ function renderCampanhas() {
     && casa(q, [c.nome, c.campaign_id])), ordC);
   const cols = [['nome', 'Campanha', 1], ['status', 'Status', 1], ['classe', 'Classe', 1], ['daily_budget', 'Orçamento/dia'], ['investimento', 'Investimento'], ['faturamento_ads', 'Fat. atribuído'],
     ['vendas', 'Vendas'], ['impressoes', 'Impressões'], ['cliques', 'Cliques'], ['cpc', 'CPC'], ['ctr', 'CTR'], ['acos', 'ACOS'], ['roas', 'ROAS'], ['tacos', 'TACOS'], ['mc_pct', 'Margem %'], ['lucro_ads', 'Lucro estimado']];
-  document.getElementById('adTabC').innerHTML = th(cols, ordC, 'ordC_') + '<tbody>' + (lista.length ? lista.map(c => `<tr>
+  DWC.lista = lista.map(c => String(c.campaign_id));
+  document.getElementById('adTabC').innerHTML = th(cols, ordC, 'ordC_') + '<tbody>' + (lista.length ? lista.map(c => `<tr${c.campaign_id ? ` data-c="${esc(c.campaign_id)}" tabindex="0" title="Abrir detalhes, raio-x e análise de IA"` : ''}>
     <td class="txt"><div class="nome" title="${esc(c.nome)}">${esc(c.nome)}</div><span class="sub">ID ${esc(c.campaign_id || '—')} · ${esc(c.loja)}${c.strategy ? ' · ' + esc(c.strategy) : ''} · ${c.anuncios} anúncio(s)</span></td>
     <td class="txt"><span class="st ${stCls(c.status)}">${stTxt(c.status)}</span></td>
     <td class="txt"><span class="cls ${c.classe}" title="${esc(c.motivo)}">${(CLASSES.find(x => x[0] === c.classe) || [0, '— sem gasto'])[1]}</span></td>
@@ -835,6 +867,166 @@ function desenharDia() {
   document.querySelectorAll('#dwB .dw-camp > button').forEach(x => x.onclick = () => { const c = x.parentElement, ab = !c.classList.contains('aberta'); c.classList.toggle('aberta', ab); x.setAttribute('aria-expanded', ab); });
   document.querySelectorAll('#dwB .dw-c').forEach((el, i) => { el.style.opacity = '0'; setTimeout(() => { el.style.opacity = ''; Motion.aplicar(el, 'ss-drop'); }, i * 50); });   // staging
 }
+// ── Painel de UMA campanha (11/12/2026) ─────────────────────────────────────────────────────────────────────
+const DWC = { id: null, aberto: false, req: 0, lista: [], dados: null, foco: null };
+const corNota = v => v == null ? '#64748b' : v >= 75 ? '#3fb950' : v >= 55 ? '#f59e0b' : '#f85149';
+const VEREDITO = { escalar: ['🚀 Escalar', '#3fb950'], manter: ['👍 Manter', '#58a6ff'], otimizar: ['🛠 Otimizar', '#f59e0b'], reduzir: ['📉 Reduzir', '#f97316'], pausar: ['⏸ Pausar', '#f85149'] };
+function abrirCampanha(id) {
+  DWC.id = String(id); DWC.aberto = true;
+  const dw = document.getElementById('dwc');
+  if (!dw.classList.contains('on')) { DWC.foco = document.activeElement; document.body.classList.add('dw-aberto'); document.getElementById('dwcOv').classList.add('on'); dw.classList.add('on'); dw.setAttribute('aria-hidden', 'false'); setTimeout(() => document.getElementById('dwcX').focus(), 60); }
+  document.querySelectorAll('#adTabC tbody tr[data-c]').forEach(tr => tr.classList.toggle('gd-sel', tr.dataset.c === DWC.id));
+  const i = DWC.lista.indexOf(DWC.id);
+  document.getElementById('dwcPrev').disabled = i <= 0; document.getElementById('dwcNext').disabled = i < 0 || i >= DWC.lista.length - 1;
+  carregarCampanha();
+}
+function fecharCampanha() {
+  if (!DWC.aberto) return; DWC.aberto = false;
+  const dw = document.getElementById('dwc'); dw.classList.remove('on'); dw.setAttribute('aria-hidden', 'true');
+  document.getElementById('dwcOv').classList.remove('on'); document.body.classList.remove('dw-aberto');
+  document.querySelectorAll('#adTabC tbody tr.gd-sel').forEach(tr => tr.classList.remove('gd-sel'));
+  if (DWC.foco && DWC.foco.focus) DWC.foco.focus();
+}
+async function carregarCampanha() {
+  const n = ++DWC.req, b = document.getElementById('dwcB');
+  const c0 = (D && D.campanhas || []).find(c => String(c.campaign_id) === DWC.id);
+  document.getElementById('dwcTit').textContent = c0 ? c0.nome : 'Campanha';
+  document.getElementById('dwcSub').textContent = c0 ? `ID ${c0.campaign_id} · ${c0.loja}` : '';
+  // skeleton no formato do conteúdo (padrão 9.1)
+  b.innerHTML = `<div class="dwc-kpis">${'<div class="dw-esq"></div>'.repeat(8)}</div><div class="dw-sec"><div class="dw-esq" style="height:220px"></div></div><div class="dw-sec"><div class="dw-esq" style="height:120px"></div></div>`;
+  b.scrollTop = 0;
+  const [r, ia] = await Promise.all([DB.mlAdsCampanha(DWC.id, params()), DB.mlAdsCampanhaIa(DWC.id, params())]);
+  if (n !== DWC.req || !DWC.aberto) return;
+  if (!r || r.error) { b.innerHTML = `<div class="dw-vazio">⚠️ ${esc((r && r.error) || DB.lastError || 'Falha ao carregar a campanha')} — confira o período e a conta escolhidos.</div>`; return; }
+  DWC.dados = r; DWC.ia = ia && !ia.error ? ia : null;
+  desenharCampanha();
+}
+function deltaP(v, bomSobe = true) {
+  if (v == null) return '<span class="neu">— vs período anterior</span>';
+  const bom = bomSobe ? v >= 0 : v <= 0;
+  return `<span class="${v === 0 ? 'neu' : bom ? 'up' : 'dn'}">${v > 0 ? '▲' : v < 0 ? '▼' : '='} ${DEC(Math.abs(v), 1)}%</span> <span class="neu">vs anterior</span>`;
+}
+function desenharCampanha() {
+  const r = DWC.dados, c = r.campanha, v = r.variacao || {}, s = r.serie || [], b = document.getElementById('dwcB');
+  document.getElementById('dwcTit').textContent = c.nome;
+  document.getElementById('dwcSub').textContent = `ID ${c.campaign_id} · ${c.loja} · ${r.periodo.de.split('-').reverse().join('/')} a ${r.periodo.ate.split('-').reverse().join('/')}`;
+  const cls = (CLASSES.find(x => x[0] === c.classe) || [0, '— sem gasto'])[1];
+  const serie = k => s.map(x => x[k]);
+  // [rótulo, valor, formato, chave da série, bomSobe, cor]
+  const K = [['💸 Investimento', c.investimento, BRL, 'investimento', false, '#a78bfa'], ['💰 Fat. atribuído', c.faturamento_ads, BRL, 'faturamento_ads', true, '#3fb950'],
+    ['🛒 Vendas', c.vendas, INT, 'vendas', true, '#58a6ff'], ['📈 ROAS', c.roas, x => DEC(x, 2), 'roas', true, '#3fb950'],
+    ['🎯 ACOS', c.acos, x => PCT(x), 'acos', false, c.mc_pct != null && c.acos > c.mc_pct ? '#f85149' : '#f59e0b'], ['💵 Lucro estimado', c.lucro_ads, BRL, null, true, c.lucro_ads != null && c.lucro_ads < 0 ? '#f85149' : '#3fb950'],
+    ['👆 CPC', c.cpc, BRL, 'cpc', false, '#94a3b8'], ['🔎 CTR', c.ctr, x => PCT(x, 2), 'ctr', true, '#94a3b8'],
+    ['✅ Conversão', c.taxa_conversao, x => PCT(x, 1), 'taxa_conversao', true, '#94a3b8'], ['👀 Impressões', c.impressoes, INT, 'impressoes', true, '#94a3b8'],
+    ['🖱 Cliques', c.cliques, INT, 'cliques', true, '#94a3b8'], ['🧮 TACOS', c.tacos, x => PCT(x), null, false, '#94a3b8']];
+  const chaveVar = { 'faturamento_ads': 'faturamento_ads', investimento: 'investimento', vendas: 'vendas', roas: 'roas', acos: 'acos', cpc: 'cpc', ctr: 'ctr', taxa_conversao: 'taxa_conversao', impressoes: 'impressoes', cliques: 'cliques' };
+  const it = r.itens || [];
+  b.innerHTML = `
+    <div class="dw-sec"><div class="dwc-chips"><span class="st ${stCls(c.status)}">${stTxt(c.status)}</span><span class="cls ${c.classe}" title="${esc(c.motivo || '')}">${cls}</span>
+      ${c.strategy ? `<span class="dwc-chip">Estratégia ${esc(c.strategy)}</span>` : ''}${c.acos_target != null ? `<span class="dwc-chip">ACOS alvo ${PCT(c.acos_target, 0)}</span>` : ''}
+      ${c.daily_budget != null ? `<span class="dwc-chip">Orçamento ${BRL(c.daily_budget)}/dia</span>` : ''}${c.mc_pct != null ? `<span class="dwc-chip" title="ACOS acima disso = venda no prejuízo">Margem ${PCT(c.mc_pct)}</span>` : ''}
+      <span class="dwc-chip">${INT(c.anuncios)} anúncio(s)</span></div>${c.motivo ? `<div class="dw-sub" style="margin-top:8px">${esc(c.motivo)}</div>` : ''}</div>
+    <div class="dw-sec"><div class="dw-st">📊 Desempenho no período <span class="neu" style="text-transform:none;font-weight:500">linha = dia a dia</span></div>
+      <div class="dwc-kpis">${K.map(([rot, val, fmt, ks, bom, cor], i) => `<div class="dw-c"><div class="k">${rot}</div><div class="v" data-k="${i}">${val == null ? '—' : fmt(0)}</div>
+        <div class="d">${ks && chaveVar[ks] ? deltaP(v[chaveVar[ks]], bom) : '&nbsp;'}</div>${ks ? UX.sparkline(serie(ks), { cor, titulo: rot.replace(/^\S+\s/, '') + ' por dia' }) : ''}</div>`).join('')}</div></div>
+    <div class="dw-sec">${disputaHtml(r.disputa, c, r.metas)}</div>
+    <div class="dw-sec"><div class="dw-st">🔬 Anúncios da campanha — raio-x <span class="neu" style="text-transform:none;font-weight:500">clique no anúncio para ver estratégia, qualidade e o que falta</span></div>
+      ${it.length ? `<table class="dw-t ss-linhas"><thead><tr><th>Anúncio</th><th>Qualidade</th><th>Gasto</th><th>Vendas</th><th>ACOS</th><th>ROAS</th><th>Lucro após ADS</th></tr></thead><tbody>
+        ${it.map((x, i) => { const q = x.raio_x && x.raio_x.qualidade, f = (x.raio_x && x.raio_x.faltando) || [];
+          return `<tr data-rx="${i}" style="cursor:pointer" tabindex="0" title="Ver raio-x do anúncio"><td>${prodCel(x)}${f.length ? `<span class="neu" style="font-size:11px">⚠ ${f.length} ponto(s) a melhorar</span>` : ''}</td>
+            <td>${q ? `<span class="dwc-nota" style="background:${corNota(q.nota)}">${DEC(q.nota, 0)}</span>` : '<span class="neu">—</span>'}</td>
+            <td>${BRL(x.investimento)}</td><td>${INT(x.vendas)}</td><td style="color:${x.mc_pct != null && x.acos > x.mc_pct ? '#f85149' : ''}">${x.acos != null ? PCT(x.acos) : '—'}</td><td>${x.roas != null ? DEC(x.roas, 1) : '—'}</td>
+            <td style="font-weight:800;color:${x.lucro_apos_ads == null ? '' : x.lucro_apos_ads >= 0 ? '#3fb950' : '#f85149'}">${x.lucro_apos_ads != null ? BRL(x.lucro_apos_ads) : '—'}</td></tr>
+            <tr class="dwc-rx" id="dwcRx${i}"><td colspan="7">${raioXHtml(x)}</td></tr>`; }).join('')}</tbody></table>`
+        : '<div class="dw-vazio">Nenhum anúncio com gasto nesta campanha no período.</div>'}</div>
+    <div class="dw-sec" id="dwcIa">${iaCampHtml()}</div>`;
+  b.querySelectorAll('.dwc-kpis .v[data-k]').forEach(el => { const [, val, fmt] = K[Number(el.dataset.k)]; if (val != null) UX.contar(el, val, { formato: fmt }); });
+}
+// "Desempenho ao competir por impressões" (v159): rosca SVG + leitura do que fazer (orçamento × classificação).
+function roscaSvg(partes) {   // partes: [[valor%, cor], …]
+  const R = 42, C = 2 * Math.PI * R; let acc = 0;
+  const segs = partes.filter(([v]) => v > 0).map(([v, cor]) => { const l = (v / 100) * C, seg = `<circle r="${R}" cx="55" cy="55" fill="none" stroke="${cor}" stroke-width="16" stroke-dasharray="${l.toFixed(2)} ${(C - l).toFixed(2)}" stroke-dashoffset="${(-acc).toFixed(2)}" transform="rotate(-90 55 55)"/>`; acc += l; return seg; });
+  return `<svg viewBox="0 0 110 110" width="110" height="110" role="img" aria-label="Disputa por impressões"><circle r="${R}" cx="55" cy="55" fill="none" stroke="rgba(255,255,255,.06)" stroke-width="16"/>${segs.join('')}</svg>`;
+}
+function disputaHtml(d, c, metas) {
+  const tit = '<div class="dw-st">🥊 Desempenho ao competir por impressões</div>';
+  if (!d) return tit + '<div class="dw-vazio">Ainda sem dados de disputa para este período — passam a ser coletados a cada sincronização de ADS (do dia em diante).</div>';
+  const a = d.anterior || {}, dv = (v, va, bomSobe) => (v == null || va == null) ? '' : `<span class="${v === va ? 'neu' : (v > va) === bomSobe ? 'up' : 'dn'}" style="font-size:11px">${v > va ? '▲' : v < va ? '▼' : '='} ${DEC(Math.abs(v - va), 1)} p.p.</span>`;
+  const G = d.ganhas ?? 0, O = d.perdidas_orcamento ?? 0, K = d.perdidas_classificacao ?? 0;
+  const acosOk = c.acos != null && (c.mc_pct != null ? c.acos <= c.mc_pct : (metas && metas.acos_max != null ? c.acos <= metas.acos_max : true));
+  const dicas = [];
+  if (O >= 10) dicas.push(acosOk ? `💡 Perde <b>${PCT(O)}</b> das impressões por <b>orçamento</b> com ACOS saudável — aumentar o orçamento diário tende a trazer mais vendas.`
+    : `⚠ Perde <b>${PCT(O)}</b> por orçamento, mas o ACOS está acima do limite — antes de pôr mais dinheiro, melhore a rentabilidade.`);
+  if (K >= 40) dicas.push(`💡 Perde <b>${PCT(K)}</b> por <b>classificação</b> (relevância/lance): mais orçamento não resolve — melhore o anúncio (veja o raio-x abaixo: fotos, título, preço, conversão) ou ajuste o ACOS alvo.`);
+  if (G >= 60 && O < 10) dicas.push(`✅ Ganha <b>${PCT(G)}</b> das impressões disputadas — campanha bem posicionada.`);
+  const item = (cor, rot, v, va, bomSobe) => `<div style="min-width:130px"><div class="neu" style="font-size:12px"><span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${cor};margin-right:6px"></span>${rot}</div>
+    <div style="font-size:22px;font-weight:900;font-variant-numeric:tabular-nums">${v != null ? PCT(v, 0) : '—'} ${dv(v, va, bomSobe)}</div></div>`;
+  return tit + `<div class="dw-c" style="display:flex;gap:22px;align-items:center;flex-wrap:wrap">
+      ${roscaSvg([[G, '#3b82f6'], [O, '#f43f5e'], [K, '#9f1239']])}
+      ${item('#3b82f6', 'Ganhas', d.ganhas, a.ganhas, true)}${item('#f43f5e', 'Perdidas por orçamento', d.perdidas_orcamento, a.perdidas_orcamento, false)}${item('#9f1239', 'Perdidas por classificação', d.perdidas_classificacao, a.perdidas_classificacao, false)}
+      ${d.topo != null ? `<div class="neu" style="font-size:12px">No topo da busca: <b style="color:var(--text-main)">${PCT(d.topo, 0)}</b></div>` : ''}</div>
+    <div class="dw-sub" style="margin-top:6px">Média ponderada de ${d.dias} dia(s) · variação em pontos percentuais vs período anterior</div>
+    ${dicas.length ? `<ul class="dwc-lista" style="margin:8px 0 0;padding-left:0;list-style:none">${dicas.map(t => `<li>${t}</li>`).join('')}</ul>` : ''}`;
+}
+function raioXHtml(x) {
+  const r = x.raio_x;
+  if (!r) return '<div class="dw-vazio">Sem dados do anúncio no sistema.</div>';
+  const e = r.estrategia || {}, q = r.qualidade, f = r.faltando || [];
+  return `<div class="dwc-rxg">
+    <div><h5>🎯 Estratégia do anúncio</h5><ul>
+      <li>Preço: <b>${BRL(e.preco)}</b>${e.preco_de ? ` <span class="neu">de ${BRL(e.preco_de)}</span> <span class="up">−${e.desconto_pct}% promoção</span>` : ' <span class="neu">(sem promoção)</span>'}</li>
+      <li>Logística: <b>${esc(e.logistica || '—')}</b></li><li>Estoque: <b>${e.estoque != null ? INT(e.estoque) + ' un.' : '—'}</b></li>
+      ${e.catalogo != null ? `<li>Catálogo: <b>${e.catalogo ? 'sim' : 'não'}</b></li>` : ''}<li>Status: <b>${esc(({ active: 'ativo', paused: 'pausado', closed: 'finalizado', under_review: 'em revisão', inactive: 'inativo' })[e.status] || e.status || '—')}</b></li></ul></div>
+    <div><h5>⭐ Qualidade do anúncio</h5>${q ? `<div><b style="font-size:18px;color:${corNota(q.nota)}">${DEC(q.nota, 0)}</b><span class="neu"> / 100</span></div>
+      <div class="dwc-barra"><i style="width:${Math.max(0, Math.min(100, q.nota))}%;background:${corNota(q.nota)}"></i></div><ul>
+      <li>Fotos: <b>${INT(q.fotos)}</b> · Vídeo: <b>${q.video ? 'sim' : 'não'}</b></li><li>Título: <b>${INT(q.titulo_caracteres)}</b> caracteres · Descrição: <b>${INT(q.descricao_palavras)}</b> palavras</li>
+      <li>30 dias: <b>${INT(q.visitas_30d)}</b> visitas · <b>${INT(q.vendas_30d)}</b> vendas · conversão <b>${q.conversao_pct != null ? PCT(q.conversao_pct, 1) : '—'}</b></li></ul>`
+      : '<div class="dw-vazio">Nota ainda não calculada (roda 1× por dia).</div>'}</div>
+    <div><h5>🧩 O que está faltando</h5>${f.length ? `<ul class="dwc-falta">${f.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : '<div class="dwc-ok">✓ Nada importante faltando</div>'}
+      <a class="alvo-amplo" href="anuncio-raio-x.html?item=${encodeURIComponent(x.item_id)}" target="_blank" rel="noopener" style="display:inline-block;margin-top:8px;color:var(--ads);font-size:12px;font-weight:700">Abrir raio-x completo ↗</a></div></div>`;
+}
+function iaCampHtml() {
+  const ia = DWC.ia, a = ia && ia.analise;
+  const cab = `<div class="dw-st">🧠 Análise de IA da campanha ${a ? `<span class="neu" style="text-transform:none;font-weight:500">gerada ${ia.gerado_em ? new Date(ia.gerado_em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : ''}</span>` : ''}</div>`;
+  const btn = `<button class="ad-btn ss-press alvo-fitts" id="dwcIaBtn" onclick="gerarIaCampanha(this)"><span class="ss-sec">🧠</span> ${a ? 'Analisar de novo' : 'Analisar campanha com IA'}</button>`;
+  if (ia && ia.ia_configurada === false) return cab + '<div class="dw-vazio">IA não configurada no servidor (ANTHROPIC_API_KEY).</div>';
+  if (!a) return cab + `<div class="dw-vazio" style="margin-bottom:10px">A IA lê os números desta campanha, o dia a dia, o período anterior e o raio-x de cada anúncio, e diz o que fazer — com o impacto em R$. Não inventa dados.</div>${btn}`;
+  const ver = VEREDITO[a.veredito] || null;
+  return cab + `<div class="dw-c" style="margin-bottom:10px"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      ${a.nota != null ? `<span class="dwc-nota" style="background:${corNota(Number(a.nota) * 10)};font-size:14px">${esc(a.nota)}/10</span>` : ''}
+      ${ver ? `<span class="dwc-ver" style="background:${ver[1]}22;color:${ver[1]};border:1px solid ${ver[1]}55">${ver[0]}</span>` : ''}</div>
+      <div style="margin-top:8px;font-size:13.5px;line-height:1.5">${esc(a.resumo || '')}</div></div>
+    ${(a.pontos_fortes || []).length || (a.problemas || []).length ? `<div class="dwc-rxg" style="grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:10px">
+      <div><h5>✅ Pontos fortes</h5><ul class="dwc-lista">${(a.pontos_fortes || []).map(t => `<li>${esc(t)}</li>`).join('') || '<li class="neu">—</li>'}</ul></div>
+      <div><h5>⚠ Problemas</h5><ul class="dwc-lista">${(a.problemas || []).map(t => `<li>${esc(t)}</li>`).join('') || '<li class="neu">—</li>'}</ul></div></div>` : ''}
+    ${(a.acoes || []).map((r, i) => `<div class="rec"><div class="n ss-sec">${r.prioridade || i + 1}</div><div><b>${esc(r.acao || '')}</b><div class="ev">🎯 ${esc(r.alvo || '')} · ${esc(r.tipo || '')}<br>📊 ${esc(r.evidencia || '')}</div></div>
+      <div class="imp">${r.impacto_rs ? BRL(r.impacto_rs) : '—'}<small>${esc(r.impacto_explicacao || '')}</small></div></div>`).join('')}
+    ${a.atencao ? `<div class="dw-sub" style="margin:6px 0 10px">👀 ${esc(a.atencao)}</div>` : ''}${btn}`;
+}
+async function gerarIaCampanha(btn) {
+  const id = DWC.id;
+  const r = await UX.aguardar(btn, DB.mlAdsGerarCampanhaIa(id, params()));
+  if (!r || r.error) return Toast.show('erro', 'Não analisou', `<small>${esc((r && r.error) || DB.lastError || 'erro')}</small>`);
+  if (DWC.id !== id) return;
+  DWC.ia = { analise: r.analise, gerado_em: r.gerado_em, ia_configurada: true };
+  const el = document.getElementById('dwcIa'); el.innerHTML = iaCampHtml(); el.classList.remove('ss-pop'); void el.offsetWidth; el.classList.add('ss-pop');
+  el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  Toast.show('', '🧠 Análise da campanha pronta', `<small>${(r.analise.acoes || []).length} ação(ões) recomendada(s)</small>`);
+}
+document.getElementById('adTabC').addEventListener('click', e => { const tr = e.target.closest('tbody tr[data-c]'); if (tr && !e.target.closest('a,button')) abrirCampanha(tr.dataset.c); });
+document.getElementById('adTabC').addEventListener('keydown', e => { const tr = e.target.closest('tbody tr[data-c]'); if (tr && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); abrirCampanha(tr.dataset.c); } });
+document.getElementById('dwcB').addEventListener('click', e => { const tr = e.target.closest('tr[data-rx]'); if (!tr || e.target.closest('a')) return; document.getElementById('dwcRx' + tr.dataset.rx).classList.toggle('on'); });
+document.getElementById('dwcB').addEventListener('keydown', e => { const tr = e.target.closest('tr[data-rx]'); if (tr && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); document.getElementById('dwcRx' + tr.dataset.rx).classList.toggle('on'); } });
+document.getElementById('dwcX').onclick = fecharCampanha; document.getElementById('dwcOv').onclick = fecharCampanha;
+document.getElementById('dwcPrev').onclick = () => { const i = DWC.lista.indexOf(DWC.id); if (i > 0) abrirCampanha(DWC.lista[i - 1]); };
+document.getElementById('dwcNext').onclick = () => { const i = DWC.lista.indexOf(DWC.id); if (i >= 0 && i < DWC.lista.length - 1) abrirCampanha(DWC.lista[i + 1]); };
+document.addEventListener('keydown', e => {
+  if (!DWC.aberto) return;
+  if (e.key === 'Escape') { e.stopImmediatePropagation(); fecharCampanha(); }
+  else if (e.key === 'ArrowLeft' && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) document.getElementById('dwcPrev').click();
+  else if (e.key === 'ArrowRight' && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) document.getElementById('dwcNext').click();
+}, true);
+
 const prodCel = p => `<div class="dw-prod">${p.thumb ? `<img src="${esc(p.thumb)}" loading="lazy" alt="" onerror="this.outerHTML='<span class=&quot;sf&quot;>📦</span>'">` : '<span class="sf">📦</span>'}<div style="min-width:0"><div class="tt" title="${esc(p.titulo)}">${esc(p.titulo)}</div><div class="sb">${esc(p.item_id)}${p.loja ? ' · ' + esc(p.loja) : ''}</div></div></div>`;
 document.getElementById('gdTab').addEventListener('click', e => { const tr = e.target.closest('tbody tr[data-dia]'); if (tr) abrirDia(tr.dataset.dia); });
 document.getElementById('gdTab').addEventListener('keydown', e => { const tr = e.target.closest('tbody tr[data-dia]'); if (tr && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); abrirDia(tr.dataset.dia); } });

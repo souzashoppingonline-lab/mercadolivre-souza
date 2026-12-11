@@ -326,6 +326,11 @@ Primeiro retrato da produção (90 dias, 08/12): Jogo 12 Xícaras Porcelana MLB7
 - **✎ Editar / excluir modelos** (nos dois selects): painel com a lista, nome, texto cru (com os marcadores), ⭐ já funcionou, Salvar e Excluir (`PATCH /modelos-texto/:id { titulo, texto, funcionou }`).
 - Modelo inicial (⭐): "Pedir analista humano — vídeo da embalagem", a frase que funcionou, com os trechos do caso entre [colchetes].
 
+**Início do controle** (v158, pedido do usuário 11/12/2026: "estou zerando os abertos e vou começar de hoje em diante")
+- `app_config.provas_inicio_controle` (padrão 2026-12-11), mudável em **Provas → Configurações** (`GET/PUT /config`; "Sem data (tudo)" volta a contar todo o histórico). `server/src/provasConfig.js` (cache 60 s).
+- A partir dessa data contam: indicadores de `/indicadores` (Visão geral e Prejuízos — o período começa no maior entre o filtro e o início; a resposta traz `inicio_controle` e a tela mostra "Contando a partir de…"), "Reclamações abertas sem prova", a lista sem prova das Pendências e a criação automática de ocorrências (`garantirOcorrencias`).
+- **Não muda**: Relatórios, Finalizados, Excel, histórico e ocorrências já existentes (continuam nas abas até serem finalizadas).
+
 **Visão geral → "Reclamações abertas sem prova"** (11/12/2026, pedido do usuário): a lista só mostra reclamações **abertas** no ML sem ocorrência; as encerradas saíram (não há mais o que contestar).
 
 **Datas para o analista: reclamação e chamado** (11/12/2026, pedido do usuário)

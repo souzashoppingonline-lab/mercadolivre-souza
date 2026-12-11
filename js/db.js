@@ -608,6 +608,8 @@ const DB = {
   async analisarProvaIa(id)              { return this._post(`/devolucao-provas/${id}/ia`, {}); },
   async registrarProvaHistorico(id, body){ return this._post(`/devolucao-provas/${id}/historico`, body); },
   async getProvasIndicadores(params={})  { return this._get('/devolucao-provas/indicadores', params); },
+  async getProvasConfig()                { return this._get('/devolucao-provas/config'); },
+  async salvarProvasConfig(body)         { return this._send('PUT', '/devolucao-provas/config', body); },
   async getModelosTexto(tipo)            { return this._get('/devolucao-provas/modelos-texto', tipo ? { tipo } : {}); },
   async criarModeloTexto(body)           { return this._send('POST', '/devolucao-provas/modelos-texto', body); },
   async marcarModeloTexto(id, body)      { return this._send('PATCH', `/devolucao-provas/modelos-texto/${id}`, body); },

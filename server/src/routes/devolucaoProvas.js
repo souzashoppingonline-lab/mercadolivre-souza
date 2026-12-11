@@ -446,7 +446,7 @@ router.get('/pendencias', async (req, res) => {
                          count(*) FILTER (WHERE status NOT IN ${PEND_SQL} AND ml_resultado IS NOT NULL)::int AS encerradas_ml
                     FROM devolucao_provas WHERE apagado_em IS NULL`),
       pool.query(`SELECT * FROM (
-                    SELECT r.order_id, r.claim_id, COALESCE(o.title, r.title) AS titulo, s.nickname AS loja, r.amount,
+                    SELECT r.order_id, r.claim_id, COALESCE(o.title, r.title) AS titulo, s.nickname AS loja, r.amount, r.date AS data_reclamacao,
                            lower(COALESCE(o.shipping_type, '')) LIKE '%fulfillment%' AS is_full,
                            COALESCE(cr.detail, r.reason) AS motivo, ${prazoMl('r.claim_id')} AS prazo_ml,
                            (SELECT pv.id FROM devolucao_provas pv WHERE pv.order_id = r.order_id AND pv.apagado_em IS NULL LIMIT 1) AS prova_id
@@ -471,7 +471,8 @@ router.get('/pendencias', async (req, res) => {
       // prazos (08/12/2026): só as "em análise" (com ou sem prazo), da mais urgente — etapa de fazer as provas. Prova pronta
       // (prova finalizada / contestação aberta) sai daqui e fica na aba "Prova / abrir chamado" (atendimento humano).
       prazos: lista.filter((p) => p.status === 'em_analise').sort((a, b) => (a.prazo ? a.prazo.dias : 1e9) - (b.prazo ? b.prazo.dias : 1e9)).slice(0, 100)
-        .map((p) => ({ id: p.id, order_id: p.order_id, loja: p.loja, titulo: p.titulo, status: p.status, situacao_label: p.situacao_label, prazo: p.prazo, checklist: p.checklist, anotacoes_internas: p.anotacoes_internas, is_full: p.is_full })),
+        .map((p) => ({ id: p.id, order_id: p.order_id, loja: p.loja, titulo: p.titulo, status: p.status, situacao_label: p.situacao_label, prazo: p.prazo, checklist: p.checklist, anotacoes_internas: p.anotacoes_internas, is_full: p.is_full,
+          data_reclamacao: p.data_reclamacao, chamado_em: p.chamado_em, contestacao_em: p.contestacao_em })),
       sem_prova_com_prazo: semProvaComPrazo,
       sem_prova_urgentes: semProvaComPrazo.filter((r) => r.prazo && ['vencido', 'urgente'].includes(r.prazo.nivel)).length,
     });

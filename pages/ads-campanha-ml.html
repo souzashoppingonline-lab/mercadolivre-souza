@@ -135,6 +135,26 @@
     /* Arcos: "fichinha" que voa em curva do cartão de classificação até a aba Campanhas. */
     .ad-voo { position:fixed; z-index:9999; pointer-events:none; border-radius:999px; padding:4px 10px; font-size:12px; font-weight:900; color:#fff; box-shadow:0 6px 14px rgba(0,0,0,.35); }
     .ad-modal .box { position:relative; }
+    .km-ov { z-index:9600; } .ad-modal .box.km-box { width:min(900px,96vw); max-height:92vh; overflow:auto; }
+    .km-jan { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; margin:14px 0 12px; }
+    .km-j { text-align:left; background:rgba(255,255,255,.03); border:1px solid var(--border); border-radius:12px; padding:10px 12px; color:var(--text-main); cursor:pointer; min-height:44px; font:inherit;
+      transition:transform var(--ux-t-hover,150ms) var(--ux-saida,ease-out), border-color var(--ux-t-hover,150ms) var(--ux-saida,ease-out), background var(--ux-t-hover,150ms) var(--ux-saida,ease-out); }
+    .km-j:hover { transform:translateY(-2px); border-color:var(--ads,#7c3aed); } .km-j:active { transform:scale(.98); }
+    .km-j:focus-visible { outline:2px solid #635bff; outline-offset:2px; }
+    .km-j.on { border-color:var(--ads,#7c3aed); background:rgba(124,58,237,.14); }
+    .km-j .r { font-size:11px; color:var(--text-muted); font-weight:700; text-transform:uppercase; letter-spacing:.3px; }
+    .km-j .v { font-size:19px; font-weight:800; margin-top:3px; } .km-j .a { font-size:11.5px; color:var(--text-muted); margin-top:2px; }
+    .km-an { margin-top:14px; padding:12px 14px; border:1px solid var(--border); border-radius:12px; background:rgba(255,255,255,.025); font-size:13px; }
+    .km-an p { margin:8px 0; } .km-anl { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
+    .km-anl span { border:1px solid currentColor; border-radius:999px; padding:3px 10px; font-size:12px; }
+    .km-ang { display:grid; grid-template-columns:1fr 1fr; gap:12px; } .km-ang ul { margin:4px 0 0; padding-left:18px; } .km-ang li { margin:2px 0; }
+    @media (max-width:640px) { .km-ang { grid-template-columns:1fr; } }
+    .km-gr { position:relative; height:260px; } .km-fatos { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
+    .km-fatos span { font-size:12px; background:rgba(255,255,255,.04); border:1px solid var(--border); border-radius:999px; padding:4px 10px; }
+    .dwc-kpis .dw-c[data-km] { cursor:pointer; transition:transform var(--ux-t-hover,150ms) var(--ux-saida,ease-out), border-color var(--ux-t-hover,150ms) var(--ux-saida,ease-out); }
+    .dwc-kpis .dw-c[data-km]:hover { border-color:var(--ads,#7c3aed); } .dwc-kpis .dw-c[data-km]:focus-visible { outline:2px solid #635bff; outline-offset:2px; }
+    @media (max-width:640px) { .km-jan { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+    @media (prefers-reduced-motion: reduce) { .km-j, .km-j:hover, .dwc-kpis .dw-c[data-km] { transition:none; transform:none; } }
     .ad-x { position:absolute; top:10px; right:10px; background:none; border:none; color:var(--text-muted); font-size:18px; cursor:pointer; border-radius:10px; }
     .ad-x:hover { color:var(--text-main); background:rgba(255,255,255,.06); }
     .ad-modal input.erro { border-color:#f85149; }
@@ -379,6 +399,11 @@
   </main>
 </div>
 
+<div class="ad-modal km-ov" id="kmOv" role="dialog" aria-modal="true" aria-labelledby="kmTit"><div class="box km-box" id="kmBox">
+  <button type="button" class="ad-x alvo-fitts" id="kmX" aria-label="Fechar">×</button>
+  <div class="dw-k" id="kmCamp">Campanha</div><h3 style="margin:2px 0 2px" id="kmTit">Indicador</h3><div class="dw-sub" id="kmSub"></div>
+  <div id="kmB"></div>
+</div></div>
 <div class="ad-modal" id="adMetas" role="dialog" aria-modal="true" aria-labelledby="adMetasTit"><form class="box" id="adMetasBox" onsubmit="event.preventDefault();salvarMetas()">
   <button type="button" class="ad-x alvo-fitts" onclick="fecharMetas()" aria-label="Fechar">×</button>
   <h3 style="margin:0 0 4px" id="adMetasTit">⚙️ Metas de ADS</h3><div style="font-size:12px;color:var(--text-muted)">Usadas na classificação e nos alertas. Pode digitar <b>5</b>, <b>5%</b>, <b>5,5</b> ou <b>R$ 20</b>.</div>
@@ -969,6 +994,160 @@ function deltaP(v, bomSobe = true) {
   const bom = bomSobe ? v >= 0 : v <= 0;
   return `<span class="${v === 0 ? 'neu' : bom ? 'up' : 'dn'}">${v > 0 ? '▲' : v < 0 ? '▼' : '='} ${DEC(Math.abs(v), 1)}%</span> <span class="neu">vs anterior</span>`;
 }
+// ── Modal de cada indicador do painel: hoje × ontem e 7/15/30 dias × o mesmo tanto antes, com gráfico dia a dia ──
+// Índice do bloco (K) → chave calculada por kpiJanela. TACOS fica de fora (precisa do faturamento total por dia).
+const KM_CHAVE = ['investimento', 'faturamento_ads', 'vendas', 'roas', 'acos', 'lucro', 'cpc', 'ctr', 'taxa_conversao', 'impressoes', 'cliques', null];
+const KM = { aberto: false, i: 0, jan: '7', dados: null, req: 0, reqIa: 0, ia: null, foco: null };
+const KM_JAN = [['hoje', 'Hoje × ontem', 1], ['7', 'Últimos 7 dias', 7], ['15', 'Últimos 15 dias', 15], ['30', 'Últimos 30 dias', 30]];
+const ddmm = d => d.slice(8, 10) + '/' + d.slice(5, 7);
+function kpiJanela(linhas, mc) {
+  let cost = 0, fat = 0, un = 0, pr = 0, cl = 0;
+  linhas.forEach(x => { if (!x) return; cost += +x.cost || 0; fat += +x.total_amount || 0; un += +x.units || 0; pr += +x.prints || 0; cl += +x.clicks || 0; });
+  const dv = (a, b) => b ? a / b : null;
+  return { investimento: cost, faturamento_ads: fat, vendas: un, roas: dv(fat, cost), acos: dv(cost * 100, fat), lucro: mc != null ? fat * mc / 100 - cost : null,
+    cpc: dv(cost, cl), ctr: dv(cl * 100, pr), taxa_conversao: dv(un * 100, cl), impressoes: pr, cliques: cl };
+}
+// Janelas fechadas terminam ONTEM (o ADS do dia só fecha depois); "hoje" compara o parcial de hoje com ontem.
+function janelasKm(h) {
+  const ontem = somaDia(h.hoje, -1), dias = (fim, n) => Array.from({ length: n }, (_, k) => somaDia(fim, k - n + 1));
+  const J = {};
+  KM_JAN.forEach(([k, , n]) => {
+    if (k === 'hoje') J[k] = { atual: [h.hoje], anterior: [ontem], rotA: 'Hoje', rotB: 'Ontem' };
+    else { const a = dias(ontem, n); J[k] = { atual: a, anterior: dias(somaDia(a[0], -1), n), rotA: `${ddmm(a[0])} a ${ddmm(a[n - 1])}`, rotB: `${n} dias antes` }; }
+  });
+  return J;
+}
+function abrirKm(i) {
+  if (!KM_CHAVE[i] || !DWC.dados) return;
+  KM.i = i; KM.aberto = true; KM.foco = document.activeElement;
+  const ov = document.getElementById('kmOv'), box = document.getElementById('kmBox');
+  ov.classList.add('on'); Motion.aplicar(box, 'ss-pop');   // abre na hora (Doherty); os dados chegam em seguida
+  document.getElementById('kmCamp').textContent = DWC.dados.campanha.nome;
+  document.getElementById('kmTit').textContent = DWC.K[i][0];
+  document.getElementById('kmSub').textContent = 'Carregando o histórico…';
+  setTimeout(() => document.getElementById('kmX').focus(), 60);
+  if (KM.dados && KM.dados.id === DWC.id) return desenharKm();
+  document.getElementById('kmB').innerHTML = `<div class="km-jan">${'<div class="dw-esq" style="height:78px"></div>'.repeat(4)}</div><div class="dw-esq" style="height:260px"></div>`;
+  const n = ++KM.req;
+  DB.mlAdsCampanhaHistorico(DWC.id, { dias: 61 }).then(r => {
+    if (n !== KM.req || !KM.aberto) return;
+    if (!r || r.error) { document.getElementById('kmB').innerHTML = `<div class="dw-vazio">⚠️ ${esc((r && r.error) || DB.lastError || 'Falha ao carregar o histórico')} — tente de novo.</div>`; document.getElementById('kmSub').textContent = ''; return; }
+    KM.dados = { id: DWC.id, hoje: r.hoje, mapa: new Map(r.serie.map(x => [x.dia, x])) };
+    desenharKm();
+  });
+}
+// Análise final (pedido do usuário): melhorou ou piorou — regra fixa sobre os números, sem IA e sem inventar causa.
+// Variação de até ±3% = estável. Olha o indicador nas 4 janelas e, na janela escolhida, os outros indicadores da campanha.
+function analiseKmHtml(J, val, delta) {
+  const [rot, , fmt, , bom] = DWC.K[KM.i], nome = rot.replace(/^\S+\s/, ''), mc = DWC.dados.campanha.mc_pct, h = KM.dados;
+  const sent = (dl, b) => dl == null ? null : Math.abs(dl) <= 3 ? 0 : (b ? dl > 0 : dl < 0) ? 1 : -1;
+  const ROT = { 1: ['melhorou', 'up'], 0: ['estável', 'neu'], '-1': ['piorou', 'dn'] };
+  const linhas = KM_JAN.map(([k, r]) => { const dl = delta(val(J[k].atual), val(J[k].anterior)); return { k, r, dl, s: sent(dl, bom) }; }).filter(x => x.s != null);
+  const m = linhas.filter(x => x.s === 1).length, p = linhas.filter(x => x.s === -1).length;
+  const curto = linhas.filter(x => x.k === '7' || x.k === '15'), longo = linhas.find(x => x.k === '30');
+  let tendencia = 'Sem dados suficientes para comparar.';
+  if (linhas.length) {
+    if (m && !p) tendencia = `${nome} melhorou em todas as comparações com dados (${m} de ${linhas.length}).`;
+    else if (p && !m) tendencia = `${nome} piorou em todas as comparações com dados (${p} de ${linhas.length}).`;
+    else if (!m && !p) tendencia = `${nome} está estável (variação de até 3%).`;
+    else tendencia = `${nome} melhorou em ${m} e piorou em ${p} de ${linhas.length} comparações.`;
+    if (longo && curto.length && curto.every(x => x.s !== longo.s && x.s !== 0) && longo.s !== 0)
+      tendencia += longo.s === 1 ? ' Atenção: no mês está melhor, mas nos últimos dias virou para pior.' : ' Boa notícia: no mês está pior, mas nos últimos dias começou a melhorar.';
+  }
+  // Outros indicadores na janela escolhida (o que andou junto)
+  const j = J[KM.jan], ka = kpiJanela(j.atual.map(d => h.mapa.get(d)), mc), kb = kpiJanela(j.anterior.map(d => h.mapa.get(d)), mc);
+  const outros = KM_CHAVE.map((ch, i) => ({ ch, i })).filter(x => x.ch && x.ch !== 'investimento' && x.i !== KM.i).map(({ ch, i }) => {
+    const [r2, , f2, , b2] = DWC.K[i], dl = delta(ka[ch], kb[ch]);
+    return { nome: r2, dl, s: sent(dl, b2), txt: `${f2(kb[ch])} → ${f2(ka[ch])}` }; }).filter(x => x.s != null && x.s !== 0);
+  const bons = outros.filter(x => x.s === 1), ruins = outros.filter(x => x.s === -1);
+  const lista = arr => arr.map(x => `<li>${esc(x.nome)} <span class="${x.s === 1 ? 'up' : 'dn'}">${x.dl > 0 ? '▲' : '▼'} ${DEC(Math.abs(x.dl), 1)}%</span> <span class="neu">(${esc(x.txt)})</span></li>`).join('');
+  const sj = linhas.find(x => x.k === KM.jan);
+  const conclusao = !sj ? '' : ruins.length > bons.length ? 'No geral a campanha piorou nesse período — veja os indicadores em vermelho e a análise de IA do painel.'
+    : bons.length > ruins.length ? 'No geral a campanha melhorou nesse período.' : 'No geral a campanha ficou equilibrada: ganhou de um lado e perdeu do outro.';
+  // Investimento não é bom nem ruim sozinho: aparece como contexto (gastou mais/menos).
+  const inv = KM_CHAVE[KM.i] !== 'investimento' && ka.investimento != null ? `<p class="neu">💸 Investimento no período: ${BRL(kb.investimento)} → ${BRL(ka.investimento)}${delta(ka.investimento, kb.investimento) != null ? ` (${delta(ka.investimento, kb.investimento) > 0 ? '+' : ''}${DEC(delta(ka.investimento, kb.investimento), 1)}%)` : ''}</p>` : '';
+  return `<div class="km-an ss-pop"><div class="dw-st">🧭 Análise: melhorou ou piorou?</div>
+    <div class="km-anl">${linhas.map(x => `<span class="${ROT[x.s][1]}">${x.r}: <b>${ROT[x.s][0]}</b> ${x.dl > 0 ? '▲' : x.dl < 0 ? '▼' : '='} ${DEC(Math.abs(x.dl), 1)}%</span>`).join('')}</div>
+    <p>${esc(tendencia)}</p>${inv}
+    ${outros.length ? `<div class="km-ang"><div><b class="up">✅ Melhorou junto</b>${bons.length ? `<ul>${lista(bons)}</ul>` : '<div class="neu">nenhum</div>'}</div>
+      <div><b class="dn">🔻 Piorou junto</b>${ruins.length ? `<ul>${lista(ruins)}</ul>` : '<div class="neu">nenhum</div>'}</div></div>` : ''}
+    ${conclusao ? `<p style="margin-bottom:0"><b>${esc(conclusao)}</b> <span class="neu">(${KM.jan === 'hoje' ? 'hoje × ontem' : esc(j.rotA + ' × ' + j.rotB)}; até ±3% = estável)</span></p>` : ''}</div>`;
+}
+// ── Análise de IA do indicador (só analisa os números do histórico; não inventa e não recomenda) ──
+const KM_VER = { melhorou: ['📈 Melhorou', '#3fb950'], piorou: ['📉 Piorou', '#f85149'], estavel: ['➖ Estável', '#94a3b8'], misto: ['🔀 Misto', '#f59e0b'] };
+const kmIaParams = () => ({ metrica: KM_CHAVE[KM.i], janela: KM.jan, store_id: document.getElementById('adLoja').value });
+async function carregarIaKm() {
+  const chave = DWC.id + '|' + KM.i + '|' + KM.jan, n = ++KM.reqIa;
+  const r = await DB.mlAdsMetricaIa(DWC.id, kmIaParams());
+  if (n !== KM.reqIa || !KM.aberto) return;
+  KM.ia = r && !r.error ? r : { erro: (r && r.error) || DB.lastError || 'falha ao carregar' }; KM.iaChave = chave;
+  const el = document.getElementById('kmIa'); if (el) el.innerHTML = iaKmHtml();
+}
+function iaKmHtml() {
+  const ia = KM.ia || {}, a = ia.analise, rotJ = (KM_JAN.find(x => x[0] === KM.jan) || [0, ''])[1];
+  const cab = `<div class="dw-st">🧠 Análise de IA — ${esc(DWC.K[KM.i][0].replace(/^\S+\s/, ''))} · ${esc(rotJ)} ${a && ia.gerado_em ? `<span class="neu" style="text-transform:none;font-weight:500">gerada ${new Date(ia.gerado_em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</span>` : ''}</div>`;
+  const btn = `<button type="button" class="ad-btn ss-press alvo-fitts" onclick="gerarIaKm(this)"><span class="ss-sec">🧠</span> ${a ? 'Analisar de novo' : 'Analisar com IA'}</button>`;
+  if (ia.erro) return cab + `<div class="dw-vazio">⚠️ ${esc(ia.erro)}</div>`;
+  if (ia.ia_configurada === false) return cab + '<div class="dw-vazio">IA não configurada no servidor (ANTHROPIC_API_KEY).</div>';
+  if (!a) return cab + `<div class="dw-sub" style="margin:6px 0 10px">A IA só analisa os números deste indicador (hoje × ontem, 7, 15 e 30 dias) e dos outros indicadores da campanha. Não inventa dados e não dá palpite.</div>${btn}`;
+  const v = KM_VER[a.veredito];
+  return cab + `${v ? `<span class="dwc-ver" style="background:${v[1]}22;color:${v[1]};border:1px solid ${v[1]}55">${v[0]}</span>` : ''}
+    <p style="line-height:1.5">${esc(a.resumo || '')}</p>${a.tendencia ? `<p>⏱ ${esc(a.tendencia)}</p>` : ''}
+    ${(a.movimentos || []).length ? `<ul class="dwc-lista">${a.movimentos.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}${btn}`;
+}
+async function gerarIaKm(btn) {
+  const id = DWC.id, i = KM.i, jan = KM.jan;
+  const r = await UX.aguardar(btn, DB.mlAdsGerarMetricaIa(id, kmIaParams()));
+  if (!r || r.error) return Toast.show('erro', 'Não analisou', `<small>${esc((r && r.error) || DB.lastError || 'erro')}</small>`);
+  if (!KM.aberto || DWC.id !== id || KM.i !== i || KM.jan !== jan) return;
+  KM.ia = { analise: r.analise, gerado_em: r.gerado_em, ia_configurada: true };
+  const el = document.getElementById('kmIa'); el.innerHTML = iaKmHtml(); el.classList.remove('ss-pop'); void el.offsetWidth; el.classList.add('ss-pop');
+  el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+function fecharKm() {
+  if (!KM.aberto) return; KM.aberto = false;
+  Motion.aplicar(document.getElementById('kmBox'), 'ss-sai').then(() => document.getElementById('kmOv').classList.remove('on'));
+  if (charts.kmCh) { charts.kmCh.destroy(); delete charts.kmCh; }
+  if (KM.foco && KM.foco.focus) KM.foco.focus();
+}
+function desenharKm() {
+  const [rot, , fmt, , bom, cor] = DWC.K[KM.i], ch = KM_CHAVE[KM.i], h = KM.dados, mc = DWC.dados.campanha.mc_pct;
+  const J = janelasKm(h), val = dias => kpiJanela(dias.map(d => h.mapa.get(d)), mc)[ch];
+  const delta = (a, b) => a == null || b == null || b === 0 ? null : (a - b) * 100 / Math.abs(b);
+  const corD = dl => dl == null || dl === 0 ? 'neu' : (bom ? dl > 0 : dl < 0) ? 'up' : 'dn';
+  const cards = KM_JAN.map(([k, r]) => { const j = J[k], a = val(j.atual), b = val(j.anterior), dl = delta(a, b);
+    return `<button type="button" class="km-j ss-press ${KM.jan === k ? 'on' : ''}" data-jan="${k}" aria-pressed="${KM.jan === k}"><div class="r">${r}</div><div class="v">${a == null ? '—' : fmt(a)}</div>
+      <div class="a"><span class="${corD(dl)}">${dl == null ? '—' : (dl > 0 ? '▲ ' : dl < 0 ? '▼ ' : '= ') + DEC(Math.abs(dl), 1) + '%'}</span> · antes ${b == null ? '—' : fmt(b)}</div></button>`; }).join('');
+  const j = J[KM.jan], semHoje = !h.mapa.has(h.hoje);
+  document.getElementById('kmSub').textContent = `${rot.replace(/^\S+\s/, '')} — ${KM.jan === 'hoje' ? 'hoje × ontem' : `${j.rotA} × ${j.rotB}`}${ch === 'lucro' ? (mc != null ? ` · estimado com margem ${PCT(mc)}` : ' · sem custo cadastrado') : ''}`;
+  // fatos do período escolhido (dia a dia)
+  const porDia = j.atual.map(d => ({ d, v: kpiJanela([h.mapa.get(d)], mc)[ch] })).filter(x => x.v != null && h.mapa.has(x.d));
+  const fatos = [];
+  if (KM.jan !== 'hoje' && porDia.length) {
+    const ord = porDia.slice().sort((x, y) => y.v - x.v), melhor = bom ? ord[0] : ord[ord.length - 1], pior = bom ? ord[ord.length - 1] : ord[0];
+    fatos.push(`🏆 Melhor dia: ${ddmm(melhor.d)} (${fmt(melhor.v)})`, `⚠️ Pior dia: ${ddmm(pior.d)} (${fmt(pior.v)})`);
+    if (['investimento', 'faturamento_ads', 'vendas', 'impressoes', 'cliques', 'lucro'].includes(ch)) fatos.push(`📅 Média por dia: ${fmt(porDia.reduce((s, x) => s + x.v, 0) / j.atual.length)}`);
+    const faltam = j.atual.filter(d => !h.mapa.has(d)).length; if (faltam) fatos.push(`${faltam} dia(s) sem gasto/dados`);
+  }
+  if (KM.jan === 'hoje' && semHoje) fatos.push('ℹ️ Hoje ainda sem dados de ADS — o Mercado Livre fecha o dia depois; compare pelas janelas de 7/15/30 dias.');
+  document.getElementById('kmB').innerHTML = `<div class="km-jan" role="tablist">${cards}</div><div class="km-gr"><canvas id="kmCh" aria-label="Gráfico ${esc(rot)}"></canvas></div>
+    <div class="km-fatos">${fatos.map(f => `<span>${esc(f)}</span>`).join('')}</div>${analiseKmHtml(J, val, delta)}<div class="km-an" id="kmIa"><div class="dw-esq" style="height:60px"></div></div>`;
+  carregarIaKm();
+  const yTick = v => ['investimento', 'faturamento_ads', 'lucro', 'cpc'].includes(ch) ? BRLk(v) : ['acos', 'ctr', 'taxa_conversao'].includes(ch) ? DEC(v, 1) + '%' : DEC(v, ch === 'roas' ? 1 : 0);
+  const tip = { callbacks: { label: c => `${c.dataset.label}: ${c.raw == null ? '—' : fmt(c.raw)}` } };
+  if (KM.jan === 'hoje') {
+    grafico('kmCh', { type: 'bar', data: { labels: ['Ontem', 'Hoje'], datasets: [{ label: rot.replace(/^\S+\s/, ''), data: [val(j.anterior), val(j.atual)], backgroundColor: ['rgba(148,163,184,.45)', cor], borderRadius: 8, maxBarThickness: 90 }] },
+      options: { ...OPT({ y: { ticks: { color: '#64748b', callback: yTick }, grid: { color: 'rgba(148,163,184,.12)' } } }), plugins: { legend: { display: false }, tooltip: tip } } });
+  } else {
+    const ser = dias => dias.map(d => h.mapa.has(d) ? kpiJanela([h.mapa.get(d)], mc)[ch] : (['roas', 'acos', 'cpc', 'ctr', 'taxa_conversao'].includes(ch) ? null : 0));
+    grafico('kmCh', { type: 'line', data: { labels: j.atual.map(ddmm), datasets: [
+      { label: `Atual (${j.rotA})`, data: ser(j.atual), borderColor: cor, backgroundColor: cor + '33', fill: true, tension: .3, pointRadius: 3, spanGaps: true },
+      { label: `Anterior (${ddmm(j.anterior[0])} a ${ddmm(j.anterior[j.anterior.length - 1])})`, data: ser(j.anterior), borderColor: '#94a3b8', borderDash: [5, 4], pointRadius: 0, tension: .3, spanGaps: true }] },
+      options: { ...OPT({ y: { ticks: { color: '#64748b', callback: yTick }, grid: { color: 'rgba(148,163,184,.12)' } } }), plugins: { legend: { labels: { color: '#94a3b8', boxWidth: 12 } }, tooltip: { ...tip, mode: 'index', intersect: false,
+        callbacks: { title: it => { const k = it[0].dataIndex; return `${ddmm(j.atual[k])} × ${ddmm(j.anterior[k])}`; }, label: tip.callbacks.label } } }, interaction: { mode: 'index', intersect: false } } });
+  }
+}
+
 function desenharCampanha() {
   const r = DWC.dados, c = r.campanha, v = r.variacao || {}, s = r.serie || [], b = document.getElementById('dwcB');
   document.getElementById('dwcTit').textContent = c.nome;
@@ -976,12 +1155,14 @@ function desenharCampanha() {
   const cls = (CLASSES.find(x => x[0] === c.classe) || [0, '— sem gasto'])[1];
   const serie = k => s.map(x => x[k]);
   // [rótulo, valor, formato, chave da série, bomSobe, cor]
+  DWC.K = null;
   const K = [['💸 Investimento', c.investimento, BRL, 'investimento', false, '#a78bfa'], ['💰 Fat. atribuído', c.faturamento_ads, BRL, 'faturamento_ads', true, '#3fb950'],
     ['🛒 Vendas', c.vendas, INT, 'vendas', true, '#58a6ff'], ['📈 ROAS', c.roas, x => DEC(x, 2), 'roas', true, '#3fb950'],
     ['🎯 ACOS', c.acos, x => PCT(x), 'acos', false, c.mc_pct != null && c.acos > c.mc_pct ? '#f85149' : '#f59e0b'], ['💵 Lucro estimado', c.lucro_ads, BRL, null, true, c.lucro_ads != null && c.lucro_ads < 0 ? '#f85149' : '#3fb950'],
     ['👆 CPC', c.cpc, BRL, 'cpc', false, '#94a3b8'], ['🔎 CTR', c.ctr, x => PCT(x, 2), 'ctr', true, '#94a3b8'],
     ['✅ Conversão', c.taxa_conversao, x => PCT(x, 1), 'taxa_conversao', true, '#94a3b8'], ['👀 Impressões', c.impressoes, INT, 'impressoes', true, '#94a3b8'],
     ['🖱 Cliques', c.cliques, INT, 'cliques', true, '#94a3b8'], ['🧮 TACOS', c.tacos, x => PCT(x), null, false, '#94a3b8']];
+  DWC.K = K;
   const chaveVar = { 'faturamento_ads': 'faturamento_ads', investimento: 'investimento', vendas: 'vendas', roas: 'roas', acos: 'acos', cpc: 'cpc', ctr: 'ctr', taxa_conversao: 'taxa_conversao', impressoes: 'impressoes', cliques: 'cliques' };
   const it = r.itens || [];
   b.innerHTML = `${DWC.alerta ? resumoAlertaHtml(r) : ''}
@@ -990,7 +1171,7 @@ function desenharCampanha() {
       ${c.daily_budget != null ? `<span class="dwc-chip">Orçamento ${BRL(c.daily_budget)}/dia</span>` : ''}${c.mc_pct != null ? `<span class="dwc-chip" title="ACOS acima disso = venda no prejuízo">Margem ${PCT(c.mc_pct)}</span>` : ''}
       <span class="dwc-chip">${INT(c.anuncios)} anúncio(s)</span></div>${c.motivo ? `<div class="dw-sub" style="margin-top:8px">${esc(c.motivo)}</div>` : ''}</div>
     <div class="dw-sec"><div class="dw-st">📊 Desempenho no período <span class="neu" style="text-transform:none;font-weight:500">linha = dia a dia</span></div>
-      <div class="dwc-kpis">${K.map(([rot, val, fmt, ks, bom, cor], i) => `<div class="dw-c"><div class="k">${rot}</div><div class="v" data-k="${i}">${val == null ? '—' : fmt(0)}</div>
+      <div class="dwc-kpis">${K.map(([rot, val, fmt, ks, bom, cor], i) => `<div class="dw-c"${KM_CHAVE[i] ? ` data-km="${i}" tabindex="0" role="button" title="Ver detalhes: hoje × ontem, 7, 15 e 30 dias"` : ''}><div class="k">${rot}</div><div class="v" data-k="${i}">${val == null ? '—' : fmt(0)}</div>
         <div class="d">${ks && chaveVar[ks] ? deltaP(v[chaveVar[ks]], bom) : '&nbsp;'}</div>${ks ? UX.sparkline(serie(ks), { cor, titulo: rot.replace(/^\S+\s/, '') + ' por dia' }) : ''}</div>`).join('')}</div></div>
     <div class="dw-sec">${disputaHtml(r.disputa, c, r.metas)}</div>
     <div class="dw-sec"><div class="dw-st">🔬 Anúncios da campanha — raio-x <span class="neu" style="text-transform:none;font-weight:500">clique no anúncio para ver estratégia, qualidade e o que falta</span></div>
@@ -1080,10 +1261,16 @@ document.getElementById('adTabC').addEventListener('click', e => { const tr = e.
 document.getElementById('adTabC').addEventListener('keydown', e => { const tr = e.target.closest('tbody tr[data-c]'); if (tr && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); abrirCampanha(tr.dataset.c); } });
 document.getElementById('dwcB').addEventListener('click', e => { const tr = e.target.closest('tr[data-rx]'); if (!tr || e.target.closest('a')) return; document.getElementById('dwcRx' + tr.dataset.rx).classList.toggle('on'); });
 document.getElementById('dwcB').addEventListener('keydown', e => { const tr = e.target.closest('tr[data-rx]'); if (tr && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); document.getElementById('dwcRx' + tr.dataset.rx).classList.toggle('on'); } });
+document.getElementById('dwcB').addEventListener('click', e => { const el = e.target.closest('[data-km]'); if (el) abrirKm(+el.dataset.km); });
+document.getElementById('dwcB').addEventListener('keydown', e => { const el = e.target.closest('[data-km]'); if (el && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); abrirKm(+el.dataset.km); } });
+document.getElementById('kmX').onclick = fecharKm;
+document.getElementById('kmOv').addEventListener('click', e => { if (e.target.id === 'kmOv') fecharKm(); });
+document.getElementById('kmB').addEventListener('click', e => { const b = e.target.closest('[data-jan]'); if (b) { KM.jan = b.dataset.jan; desenharKm(); } });
 document.getElementById('dwcX').onclick = fecharCampanha; document.getElementById('dwcOv').onclick = fecharCampanha;
 document.getElementById('dwcPrev').onclick = () => { const i = DWC.lista.indexOf(DWC.id); if (i > 0) abrirCampanha(DWC.lista[i - 1], DWC.alerta); };
 document.getElementById('dwcNext').onclick = () => { const i = DWC.lista.indexOf(DWC.id); if (i >= 0 && i < DWC.lista.length - 1) abrirCampanha(DWC.lista[i + 1], DWC.alerta); };
 document.addEventListener('keydown', e => {
+  if (KM.aberto) { if (e.key === 'Escape') { e.stopImmediatePropagation(); fecharKm(); } return; }   // modal do indicador por cima do painel
   if (!DWC.aberto) return;
   if (e.key === 'Escape') { e.stopImmediatePropagation(); fecharCampanha(); }
   else if (e.key === 'ArrowLeft' && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) document.getElementById('dwcPrev').click();
@@ -1160,7 +1347,7 @@ function campDoAlerta(a) {
 function abrirAlerta(i) {
   const a = AL.alertas[i]; if (!a) return;
   const id = campDoAlerta(a);
-  if (!id) { if (a.item_id) window.open('anuncio-raio-x.html?item=' + encodeURIComponent(a.item_id), '_blank', 'noopener'); else Toast.show('Campanha desse alerta não encontrada no período carregado', 'erro'); return; }
+  if (!id) { if (a.item_id) window.open('anuncio-raio-x.html?item=' + encodeURIComponent(a.item_id), '_blank', 'noopener'); else Toast.show('erro', 'Campanha não encontrada', '<small>Essa campanha não está no período carregado.</small>'); return; }
   DWC.lista = [...new Set(AL.alertas.map(campDoAlerta).filter(Boolean))];   // ‹ › passa pelas campanhas com alerta
   abrirCampanha(id, true);
 }

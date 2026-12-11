@@ -230,6 +230,82 @@ router.get('/campanha/:id(\\d+)', async (req, res) => {
     res.json(r);
   } catch (e) { console.error('[ml-ads] campanha', e.message); res.status(500).json({ error: e.message }); }
 });
+// Histórico diário da campanha (somas brutas) para o modal de cada indicador: hoje × ontem, 7/15/30 dias × anteriores.
+// Uma consulta pelo índice ads_item_dia_camp_idx; o navegador calcula os KPIs de cada janela.
+async function historicoCamp(id, dias = 61) {
+  const hoje = hojeSP();
+  const { rows } = await pool.query(`SELECT to_char(dia, 'YYYY-MM-DD') AS dia, sum(prints)::int AS prints, sum(clicks)::int AS clicks, sum(cost)::float8 AS cost,
+                                            sum(total_amount)::float8 AS total_amount, sum(units)::int AS units
+                                       FROM ads_item_dia WHERE campaign_id = $1 AND dia BETWEEN ($2::date - ($3::int - 1)) AND $2::date GROUP BY dia ORDER BY dia`, [id, hoje, dias]);
+  return { hoje, serie: rows };
+}
+router.get('/campanha/:id(\\d+)/historico', async (req, res) => {
+  try { res.json(await historicoCamp(req.params.id, Math.min(Math.max(parseInt(req.query.dias, 10) || 61, 2), 92))); }
+  catch (e) { console.error('[ml-ads] historico', e.message); res.status(500).json({ error: e.message }); }
+});
+// Janelas iguais às do modal (fechadas terminam ontem; "hoje" = parcial de hoje × ontem).
+const KM_METRICAS = { investimento: 'Investimento', faturamento_ads: 'Faturamento atribuído', vendas: 'Vendas', roas: 'ROAS', acos: 'ACOS', lucro: 'Lucro estimado',
+  cpc: 'CPC', ctr: 'CTR', taxa_conversao: 'Conversão', impressoes: 'Impressões', cliques: 'Cliques' };
+const KM_JANELAS = { hoje: 1, 7: 7, 15: 15, 30: 30 };
+const somaDiaIso = (d, n) => { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+function janelasKm(hoje) {
+  const ontem = somaDiaIso(hoje, -1), dias = (fim, n) => Array.from({ length: n }, (_, k) => somaDiaIso(fim, k - n + 1)), J = {};
+  for (const [k, n] of Object.entries(KM_JANELAS)) {
+    if (k === 'hoje') J[k] = { atual: [hoje], anterior: [ontem] };
+    else { const a = dias(ontem, n); J[k] = { atual: a, anterior: dias(somaDiaIso(a[0], -1), n) }; }
+  }
+  return J;
+}
+function kpiDias(mapa, dias, mc) {
+  const t = { prints: 0, clicks: 0, cost: 0, total_amount: 0, units: 0 };
+  dias.forEach((d) => { const x = mapa.get(d); if (x) Object.keys(t).forEach((k) => { t[k] += Number(x[k]) || 0; }); });
+  const k = A.kpis(t);
+  return { ...k, lucro: mc != null ? A.r2(t.total_amount * mc / 100 - t.cost) : null, dias_com_dados: dias.filter((d) => mapa.has(d)).length };
+}
+const escopoKm = (id, met, jan, hoje, storeId) => `kpi:${id}|${met}|${jan}|${hoje}|${storeId || 'todas'}`;
+const SYSTEM_KM = `Você é um analista de dados de Mercado Livre Ads (Product Ads) de um e-commerce brasileiro. Responda em português do Brasil.
+Sua tarefa é APENAS ANALISAR OS DADOS de UM indicador de UMA campanha em 4 comparações: hoje × ontem (hoje é parcial — o ADS do dia ainda não fechou), 7, 15 e 30 dias fechados × o mesmo tanto de dias antes.
+Regras obrigatórias: use SOMENTE os números do JSON. Não invente valores, causas, eventos, concorrentes, sazonalidade ou qualquer fato que não esteja no JSON. Não dê recomendações nem ações. Toda frase cita o número em que se apoia. Se os dados não bastam para concluir algo, diga que os dados não mostram.
+Diga se o indicador melhorou ou piorou em cada comparação, se curto e longo prazo vão na mesma direção, e quais outros indicadores do próprio JSON se moveram junto (ex.: ROAS caiu enquanto o CPC subiu de X para Y e a conversão caiu de A para B). "margem_contrib_pct": ACOS acima dela = venda no prejuízo (é um dado, use só se estiver no JSON).
+Responda APENAS com JSON: {"veredito": "melhorou|piorou|estavel|misto", "resumo": "2-3 frases com números", "tendencia": "1 frase: curto × longo prazo, com números", "movimentos": ["indicador que andou junto, com os números antes → depois"]} — no máximo 5 itens em movimentos.`;
+router.get('/campanha/:id(\\d+)/metrica-ia', async (req, res) => {
+  try {
+    const met = String(req.query.metrica || ''), jan = String(req.query.janela || '7');
+    const { rows } = await pool.query(`SELECT analise, gerado_em FROM ads_ia_analises WHERE escopo = $1`, [escopoKm(req.params.id, met, jan, hojeSP(), String(req.query.store_id || ''))]);
+    res.json({ analise: rows[0] ? rows[0].analise : null, gerado_em: rows[0] ? rows[0].gerado_em : null, ia_configurada: require('../ai/llm').isConfigured() });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+router.post('/campanha/:id(\\d+)/metrica-ia', async (req, res) => {
+  try {
+    const llm = require('../ai/llm');
+    if (!llm.isConfigured()) return res.status(400).json({ error: 'IA não configurada — defina ANTHROPIC_API_KEY no .env do servidor.' });
+    const q = req.body || {}, met = String(q.metrica || ''), jan = String(q.janela || '7'), storeId = String(q.store_id || '');
+    if (!KM_METRICAS[met]) return res.status(400).json({ error: 'indicador inválido' });
+    if (!KM_JANELAS[jan]) return res.status(400).json({ error: 'janela inválida (hoje, 7, 15 ou 30)' });
+    const h = await historicoCamp(req.params.id, 61), J = janelasKm(h.hoje), mapa = new Map(h.serie.map((x) => [x.dia, x]));
+    // dados da campanha (nome, metas, margem) nos últimos 30 dias fechados
+    const r = await detalheCampanha(req.params.id, { periodo: 'custom', de: J['30'].atual[0], ate: J['30'].atual[29], store_id: storeId });
+    if (!r) return res.status(404).json({ error: 'campanha sem dados nos últimos 30 dias' });
+    const c = r.campanha, mc = c.mc_pct, f = (v) => (v == null ? null : Math.round(Number(v) * 100) / 100);
+    const enxuto = (k) => ({ investimento: f(k.investimento), fat_atribuido: f(k.faturamento_ads), vendas: k.vendas, roas: f(k.roas), acos_pct: f(k.acos), lucro_estimado: f(k.lucro),
+      cpc: f(k.cpc), ctr_pct: f(k.ctr), conv_pct: f(k.taxa_conversao), impressoes: k.impressoes, cliques: k.cliques, dias_com_dados: k.dias_com_dados });
+    const comparacoes = {};
+    for (const k of Object.keys(KM_JANELAS)) {
+      const a = kpiDias(mapa, J[k].atual, mc), b = kpiDias(mapa, J[k].anterior, mc);
+      comparacoes[k === 'hoje' ? 'hoje_x_ontem' : `${k}_dias`] = { atual: { de: J[k].atual[0], ate: J[k].atual[J[k].atual.length - 1], ...enxuto(a) },
+        anterior: { de: J[k].anterior[0], ate: J[k].anterior[J[k].anterior.length - 1], ...enxuto(b) } };
+    }
+    const base = { indicador: KM_METRICAS[met], janela_escolhida: jan === 'hoje' ? 'hoje_x_ontem' : `${jan}_dias`, hoje: h.hoje, metas: r.metas,
+      campanha: { nome: c.nome, status: c.status, estrategia: c.strategy || null, acos_alvo: c.acos_target ?? null, orcamento_dia: c.daily_budget, margem_contrib_pct: mc != null ? Math.round(mc * 10) / 10 : null },
+      disputa_impressoes_30d_pct: r.disputa ? { ganhas: r.disputa.ganhas, perdidas_por_orcamento: r.disputa.perdidas_orcamento, perdidas_por_classificacao: r.disputa.perdidas_classificacao } : null,
+      comparacoes };
+    const analise = await llm.completeJson({ system: SYSTEM_KM, user: JSON.stringify(base), maxTokens: 1500, feature: 'ml_ads' });
+    await pool.query(`INSERT INTO ads_ia_analises (escopo, analise, base, modelo, gerado_em) VALUES ($1,$2,$3,$4,now())
+      ON CONFLICT (escopo) DO UPDATE SET analise=EXCLUDED.analise, base=EXCLUDED.base, modelo=EXCLUDED.modelo, gerado_em=now()`,
+      [escopoKm(req.params.id, met, jan, h.hoje, storeId), JSON.stringify(analise), JSON.stringify(base), llm.DEFAULT_MODEL]);
+    res.json({ analise, gerado_em: new Date().toISOString() });
+  } catch (e) { console.error('[ml-ads] metrica-ia', e.message); res.status(500).json({ error: e.message }); }
+});
 const escopoCamp = (id, p, storeId) => `camp:${id}|${p.de}|${p.ate}|${storeId || 'todas'}`;
 router.get('/campanha/:id(\\d+)/analise-ia', async (req, res) => {
   try {

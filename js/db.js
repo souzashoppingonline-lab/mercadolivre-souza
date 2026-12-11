@@ -453,6 +453,9 @@ const DB = {
   async mlAdsAnaliseIa(params = {})         { return this._get('/ml-ads/analise-ia', params); },
   async mlAdsGerarAnaliseIa(body)           { return this._post('/ml-ads/analise-ia', body); },
   async mlAdsCampanha(id, p = {})           { return this._get(`/ml-ads/campanha/${encodeURIComponent(id)}`, p); },   // painel da campanha (11/12/2026)
+  async mlAdsCampanhaHistorico(id, p = {}) { return this._get(`/ml-ads/campanha/${encodeURIComponent(id)}/historico`, p); },
+  async mlAdsMetricaIa(id, p = {})        { return this._get(`/ml-ads/campanha/${encodeURIComponent(id)}/metrica-ia`, p); },
+  async mlAdsGerarMetricaIa(id, body = {}) { return this._send('POST', `/ml-ads/campanha/${encodeURIComponent(id)}/metrica-ia`, body); },
   async mlAdsCampanhaIa(id, p = {})         { return this._get(`/ml-ads/campanha/${encodeURIComponent(id)}/analise-ia`, p); },
   async mlAdsGerarCampanhaIa(id, body)      { return this._send('POST', `/ml-ads/campanha/${encodeURIComponent(id)}/analise-ia`, body); },
   // Extrato Bancário (OFX) — .claude/extrato-ofx.md

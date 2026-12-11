@@ -69,6 +69,12 @@
     .dest.eficiente { background:rgba(46,160,67,.15); color:#3fb950; } .dest.gasta_vende_pouco, .dest.prejuizo_apos_ads { background:rgba(248,81,73,.15); color:#f85149; }
     .dest.impressao_sem_clique, .dest.clique_sem_conversao { background:rgba(245,158,11,.15); color:#f59e0b; } .dest.roas_bom_margem_ruim { background:rgba(167,139,250,.18); color:#c4b5fd; }
     .ad-filtros { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-bottom:10px; }
+    .ad-fsel select { background:var(--bg-card); border:1px solid var(--border); color:var(--text-main); border-radius:10px; padding:8px 10px; font-size:13px; max-width:230px; cursor:pointer;
+      transition:border-color var(--ux-t-hover,150ms) var(--ux-saida,ease-out), background var(--ux-t-hover,150ms) var(--ux-saida,ease-out), transform var(--ux-t-botao,140ms) var(--ux-saida,ease-out); }
+    .ad-fsel select:hover { border-color:var(--ads,#7c3aed); }
+    .ad-fsel select:focus-visible { outline:2px solid #635bff; outline-offset:1px; }
+    .ad-fsel select:active { transform:scale(.98); }
+    .ad-fsel select.on { border-color:var(--ads,#7c3aed); background:rgba(124,58,237,.16); font-weight:700; }
     .ad-filtros input { background:var(--bg-card); border:1px solid var(--border); color:var(--text-main); border-radius:10px; padding:8px 10px; font-size:13px; min-width:220px; }
     .graf { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:16px; } .graf > .ad-card { min-width:0; } @media(max-width:1000px){ .graf { grid-template-columns:1fr; } }
     .graf .ad-card { margin:0; } .cv { position:relative; height:280px; width:100%; }
@@ -93,7 +99,7 @@
     .ad-chip, .ad-btn, .classes .c, .ad-resp .b, .ad-kpi, .ad-tabs button { transition: border-color var(--ss-t-rapido) var(--ss-suave), color var(--ss-t-rapido) var(--ss-suave), background var(--ss-t-medio) var(--ss-suave), transform var(--ss-t-medio) var(--ss-mola); }
     /* Fitts + área de clique: alvo ≥ 32 px no desktop, ≥ 44 px no toque; ação principal maior. */
     .ad-chip, .ad-btn { min-height:34px; } .ad-top select { min-height:34px; }
-    @media (pointer:coarse) { .ad-chip, .ad-btn, .ad-top select, .ad-filtros input { min-height:44px; } }
+    @media (pointer:coarse) { .ad-chip, .ad-btn, .ad-top select, .ad-filtros input, .ad-fsel select { min-height:44px; } }
     .ad-btn.grande { padding:12px 20px; font-size:14px; border-radius:12px; }
     .ad-btn.leve { background:transparent; }
     /* Hick: 4 períodos mais usados à vista + "Mais ▾" com os outros. Jakob: menu suspenso padrão (Esc/clique fora fecha). */
@@ -302,6 +308,16 @@
       <!-- PRODUTOS -->
       <div class="aba" id="aba-produtos">
         <div class="ad-filtros"><div class="ad-chips" id="adDestF"></div><input id="adBuscaP" type="search" placeholder="🔎 Buscar produto, MLB, SKU ou campanha…"></div>
+        <div class="ad-filtros ad-fsel" id="adFiltrosP">
+          <select id="fpLoja" title="Conta"><option value="">🏪 Todas as contas</option></select>
+          <select id="fpCamp" title="Campanha"><option value="">🎯 Todas as campanhas</option></select>
+          <select id="fpEst" title="Estoque"><option value="">📦 Estoque: todos</option><option value="zero">Sem estoque (0)</option><option value="baixo">Estoque baixo (1–5)</option><option value="ok">Com estoque (&gt; 5)</option></select>
+          <select id="fpRes" title="Resultado após ADS"><option value="">💰 Resultado: todos</option><option value="lucro">Lucro após ADS</option><option value="prejuizo">Prejuízo após ADS</option><option value="semcusto">Sem custo cadastrado</option></select>
+          <select id="fpAcos" title="ACOS × margem"><option value="">📊 ACOS: todos</option><option value="acima">ACOS acima da margem</option><option value="dentro">ACOS dentro da margem</option></select>
+          <select id="fpVen" title="Vendas pelo ADS"><option value="">🛒 Vendas: todas</option><option value="com">Com vendas no ADS</option><option value="sem">Gastou e não vendeu</option></select>
+          <select id="fpMulti" title="Campanhas por anúncio"><option value="">🔗 Campanhas: todas</option><option value="multi">Anúncio em 2+ campanhas</option></select>
+          <button type="button" class="ad-chip ss-press" id="fpLimpar" hidden>✕ Limpar filtros <b id="fpN"></b></button>
+        </div>
         <div class="tbl-wrap"><table class="ad-t ss-linhas" id="adTabP"></table></div>
         <div style="font-size:11.5px;color:var(--text-muted);margin-top:8px">Margem de contribuição = vendas do anúncio no período (todas) − custo do produto − imposto − tarifa − frete (memória de margem do Financeiro). Lucro após ADS = margem − investimento. <b>ACOS limite</b> = margem %: acima disso cada venda do ADS dá prejuízo.</div>
       </div>
@@ -527,11 +543,43 @@ function renderCampanhas() {
     <td style="font-weight:800;color:${c.lucro_ads == null ? '' : c.lucro_ads >= 0 ? '#3fb950' : '#f85149'}">${c.lucro_ads != null ? BRL(c.lucro_ads) : '—'}</td></tr>`).join('') : `<tr><td colspan="${cols.length}" class="vazio">Nenhuma campanha nesse filtro.</td></tr>`) + '</tbody>';
 }
 
+// Filtros extras da aba Produtos (todos no navegador, sobre D.produtos — nenhuma chamada nova).
+const FP_IDS = ['fpLoja', 'fpCamp', 'fpEst', 'fpRes', 'fpAcos', 'fpVen', 'fpMulti'];
+function opcoesFiltrosP() {
+  const enche = (id, vals, rot) => { const el = document.getElementById(id), atual = el.value;
+    el.innerHTML = `<option value="">${rot}</option>` + vals.map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join('');
+    el.value = vals.includes(atual) ? atual : ''; };
+  const uniq = a => [...new Set(a.filter(Boolean))].sort((x, y) => x.localeCompare(y));
+  enche('fpLoja', uniq(D.produtos.map(p => p.loja)), '🏪 Todas as contas');
+  enche('fpCamp', uniq(D.produtos.map(p => p.campanha)), '🎯 Todas as campanhas');
+}
+function filtrosP() { const F = {}; FP_IDS.forEach(id => { const el = document.getElementById(id); F[id] = el.value; el.classList.toggle('on', !!el.value); });
+  const n = FP_IDS.filter(id => F[id]).length; const b = document.getElementById('fpLimpar'); b.hidden = !n; document.getElementById('fpN').textContent = n || ''; return F; }
+function passaFiltrosP(p, F) {
+  if (F.fpLoja && p.loja !== F.fpLoja) return false;
+  if (F.fpCamp && p.campanha !== F.fpCamp) return false;
+  const e = p.estoque;
+  if (F.fpEst === 'zero' && e !== 0) return false;
+  if (F.fpEst === 'baixo' && !(e >= 1 && e <= 5)) return false;
+  if (F.fpEst === 'ok' && !(e > 5)) return false;
+  if (F.fpRes === 'lucro' && !(p.lucro_apos_ads != null && p.lucro_apos_ads >= 0)) return false;
+  if (F.fpRes === 'prejuizo' && !(p.lucro_apos_ads != null && p.lucro_apos_ads < 0)) return false;
+  if (F.fpRes === 'semcusto' && p.mc_pct != null) return false;
+  if (F.fpAcos === 'acima' && !(p.mc_pct != null && p.acos != null && p.acos > p.mc_pct)) return false;
+  if (F.fpAcos === 'dentro' && !(p.mc_pct != null && p.acos != null && p.acos <= p.mc_pct)) return false;
+  if (F.fpVen === 'com' && !(p.vendas > 0)) return false;
+  if (F.fpVen === 'sem' && !(p.investimento > 0 && !(p.vendas > 0))) return false;
+  if (F.fpMulti === 'multi' && !(p.n_campanhas > 1)) return false;
+  return true;
+}
+
 function renderProdutos() {
+  opcoesFiltrosP();
   document.getElementById('adDestF').innerHTML = [['', 'Todos']].concat(Object.entries(DESTAQUES)).map(([k, r]) => { const n = k ? D.produtos.filter(p => p.destaques.includes(k)).length : D.produtos.length;
     return `<button class="ad-chip ss-press ${fDest === k ? 'on' : ''}" onclick="fDest='${k}';renderProdutos()">${r} <b>${n}</b></button>`; }).join('');
   const q = norm(document.getElementById('adBuscaP').value.trim());
-  const lista = ordenar(D.produtos.filter(p => (!fDest || p.destaques.includes(fDest)) && casa(q, [p.titulo, p.item_id, p.sku, p.campanha])), ordP);
+  const F = filtrosP();
+  const lista = ordenar(D.produtos.filter(p => (!fDest || p.destaques.includes(fDest)) && casa(q, [p.titulo, p.item_id, p.sku, p.campanha]) && passaFiltrosP(p, F)), ordP);
   const cols = [['titulo', 'Produto', 1], ['sku', 'SKU', 1], ['campanha', 'Campanha', 1], ['investimento', 'Investimento'], ['faturamento_ads', 'Fat. atribuído'], ['vendas', 'Vendas ADS'],
     ['roas', 'ROAS'], ['acos', 'ACOS'], ['ctr', 'CTR'], ['taxa_conversao', 'Conversão'], ['mc_pct', 'Margem %'], ['margem_contribuicao', 'Margem R$'], ['lucro_apos_ads', 'Lucro após ADS'], ['destaques', 'Destaques', 1]];
   document.getElementById('adTabP').innerHTML = th(cols, ordP, 'ordP_') + '<tbody>' + (lista.length ? lista.slice(0, 600).map(p => `<tr>
@@ -1157,6 +1205,8 @@ document.querySelectorAll('#adStatus .ad-chip').forEach(b => b.onclick = () => {
 document.getElementById('adLoja').onchange = () => carregar();
 document.getElementById('adBuscaC').oninput = () => renderCampanhas();
 document.getElementById('adBuscaP').oninput = () => renderProdutos();
+FP_IDS.forEach(id => document.getElementById(id).addEventListener('change', () => renderProdutos()));
+document.getElementById('fpLimpar').onclick = () => { FP_IDS.forEach(id => { document.getElementById(id).value = ''; }); renderProdutos(); };
 (function init() {
   const hoje = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
   document.getElementById('adAte').value = hoje; document.getElementById('adDe').value = hoje.slice(0, 8) + '01';

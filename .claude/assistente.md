@@ -2,7 +2,7 @@
 
 Página `pages/central-assistente.html` (menu do módulo **Inteligência de Negócio**, `js/layout-bi.js`). Pedido do usuário em 12/12/2026, inspirado em vitrine de "funcionário de IA para marketplace": uma fila de avisos onde o assistente junta o que precisa de atenção, já resumido, e você decide com um botão. Visual e nome próprios (nada copiado).
 
-## Fase 1 (implementada, v160) — só avisa
+## Fase 1 (implementada, v160) — avisos
 Nada é alterado no Mercado Livre nem em dado nenhum; cada card leva à tela onde a ação é feita.
 
 | Card (`tipo`) | Fonte (já existia) | Prioridade |
@@ -19,6 +19,12 @@ Nada é alterado no Mercado Livre nem em dado nenhum; cada card leva à tela ond
 - **Decisões** (`assistente_acoes`, uma por card): **✓ Feito** some até a `assinatura` mudar (o assunto voltou diferente → aparece de novo); **🔕 Silenciar** 1/3/7 dias some até `ate`, mesmo mudando; **↩ Reabrir** (no histórico) apaga a decisão. Todo clique vai para `assistente_historico` (nunca apaga) com o usuário logado.
 - **Tela**: filtros por tipo com contagem, cards ordenados por prioridade, "Ver N itens" expande a lista, histórico em `<details>`. Segue `docs/UX_UI_STANDARDS.md` (skeleton, `UX.aguardar`, toast de confirmação, saída antecipada do card, reduced-motion).
 
-## Fases seguintes (planejadas, não implementadas)
-2. Rascunhos da IA (resposta de pergunta, título sugerido com nota antes → depois); **Aprovar** publica pelo worker (`mlClient` só no worker), com registro de quem aprovou.
-3. Pedido ao fornecedor (precisa de contatos de fornecedor cadastrados), envio do Full (depende da conversa de `wms.md`), "explicar por que o anúncio caiu" (precisa confirmar se guardamos o preço de quem ganha o catálogo), aprender com as correções.
+## Fase 2 (implementada, v161) — rascunhos da IA, você aprova
+Tabela `assistente_rascunhos` (tipo `resposta`|`titulo`, ref = id da pergunta / MLB, texto da IA, `texto_final` publicado/usado, `extra` jsonb, status `rascunho`→`publicado`|`usado`|`descartado`, quem criou/decidiu). Módulo `server/src/assistenteIa.js`.
+- **✍️ Responder com IA** (cada pergunta do card 💬): a IA recebe a pergunta, título/preço/estoque/logística, **atributos, variações e descrição lidos do anúncio no ML na hora** (`mlClient.getItem` + `getItemDescription` — ação pontual explícita, mesma exceção de `answerQuestion`; se o ML falhar, segue só com o banco e a tela avisa) e as **8 últimas respostas que você deu no mesmo anúncio** (para manter o seu jeito). Regras do prompt: só dados do JSON, nada de prazo/contato/link, até ~350 caracteres; o que não estiver nos dados vira **`[confirmar: …]`**. Devolve `resposta`, `faltou[]`, `confianca`, `base[]` (de onde tirou cada fato).
+- **Aprovar e publicar no ML**: bloqueado na tela e no servidor enquanto houver `[confirmar`; publica por `perguntas.responderPergunta()` (fonte única, também usada por `/api/perguntas/:id/responder` e pelo reply do Telegram), grava `publicado` + histórico ("publicou resposta da IA" ou "(editada)") e limpa o cache dos cards.
+- **✍️ Sugerir título com IA** (cada anúncio do card ⭐): só título atual, marca, atributos, variações e descrição; ≤ 60 caracteres (corta na última palavra inteira), sem palavra promocional, sem afirmar volume de busca. **Não altera o anúncio**: copiar, abrir no ML, "Marquei como usado" (registra). Motivo: anúncio com vendas pode ter o título travado pelo ML e o sistema ainda não tem escrita de anúncio — decisão em `decisions.md`.
+- Gerar de novo descarta o rascunho anterior em aberto (fica registrado). IA só roda quando você clica (custo controlado). Sem `ANTHROPIC_API_KEY` a janela avisa.
+
+## Fase seguinte (planejada, não implementada)
+3. Aplicar título pelo sistema (escrita de anúncio no worker, tratando o bloqueio do ML), pedido ao fornecedor (precisa de contatos de fornecedor cadastrados), envio do Full (depende da conversa de `wms.md`), "explicar por que o anúncio caiu" (precisa confirmar se guardamos o preço de quem ganha o catálogo), aprender com as correções (rascunho editado × publicado já fica salvo em `assistente_rascunhos` para isso).

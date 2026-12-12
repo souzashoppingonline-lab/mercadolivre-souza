@@ -67,16 +67,8 @@ router.post('/telegram', express.json(), async (req, res) => {
     if (!rows.length) return;
 
     const { ml_id: questionId, store_id: storeId } = rows[0];
-    const ml = require('../mlClient');
-
-    // Chama ML API para responder
-    await ml.answerQuestion(questionId, text, storeId);
-
-    // Atualiza DB
-    await pool.query(
-      `UPDATE questions SET answer_text=$2, status='ANSWERED', updated_at=now() WHERE ml_id=$1`,
-      [questionId, text]
-    );
+    // Responde no ML e marca no banco (fonte única: perguntas.js)
+    await require('../perguntas').responderPergunta(questionId, text, storeId);
 
     // Confirma no Telegram
     const { rows: cfg } = await pool.query(

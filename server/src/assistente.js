@@ -89,9 +89,9 @@ async function cardFinanceiro() {
 
 async function cardPerguntas() {
   const { rows } = await pool.query(`
-    SELECT q.ml_id, q.item_title, q.text, q.date_created, s.nickname AS loja
+    SELECT q.ml_id, q.item_id, q.item_title, q.text, q.date_created, s.nickname AS loja
       FROM questions q LEFT JOIN stores s ON s.id = q.store_id
-     WHERE q.status = 'UNANSWERED' ORDER BY q.date_created ASC LIMIT 6`);
+     WHERE q.status = 'UNANSWERED' ORDER BY q.date_created ASC LIMIT 10`);
   if (!rows.length) return [];
   const { rows: [t] } = await pool.query(`SELECT COUNT(*)::int AS n FROM questions WHERE status = 'UNANSWERED'`);
   const velha = horasDesde(rows[0].date_created);
@@ -99,7 +99,7 @@ async function cardPerguntas() {
     id: 'perguntas:abertas', tipo: 'perguntas', prioridade: velha > 12 ? 'alta' : 'media', titulo: `${t.n} pergunta(s) sem resposta`,
     texto: `A mais antiga espera há ${velha >= 24 ? Math.floor(velha / 24) + ' dia(s)' : Math.max(1, Math.round(velha)) + ' h'}. Resposta rápida ajuda a converter.`,
     numeros: [{ rot: 'sem resposta', val: t.n }, { rot: 'mais antiga (h)', val: Math.round(velha) }],
-    itens: rows.map((r) => ({ nome: r.item_title || 'Anúncio', det: `${r.loja || ''} · "${String(r.text || '').slice(0, 140)}"`, nivel: horasDesde(r.date_created) > 12 ? 'alta' : 'media' })),
+    itens: rows.map((r) => ({ question_id: String(r.ml_id), item_id: r.item_id, nome: r.item_title || 'Anúncio', det: `${r.loja || ''} · "${String(r.text || '').slice(0, 140)}"`, nivel: horasDesde(r.date_created) > 12 ? 'alta' : 'media' })),
     link: { href: 'perguntas.html', rot: 'Responder perguntas' }, assinatura: assinar(rows.map((r) => r.ml_id)),
   }];
 }

@@ -9,6 +9,12 @@
 //   POST /api/assistente/rascunho/:id/publicar  { texto }     → resposta: publica no ML (bloqueia se tiver [confirmar …])
 //   POST /api/assistente/rascunho/:id/usado     { texto }     → título: você aplicou no ML; registra
 //   POST /api/assistente/rascunho/:id/descartar
+//   Fase 3 (fornecedores para o pedido de compra):
+//   GET  /api/assistente/fornecedores            → lista (com nº de anúncios ligados)
+//   POST /api/assistente/fornecedores            → cria { nome, email?, contato?, telefone?, prazo_dias?, obs? }
+//   PUT  /api/assistente/fornecedores/:id        → edita (mesmos campos)
+//   DELETE /api/assistente/fornecedores/:id      → apaga (e as ligações)
+//   PUT  /api/assistente/fornecedor-item         → { item_id, fornecedor_id|null } liga/desliga o anúncio
 const express = require('express');
 const pool = require('../db/pool');
 const { cached } = require('../db/cached');
@@ -122,6 +128,64 @@ router.post('/rascunho/:id(\\d+)/descartar', async (req, res) => {
     await historico(`${r.tipo === 'resposta' ? 'pergunta' : 'titulo'}:${r.ref}`, r.tipo === 'resposta' ? 'perguntas' : 'qualidade', r.texto, 'descartou rascunho da IA', usuarioDe(req));
     res.json({ ok: true });
   } catch (e) { res.status(e.status || 500).json({ error: e.message }); }
+});
+
+// ── Fase 3: fornecedores ──
+const EMAIL_OK = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+function dadosFornecedor(b = {}) {
+  const t = (v, max) => (v == null || String(v).trim() === '' ? null : String(v).trim().slice(0, max));
+  const f = { nome: t(b.nome, 120), email: t(b.email, 160), contato: t(b.contato, 80), telefone: t(b.telefone, 40), obs: t(b.obs, 500),
+    prazo_dias: b.prazo_dias == null || b.prazo_dias === '' ? null : parseInt(b.prazo_dias, 10) };
+  if (!f.nome || f.nome.length < 2) throw Object.assign(new Error('Informe o nome do fornecedor (2 letras ou mais).'), { status: 400 });
+  if (f.email && !EMAIL_OK.test(f.email)) throw Object.assign(new Error('E-mail inválido — confira (ex.: compras@fornecedor.com.br).'), { status: 400 });
+  if (f.prazo_dias != null && !(f.prazo_dias >= 0 && f.prazo_dias <= 365)) throw Object.assign(new Error('Prazo em dias entre 0 e 365.'), { status: 400 });
+  return f;
+}
+const dup = (e) => (e.code === '23505' ? Object.assign(new Error('Já existe um fornecedor com esse nome.'), { status: 409 }) : e);
+router.get('/fornecedores', async (req, res) => {
+  try {
+    const { rows } = await pool.query(`SELECT f.*, (SELECT COUNT(*)::int FROM fornecedor_itens fi WHERE fi.fornecedor_id = f.id) AS itens FROM fornecedores f ORDER BY lower(f.nome)`);
+    res.json({ fornecedores: rows });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+router.post('/fornecedores', async (req, res) => {
+  try {
+    const f = dadosFornecedor(req.body);
+    const { rows: [r] } = await pool.query(`INSERT INTO fornecedores (nome, email, contato, telefone, prazo_dias, obs) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
+      [f.nome, f.email, f.contato, f.telefone, f.prazo_dias, f.obs]).catch((e) => { throw dup(e); });
+    limparCache(); res.json({ fornecedor: r });
+  } catch (e) { res.status(e.status || 500).json({ error: e.message }); }
+});
+router.put('/fornecedores/:id(\\d+)', async (req, res) => {
+  try {
+    const f = dadosFornecedor(req.body);
+    const { rows: [r] } = await pool.query(`UPDATE fornecedores SET nome=$2, email=$3, contato=$4, telefone=$5, prazo_dias=$6, obs=$7, atualizado_em=now() WHERE id=$1 RETURNING *`,
+      [req.params.id, f.nome, f.email, f.contato, f.telefone, f.prazo_dias, f.obs]).catch((e) => { throw dup(e); });
+    if (!r) return res.status(404).json({ error: 'fornecedor não encontrado' });
+    limparCache(); res.json({ fornecedor: r });
+  } catch (e) { res.status(e.status || 500).json({ error: e.message }); }
+});
+router.delete('/fornecedores/:id(\\d+)', async (req, res) => {
+  try {
+    const { rowCount } = await pool.query(`DELETE FROM fornecedores WHERE id = $1`, [req.params.id]);
+    if (!rowCount) return res.status(404).json({ error: 'fornecedor não encontrado' });
+    console.log(`[assistente] fornecedor ${req.params.id} apagado por ${usuarioDe(req) || '—'}`);
+    limparCache(); res.json({ ok: true });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+router.put('/fornecedor-item', async (req, res) => {
+  try {
+    const itemId = String((req.body && req.body.item_id) || ''), fid = req.body && req.body.fornecedor_id;
+    if (!/^[A-Za-z0-9_-]{1,40}$/.test(itemId)) return res.status(400).json({ error: 'anúncio inválido' });
+    if (fid == null || fid === '') await pool.query(`DELETE FROM fornecedor_itens WHERE item_id = $1`, [itemId]);
+    else {
+      const { rowCount } = await pool.query(`SELECT 1 FROM fornecedores WHERE id = $1`, [fid]);
+      if (!rowCount) return res.status(404).json({ error: 'fornecedor não encontrado' });
+      await pool.query(`INSERT INTO fornecedor_itens (item_id, fornecedor_id, ligado_por) VALUES ($1, $2, $3)
+                        ON CONFLICT (item_id) DO UPDATE SET fornecedor_id = EXCLUDED.fornecedor_id, ligado_por = EXCLUDED.ligado_por, ligado_em = now()`, [itemId, fid, usuarioDe(req)]);
+    }
+    limparCache(); res.json({ ok: true });
+  } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
 module.exports = router;

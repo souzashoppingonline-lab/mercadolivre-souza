@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="../css/sidebar.css">
   <link rel="stylesheet" href="../css/cards.css">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <script>window.PAGE_TITLE='Central do Assistente'; window.ACTIVE_NAV='central-assistente.html';</script>
   <style>
     /* v160 — Central do Assistente (fase 1, só leitura). Padrão: docs/UX_UI_STANDARDS.md. */
@@ -86,6 +87,26 @@
     .as-fl { list-style:none; padding:0; margin:12px 0 0; } .as-fl li { display:flex; gap:8px; align-items:center; padding:8px 4px; border-top:1px solid rgba(255,255,255,.06); font-size:13px; }
     .as-fl li .f { flex:1; min-width:0; } .as-fl small { color:var(--text-muted); display:block; }
     @media (max-width:640px) { .as-fg { grid-template-columns:1fr; } }
+    .as-ask { background:var(--bg-card); border:1px solid var(--border); border-radius:14px; padding:12px; margin-bottom:12px; }
+    .as-askl { display:flex; gap:8px; align-items:center; } .as-askl > span { font-size:22px; }
+    .as-askl input { flex:1; min-width:0; background:var(--bg-card2,var(--bg-card)); border:1px solid var(--border); color:var(--text-main); border-radius:10px; padding:10px 12px; font-size:14px; min-height:44px;
+      transition:border-color var(--ux-t-hover,150ms) var(--ux-saida,ease-out); }
+    .as-askl input:focus { outline:2px solid #635bff; outline-offset:1px; }
+    .as-sug { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+    .as-sug button { border:1px solid var(--border); background:transparent; color:var(--text-muted); border-radius:999px; padding:5px 10px; font-size:12px; cursor:pointer; min-height:30px;
+      transition:color var(--ux-t-hover,150ms) var(--ux-saida,ease-out), border-color var(--ux-t-hover,150ms) var(--ux-saida,ease-out); }
+    .as-sug button:hover { color:var(--text-main); border-color:var(--primary,#7c3aed); }
+    .as-resp { margin-top:10px; border-top:1px solid rgba(255,255,255,.06); padding-top:10px; font-size:14px; line-height:1.55; }
+    .as-resp .via { font-size:11px; color:var(--text-muted); margin-top:6px; }
+    .as-dest { display:flex; flex-wrap:wrap; gap:8px; margin-top:8px; }
+    .as-dest div { background:rgba(255,255,255,.04); border:1px solid var(--border); border-radius:10px; padding:6px 12px; } .as-dest b { display:block; font-size:16px; } .as-dest span { font-size:11px; color:var(--text-muted); }
+    .as-modal.larga { width:min(980px,100%); }
+    .em-top { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:10px; } .em-top input { background:var(--bg-card2,var(--bg-card)); border:1px solid var(--border); color:var(--text-main); border-radius:8px; padding:6px 8px; min-height:34px; }
+    .em-gr { position:relative; height:220px; margin:8px 0 14px; } .em-g2 { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+    .em-t { width:100%; border-collapse:collapse; font-size:12.5px; } .em-t th, .em-t td { padding:7px 8px; border-top:1px solid rgba(255,255,255,.06); text-align:left; } .em-t th { color:var(--text-muted); font-size:10.5px; text-transform:uppercase; } .em-t td.n { text-align:right; }
+    .em-calc { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:6px 0 12px; font-size:13px; } .em-calc input { width:100px; background:var(--bg-card2,var(--bg-card)); border:1px solid var(--border); color:var(--text-main); border-radius:8px; padding:6px 8px; min-height:34px; }
+    .em-sec { font-size:11px; font-weight:800; letter-spacing:.6px; text-transform:uppercase; color:var(--text-muted); margin:14px 0 6px; }
+    @media (max-width:720px) { .em-g2 { grid-template-columns:1fr; } }
     .as-sai { opacity:0; transform:translateX(30px) scale(.98) !important; }
     @media (max-width:640px) { .as-num { min-width:0; flex:1; } }
     @media (prefers-reduced-motion: reduce) { .as-card, .as-card:hover, .as-btn, .as-hoje i, .as-itens, .as-silm { transition:none; animation:none; transform:none; } }
@@ -102,6 +123,12 @@
           <div class="as-sub">O assistente junta o que precisa da sua atenção a partir do que o sistema já sabe: vendas, estoque, ADS, qualidade de anúncio, extrato e perguntas. Cada aviso leva à tela onde você age. Nas perguntas e nos anúncios de qualidade baixa, a <b>IA escreve o rascunho</b> (resposta ou título) — <b>nada vai para o Mercado Livre sem o seu clique</b>.</div></div>
         <div class="as-acoes"><button class="as-btn ss-press alvo-fitts" id="asForn" title="Cadastro de fornecedores para o pedido de compra">🧾 Fornecedores</button><button class="as-btn ss-press alvo-fitts" id="asAtualizar"><i class="fas fa-rotate"></i> Atualizar</button></div>
       </div>
+      <form class="as-ask" id="askForm" autocomplete="off">
+        <div class="as-askl"><span class="ss-sec">🤖</span><input id="askQ" maxlength="500" placeholder="Pergunte ao assistente… ex.: quantos pedidos uma pessoa embala em 8 horas?" aria-label="Pergunta ao assistente">
+          <button class="as-btn pri ss-press alvo-fitts" id="askBtn" type="submit">Perguntar</button></div>
+        <div class="as-sug" id="askSug"></div>
+        <div class="as-resp" id="askResp" hidden></div>
+      </form>
       <div class="as-chips" id="asFiltros" role="tablist"></div>
       <div class="as-hoje"><i></i> <span id="asQuando">Hoje, levantado agora</span></div>
       <div class="as-lista" id="asLista"></div>
@@ -127,7 +154,7 @@
 <script>
 // Central do Assistente (v160, fase 1) — lê /api/assistente (banco). Nada aqui chama o Mercado Livre.
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const TIPOS = { resumo: ['☀️', 'Rotina'], perguntas: ['💬', 'Atendimento'], estoque: ['📦', 'Estoque'], pedidos: ['🚚', 'Pedidos'], fornecedor: ['🧾', 'Compras'], resultado: ['🧪', 'Funcionou?'], movimento: ['📈', 'Vendas'], catalogo: ['🏆', 'Catálogo'],
+const TIPOS = { resumo: ['☀️', 'Rotina'], embalagem: ['📦', 'Embalagem'], perguntas: ['💬', 'Atendimento'], estoque: ['📦', 'Estoque'], pedidos: ['🚚', 'Pedidos'], fornecedor: ['🧾', 'Compras'], resultado: ['🧪', 'Funcionou?'], movimento: ['📈', 'Vendas'], catalogo: ['🏆', 'Catálogo'],
   conversao: ['🎯', 'Conversão'], promocao: ['🏷️', 'Promoções'], ads: ['📣', 'ADS'], qualidade: ['⭐', 'Anúncios'], financeiro: ['🏦', 'Financeiro'] };
 const PRIO = { alta: 'Urgente', media: 'Atenção', info: 'Para saber' };
 let DADOS = null, FILTRO = '', primeira = true;
@@ -173,6 +200,7 @@ function cardHtml(c) {
     <div class="as-pe">
       ${c.link ? `<a class="as-btn pri ss-press alvo-fitts" href="${esc(c.link.href)}">${esc(c.link.rot)} →</a>` : ''}
       ${(c.itens || []).length ? `<button class="as-btn ss-press" data-ver>Ver ${c.itens.length} item(ns)</button>` : ''}
+      ${c.analise_embalagem ? `<button class="as-btn ss-press" data-emb>📊 Ver análise e capacidade</button>` : ''}
       ${c.pedido ? `<button class="as-btn ss-press" data-pedido title="Revisar e enviar o pedido">✉️ Montar pedido</button>` : ''}
       ${c.pedido_compra ? pedidoBotoes(c.pedido_compra) : ''}
       ${c.tipo === 'estoque' ? `<button class="as-btn ss-press" data-xls title="Lista completa em Excel para o analista"><i class="fas fa-file-excel" style="color:#3fb950"></i> Excel</button>
@@ -217,6 +245,7 @@ function abrirRascunho(tipo, ref) {
 }
 function fecharRascunho() {
   if (!RS.aberto) return; RS.aberto = false;
+  setTimeout(() => document.getElementById('rsBox').classList.remove('larga'), 260);
   Motion.aplicar(document.getElementById('rsBox'), 'ss-sai').then(() => document.getElementById('rsOv').classList.remove('on'));
   if (RS.foco && RS.foco.focus) RS.foco.focus();
 }
@@ -391,6 +420,84 @@ async function carregarResultados() {
     ${r.por_tipo.sort((a, c) => c.total - a.total).map(t => `<tr><td>${esc((TIPOS[t.tipo] || ['✍️', t.tipo === 'titulo' ? 'Título trocado' : t.tipo])[0])} ${esc((TIPOS[t.tipo] || [, t.tipo === 'titulo' ? 'Título trocado' : t.tipo])[1])}</td><td>${t.total}</td>
       <td>${t.melhorou} (${Math.round(t.melhorou * 100 / t.total)}%)</td><td>${t.piorou}</td><td class="${t.media_delta_vendas_pct > 0 ? 'up' : t.media_delta_vendas_pct < 0 ? 'dn' : ''}">${t.media_delta_vendas_pct > 0 ? '+' : ''}${t.media_delta_vendas_pct}%</td></tr>`).join('')}</tbody></table>`;
 }
+// ── Habilidade: produtividade da embalagem — pergunta à IA (só os números do banco) + painel com gráficos ──
+const SUGESTOES = ['Quantos pedidos foram embalados ontem?', 'Qual foi o tempo médio por pedido?', 'Quantos pedidos uma pessoa consegue embalar em 8 horas?',
+  'Qual é a capacidade de embalagem de 2 funcionários?', 'Quantos funcionários preciso para embalar 200 pedidos por dia?', 'Qual funcionário apresenta maior produtividade?', 'Nossa produtividade está melhorando ou piorando?'];
+document.getElementById('askSug').innerHTML = SUGESTOES.map(q => `<button type="button" class="ss-press" data-q="${esc(q)}">${esc(q)}</button>`).join('');
+document.getElementById('askSug').addEventListener('click', e => { const b = e.target.closest('[data-q]'); if (!b) return; document.getElementById('askQ').value = b.dataset.q; perguntar(); });
+document.getElementById('askForm').addEventListener('submit', e => { e.preventDefault(); perguntar(); });
+const nBR = v => v == null ? '—' : String(v).replace('.', ',');
+async function perguntar() {
+  const q = document.getElementById('askQ').value.trim(), box = document.getElementById('askResp');
+  if (q.length < 3) { document.getElementById('askQ').focus(); return Toast.show('aviso', 'Escreva a pergunta', ''); }
+  box.hidden = false; box.innerHTML = '<div class="ux-skel" style="height:60px;border-radius:10px"></div>';
+  const r = await UX.aguardar(document.getElementById('askBtn'), DB.assistentePerguntar(q));
+  if (!r || r.error) { box.innerHTML = `<div class="as-av ruim">⚠️ ${esc((r && r.error) || DB.lastError || 'Falha ao perguntar')} — tente de novo.</div>`; return; }
+  const a = r.analise;
+  box.innerHTML = `<div>${esc(r.resposta)}</div>
+    ${(r.destaques || []).length ? `<div class="as-dest">${r.destaques.map(d => `<div><b>${esc(d.valor)}</b><span>${esc(d.rotulo)}</span></div>`).join('')}</div>` : ''}
+    ${a ? `<div class="as-rsb" style="margin-top:8px"><button type="button" class="as-btn ss-press" id="askVer">📊 Ver análise completa de ${a.dia.split('-').reverse().join('/')}</button></div>` : ''}
+    <div class="via">${r.via === 'ia' ? '🧠 Resposta da IA usando só os números do banco.' : r.habilidade ? '🔢 Resposta montada direto dos números (IA não configurada ou indisponível).' : ''}</div>`;
+  Motion.aplicar(box, 'ss-pop');
+  const v = document.getElementById('askVer'); if (v) v.onclick = () => abrirEmbalagem(a.dia);
+}
+let EMB = null;
+async function abrirEmbalagem(dia) {
+  Object.assign(RS, { aberto: true, tipo: 'embalagem', ref: null, r: null, foco: document.activeElement });
+  document.getElementById('rsBox').classList.add('larga');
+  document.getElementById('rsKind').textContent = '📦 Produtividade da embalagem';
+  document.getElementById('rsTit').textContent = 'Carregando…';
+  document.getElementById('rsB').innerHTML = '<div class="ux-skel" style="height:260px;border-radius:10px"></div>';
+  document.getElementById('rsOv').classList.add('on'); Motion.aplicar(document.getElementById('rsBox'), 'ss-pop');
+  setTimeout(() => document.getElementById('rsX').focus(), 60);
+  const r = await DB.assistenteEmbalagem(dia);
+  if (!RS.aberto || RS.tipo !== 'embalagem') return;
+  if (!r || r.error) { document.getElementById('rsB').innerHTML = `<div class="as-av ruim">⚠️ ${esc((r && r.error) || DB.lastError || 'falha')}</div>`; return; }
+  EMB = r; desenharEmbalagem();
+}
+function desenharEmbalagem() {
+  const a = EMB, e = a.equipe, d = a.dia.split('-').reverse().join('/');
+  document.getElementById('rsTit').textContent = `Dia analisado: ${d}`;
+  document.getElementById('rsB').innerHTML = `
+    <div class="em-top"><label class="as-txt">Outro dia <input type="date" id="emDia" value="${a.dia}"></label><span class="as-txt">Padrão: ${esc(a.regra_data)}.</span></div>
+    ${a.avisos.map(t => `<div class="as-av">${esc(t)}</div>`).join('')}
+    <div class="as-nums">
+      <div class="as-num"><b>${e.pedidos}</b><span>pedidos embalados</span></div><div class="as-num"><b>${e.envios}</b><span>envios bipados</span></div>
+      <div class="as-num"><b>${nBR(e.tempo_medio_min)}</b><span>min por pedido</span></div><div class="as-num"><b>${nBR(e.pedidos_por_hora_pessoa)}</b><span>pedidos/hora por pessoa</span></div>
+      <div class="as-num"><b>${e.capacidade_operacional_8h_pessoa ?? '—'}</b><span>em 8 h por pessoa (real)</span></div><div class="as-num"><b>${e.capacidade_teorica_8h ?? '—'}</b><span>em 8 h (teto teórico)</span></div>
+    </div>
+    <div class="as-av" style="margin-top:10px">A estimativa <b>real</b> usa o ritmo observado (pedidos ÷ horas trabalhadas sem pausas). O <b>teto teórico</b> (480 min ÷ tempo médio) conta só o tempo de embalar — não é produtividade real.</div>
+    <div class="em-sec">Projeção por quantidade de funcionários (8 h)</div>
+    <table class="em-t ss-linhas"><thead><tr><th>Funcionários</th><th class="n">Real (ritmo observado)</th><th class="n">Teto teórico</th></tr></thead><tbody>
+      ${a.projecao.map(p => `<tr><td>${p.funcionarios}</td><td class="n"><b>${p.operacional_8h ?? '—'}</b></td><td class="n">${p.teorica_8h ?? '—'}</td></tr>`).join('')}</tbody></table>
+    <div class="em-calc">Preciso embalar <input id="emMeta" inputmode="numeric" placeholder="200"> pedidos por dia → <b id="emMetaR">—</b></div>
+    <div class="em-g2"><div><div class="em-sec">Pedidos por hora — por embalador</div><div class="em-gr"><canvas id="emCh1"></canvas></div></div>
+      <div><div class="em-sec">Últimos 30 dias (equipe)</div><div class="em-gr"><canvas id="emCh2"></canvas></div></div></div>
+    <div class="em-sec">Por embalador em ${d}</div>
+    <table class="em-t ss-linhas"><thead><tr><th>Embalador</th><th class="n">Pedidos</th><th class="n">Min/pedido</th><th class="n">Pedidos/hora</th><th class="n">Em 8 h (real)</th><th class="n">Trabalhando</th><th class="n">Pausas</th><th class="n">Ocupação</th></tr></thead><tbody>
+      ${a.embaladores.map(p => `<tr><td>${esc(p.quem)}</td><td class="n">${p.pedidos}</td><td class="n">${nBR(p.tempo_medio_min)}</td><td class="n"><b>${nBR(p.pedidos_por_hora)}</b></td><td class="n">${p.capacidade_operacional_8h ?? '—'}</td>
+        <td class="n">${Math.round(p.ativo_min)} min</td><td class="n">${p.pausas ? `${p.pausas} (${Math.round(p.pausas_min)} min)` : '—'}</td><td class="n" title="tempo embalando ÷ tempo trabalhando">${p.ocupacao_pct != null ? p.ocupacao_pct + '%' : '—'}</td></tr>`).join('') || '<tr><td colspan="8" class="as-txt">Sem embalagens nesse dia.</td></tr>'}</tbody></table>
+    ${a.tendencia ? `<div class="as-av" style="margin-top:10px">📈 Tendência: <b>${esc(a.tendencia.direcao)}</b> — ${nBR(a.tendencia.pedidos_por_hora_anterior)} → ${nBR(a.tendencia.pedidos_por_hora_recente)} pedidos/hora por pessoa (${a.tendencia.dias_recentes} dias com movimento × ${a.tendencia.dias_anteriores} anteriores).</div>` : ''}
+    <details style="margin-top:10px"><summary class="as-txt" style="cursor:pointer">Como é calculado</summary><div class="as-txt" style="margin-top:6px">${esc(a.metodo)}</div></details>`;
+  const cor = getComputedStyle(document.documentElement).getPropertyValue('--text-muted') || '#94a3b8';
+  if (window.Chart) {
+    const opt = { responsive: true, maintainAspectRatio: false, animation: { duration: 500, easing: 'easeOutQuart' }, plugins: { legend: { labels: { color: cor, boxWidth: 12 } } }, scales: { x: { ticks: { color: cor } }, y: { ticks: { color: cor }, beginAtZero: true } } };
+    const ps = a.embaladores.filter(p => p.pedidos_por_hora != null);
+    EMB.ch1 && EMB.ch1.destroy(); EMB.ch2 && EMB.ch2.destroy();
+    EMB.ch1 = new Chart(document.getElementById('emCh1'), { type: 'bar', data: { labels: ps.map(p => p.quem), datasets: [{ label: 'pedidos/hora', data: ps.map(p => p.pedidos_por_hora), backgroundColor: '#7c3aed', borderRadius: 6 }] }, options: { ...opt, plugins: { legend: { display: false } } } });
+    EMB.ch2 = new Chart(document.getElementById('emCh2'), { data: { labels: a.serie.map(x => x.dia.slice(8, 10) + '/' + x.dia.slice(5, 7)), datasets: [
+      { type: 'bar', label: 'pedidos', data: a.serie.map(x => x.pedidos), backgroundColor: 'rgba(88,166,255,.45)', borderRadius: 4, yAxisID: 'y' },
+      { type: 'line', label: 'pedidos/hora por pessoa', data: a.serie.map(x => x.pedidos_por_hora_pessoa), borderColor: '#3fb950', tension: .3, spanGaps: true, yAxisID: 'y1' }] },
+      options: { ...opt, scales: { x: { ticks: { color: cor } }, y: { ticks: { color: cor }, beginAtZero: true, position: 'left' }, y1: { ticks: { color: '#3fb950' }, beginAtZero: true, position: 'right', grid: { display: false } } } } });
+  }
+}
+document.getElementById('rsB').addEventListener('change', e => { if (e.target.id === 'emDia' && e.target.value) abrirEmbalagem(e.target.value); });
+document.getElementById('rsB').addEventListener('input', e => {
+  if (e.target.id !== 'emMeta' || !EMB) return;
+  const meta = UX.numero ? UX.numero(e.target.value) : Number(e.target.value), op = EMB.equipe.capacidade_operacional_8h_pessoa, te = EMB.equipe.capacidade_teorica_8h, out = document.getElementById('emMetaR');
+  if (!(meta > 0)) { out.textContent = '—'; return; }
+  out.textContent = op ? `${Math.ceil(meta / op)} pessoa(s) pelo ritmo real${te ? ` (teto teórico: ${Math.ceil(meta / te)})` : ''}` : 'sem ritmo medido nesse dia';
+});
 async function carregarHist() {
   const r = await DB.assistenteHistorico(), b = document.getElementById('asHistB');
   if (!r || r.error) { b.textContent = '⚠️ ' + ((r && r.error) || 'falha ao carregar'); return; }
@@ -407,6 +514,7 @@ document.getElementById('asLista').addEventListener('click', e => {
   const exp = e.target.closest('[data-xls],[data-pdf]');
   if (exp) return exportarRuptura(exp, !!exp.dataset.xls || exp.hasAttribute('data-xls'));
   const rb = e.target.closest('[data-rasc]'); if (rb) return abrirRascunho(rb.dataset.rasc, rb.dataset.ref);
+  if (e.target.closest('[data-emb]')) return abrirEmbalagem();
   if (e.target.closest('[data-pedido]')) return abrirPedido(card);
   const pst = e.target.closest('[data-pst]');
   if (pst) {

@@ -21,6 +21,9 @@
 //   POST /api/assistente/pedidos                 → { fornecedor_id, para, assunto, corpo, itens[{item_id,titulo,qtd}], enviar: true|false }
 //                                                   enviar=true manda pelo serviço de e-mail (Resend); false = você mandou do seu e-mail
 //   PATCH /api/assistente/pedidos/:id            → { status: confirmado|chegou|concluido|cancelado, prazo_previsto?, obs? }
+//   Habilidade "produtividade da embalagem":
+//   GET  /api/assistente/embalagem?dia=AAAA-MM-DD   → análise do dia (padrão: regra de datas) + 30 dias de tendência
+//   POST /api/assistente/perguntar { pergunta }     → IA responde só com os números calculados (sem IA: resposta pronta pelos números)
 const express = require('express');
 const pool = require('../db/pool');
 const { cached } = require('../db/cached');
@@ -278,6 +281,74 @@ router.patch('/pedidos/:id(\\d+)', async (req, res) => {
     if (st) await historico(`pedido:${p.id}`, 'fornecedor', `Pedido para ${p.fornecedor_nome || 'fornecedor'}`, `pedido ${st}`, usuarioDe(req));
     limparCache(); res.json({ pedido: p });
   } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// ── Habilidade: produtividade da embalagem (embalagemProdutividade.js) ──
+const EP = require('../embalagemProdutividade');
+router.get('/embalagem', async (req, res) => {
+  try {
+    const dia = req.query.dia ? String(req.query.dia).slice(0, 10) : EP.diaPadrao();
+    res.json(await cached(`assistente:embalagem:${dia}`, 300, () => EP.analisar(dia)));
+  } catch (e) { console.error('[assistente] embalagem', e.message); res.status(e.status || 500).json({ error: e.message }); }
+});
+
+// Habilidades que a pergunta aciona (por enquanto: embalagem). Pergunta fora delas → diz o que sabe responder, sem inventar.
+const RE_EMBALAGEM = /embal|empacot|bipa|expedi|produtiv|funcion[aá]ri|embalador|capacidade|pedidos? por (hora|pessoa|dia)|equipe/i;
+const SYSTEM_PERGUNTA = `Você é o assistente operacional de um e-commerce brasileiro (Mercado Livre e Shopee). Responda em português do Brasil, direto, como um gerente de operação.
+Responda a pergunta usando SOMENTE os números do JSON "dados" (análise de produtividade da embalagem) e "calculos" (contas já feitas para a pergunta). Nunca invente número, nome, data ou causa.
+Regras:
+- Sempre diga a data analisada.
+- "capacidade_teorica_8h" (480 min ÷ tempo médio) é um TETO só com o tempo de embalar — nunca apresente como produtividade real. A estimativa realista é "capacidade_operacional_8h" (pedidos por hora observados × 8). Quando falar de capacidade, mostre as duas e diga qual é a realista.
+- Para "quantos funcionários para N pedidos", use "calculos.pessoas_para" (já arredondado para cima) e diga que é pela capacidade operacional.
+- Para "melhorando ou piorando", use "dados.tendencia" (7 dias com movimento × 7 anteriores); se for null, diga que ainda não há dias suficientes.
+- Comparando embaladores, use pedidos_por_hora (ritmo) e tempo_medio_min; avise se algum trabalhou pouco tempo.
+- Se "dados.avisos" tiver algo relevante, mencione. Explique em 1 frase que início/fim vêm da gravação da embalagem.
+- Se a pergunta não puder ser respondida com esses dados, diga isso claramente.
+Responda APENAS com JSON: {"resposta": "2 a 6 frases", "destaques": [{"rotulo": "...", "valor": "..."}]} — até 6 destaques com os números principais.`;
+function calculosDaPergunta(q, a) {
+  const c = {};
+  const meta = q.match(/(\d{1,5})\s*(pedidos|envios|pacotes)/i), func = q.match(/(\d{1,3})\s*(funcion|pessoa|embalador)/i);
+  if (meta && /quant[oa]s?\s+(funcion|pessoa|embalador)|precis/i.test(q)) c.pessoas_para = EP.pessoasPara(Number(meta[1]), a);
+  if (func) { const n = Number(func[1]); c.capacidade_de_n_pessoas = { funcionarios: n,
+    operacional_8h: a.equipe.capacidade_operacional_8h_pessoa != null ? a.equipe.capacidade_operacional_8h_pessoa * n : null,
+    teorica_8h: a.equipe.capacidade_teorica_8h != null ? a.equipe.capacidade_teorica_8h * n : null }; }
+  return c;
+}
+function respostaSemIa(a, calc, q = '') {
+  const e = a.equipe, d = a.dia.split('-').reverse().join('/');
+  if (!e.pedidos) return `Não há embalagens registradas em ${d}.`;
+  const partes = [`Em ${d} foram embalados ${e.pedidos} pedido(s) em ${e.envios} envio(s), por ${e.embaladores} embalador(es).`,
+    e.tempo_medio_min != null ? `Tempo médio de ${String(e.tempo_medio_min).replace('.', ',')} min por pedido.` : '',
+    e.pedidos_por_hora_pessoa != null ? `Ritmo real: ${String(e.pedidos_por_hora_pessoa).replace('.', ',')} pedidos por hora por pessoa → cerca de ${e.capacidade_operacional_8h_pessoa} pedidos em 8 h (estimativa realista).` : '',
+    e.capacidade_teorica_8h != null ? `Teto teórico (só tempo de embalar): ${e.capacidade_teorica_8h} pedidos em 8 h.` : ''];
+  if (calc.pessoas_para && calc.pessoas_para.pela_operacional) partes.push(`Para ${calc.pessoas_para.meta} pedidos/dia: ${calc.pessoas_para.pela_operacional} pessoa(s).`);
+  if (calc.capacidade_de_n_pessoas && calc.capacidade_de_n_pessoas.operacional_8h != null) partes.push(`${calc.capacidade_de_n_pessoas.funcionarios} pessoa(s): ~${calc.capacidade_de_n_pessoas.operacional_8h} pedidos em 8 h.`);
+  const rank = a.embaladores.filter((p) => p.pedidos_por_hora != null).sort((x, y) => y.pedidos_por_hora - x.pedidos_por_hora);
+  if (/quem|qual funcion|qual embalador|maior|melhor|mais r[aá]pid|ranking/i.test(q) && rank.length) partes.push(`Mais produtivo: ${rank.map((p) => `${p.quem} ${String(p.pedidos_por_hora).replace('.', ',')} pedidos/hora (${String(p.tempo_medio_min).replace('.', ',')} min/pedido)`).join(' · ')}.`);
+  if (a.tendencia) partes.push(`Tendência: ${a.tendencia.direcao} (${a.tendencia.pedidos_por_hora_anterior} → ${a.tendencia.pedidos_por_hora_recente} pedidos/hora por pessoa).`);
+  return partes.filter(Boolean).join(' ');
+}
+router.post('/perguntar', async (req, res) => {
+  try {
+    const q = String((req.body && req.body.pergunta) || '').trim().slice(0, 500);
+    if (q.length < 3) return res.status(400).json({ error: 'Escreva a pergunta.' });
+    if (!RE_EMBALAGEM.test(q)) {
+      return res.json({ habilidade: null, resposta: 'Por enquanto eu respondo sobre a produtividade da embalagem (pedidos embalados, tempo médio, capacidade por pessoa, quantas pessoas preciso, quem rende mais e se está melhorando). Os outros assuntos estão nos avisos abaixo.' });
+    }
+    const dia = req.body.dia ? String(req.body.dia).slice(0, 10) : EP.diaPadrao();
+    const a = await cached(`assistente:embalagem:${dia}`, 300, () => EP.analisar(dia));
+    const calc = calculosDaPergunta(q, a);
+    const llm = require('../ai/llm');
+    let resposta = respostaSemIa(a, calc, q), destaques = null, via = 'numeros';
+    if (llm.isConfigured()) {
+      try {
+        const dados = { ...a, serie: a.serie.slice(-14) };   // 14 dias bastam para a conversa (tendência já calculada)
+        const r = await llm.completeJson({ system: SYSTEM_PERGUNTA, user: JSON.stringify({ pergunta: q, dados, calculos: calc }), maxTokens: 900, feature: 'assistente_embalagem' });
+        if (r && r.resposta) { resposta = String(r.resposta); destaques = Array.isArray(r.destaques) ? r.destaques.slice(0, 6) : null; via = 'ia'; }
+      } catch (e) { console.error('[assistente] perguntar IA', e.message); }   // sem IA → fica a resposta pelos números
+    }
+    res.json({ habilidade: 'embalagem', via, resposta, destaques, calculos: calc, analise: a });
+  } catch (e) { console.error('[assistente] perguntar', e.message); res.status(e.status || 500).json({ error: e.message }); }
 });
 
 module.exports = router;

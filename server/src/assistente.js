@@ -346,7 +346,23 @@ async function cardResultado() {
   }];
 }
 
-const FONTES = { resumo: cardResumo, perguntas: cardPerguntas, estoque: cardEstoque, pedidos: cardsPedidos, fornecedor: cardsFornecedor, resultado: cardResultado, movimento: cardsMovimento, catalogo: cardCatalogo,
+// Produtividade da embalagem (dia pela regra: segunda/domingo → sábado; senão ontem).
+async function cardEmbalagem() {
+  const a = await require('./embalagemProdutividade').analisar();
+  const e = a.equipe; if (!e.pedidos) return [];
+  const d = a.dia.split('-').reverse().join('/');
+  return [{
+    id: `embalagem:${a.dia}`, tipo: 'embalagem', prioridade: a.tendencia && a.tendencia.direcao === 'piorando' ? 'media' : 'info',
+    titulo: `Embalagem em ${d}: ${e.pedidos} pedido(s), ${e.tempo_medio_min != null ? String(e.tempo_medio_min).replace('.', ',') + ' min por pedido' : 'sem tempo gravado'}`,
+    texto: `${e.pedidos_por_hora_pessoa != null ? `Ritmo real de ${String(e.pedidos_por_hora_pessoa).replace('.', ',')} pedidos/hora por pessoa (~${e.capacidade_operacional_8h_pessoa} em 8 h). ` : ''}${e.capacidade_teorica_8h != null ? `Teto teórico ${e.capacidade_teorica_8h} em 8 h (só tempo de embalar). ` : ''}${a.tendencia ? `Tendência: ${a.tendencia.direcao}.` : ''}`,
+    numeros: [{ rot: 'pedidos', val: e.pedidos }, { rot: 'min por pedido', val: e.tempo_medio_min != null ? String(e.tempo_medio_min).replace('.', ',') : '—' },
+      { rot: 'pedidos/hora (pessoa)', val: e.pedidos_por_hora_pessoa != null ? String(e.pedidos_por_hora_pessoa).replace('.', ',') : '—' }, { rot: 'em 8 h (real)', val: e.capacidade_operacional_8h_pessoa ?? '—' }],
+    itens: a.embaladores.map((p) => ({ nome: p.quem, det: `${p.pedidos} pedido(s) · ${p.tempo_medio_min != null ? String(p.tempo_medio_min).replace('.', ',') + ' min/pedido' : 'sem tempo'} · ${p.pedidos_por_hora != null ? String(p.pedidos_por_hora).replace('.', ',') + ' pedidos/hora' : 'pouco tempo para medir ritmo'} · ${Math.round(p.ativo_min)} min trabalhando${p.pausas ? ` · ${p.pausas} pausa(s)` : ''}` })),
+    analise_embalagem: true, link: { href: 'embalagem.html', rot: 'Abrir Embalagem' }, assinatura: a.dia,
+  }];
+}
+
+const FONTES = { resumo: cardResumo, embalagem: cardEmbalagem, perguntas: cardPerguntas, estoque: cardEstoque, pedidos: cardsPedidos, fornecedor: cardsFornecedor, resultado: cardResultado, movimento: cardsMovimento, catalogo: cardCatalogo,
   conversao: cardsConversao, promocao: cardPromocao, ads: cardAds, qualidade: cardQualidade, financeiro: cardFinanceiro };
 const ORDEM = { alta: 0, media: 1, info: 2 };
 

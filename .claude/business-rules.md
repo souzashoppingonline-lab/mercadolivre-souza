@@ -755,3 +755,6 @@ Parou de vender = ≥ 4 un. nos 30 dias anteriores (8–37 dias atrás), 0 nos �
 
 ## Central do Assistente — "funcionou?" e pedido (v163)
 Ação medida 7 dias antes × 7 dias depois do "Feito": vendas +10% ou mais = melhorou, −10% ou menos = piorou, entre = igual (conversão em p.p. só quando há visitas nas duas janelas). Pedido: estoque "entrou" quando todo item tem estoque ≥ estoque no pedido + metade da quantidade pedida; atraso = previsão de chegada passou sem status "chegou"; "acaba antes de chegar" = dias de estoque no ritmo atual < dias até a previsão.
+
+## Produtividade da embalagem (Central do Assistente)
+Dia analisado: segunda e domingo → sábado; terça a sábado → ontem. Pausa = mais de 15 min sem embalar entre dois envios do mesmo embalador. Ritmo por hora só com ≥ 30 min de trabalho no dia. Capacidade teórica (480 min ÷ tempo médio) é teto e nunca é mostrada como produtividade real; a realista é pedidos/hora observados × 8. Fórmulas completas em `assistente.md`.

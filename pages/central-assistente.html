@@ -91,6 +91,7 @@
 <script src="../js/motion.js"></script>
 <script src="../js/ux.js"></script>
 <script src="../js/db.js"></script>
+<script src="../js/rupturaExport.js"></script>
 <script src="../js/layout-bi.js"></script>
 <script src="../js/sidebar.js"></script>
 <script>
@@ -138,6 +139,8 @@ function cardHtml(c) {
     <div class="as-pe">
       ${c.link ? `<a class="as-btn pri ss-press alvo-fitts" href="${esc(c.link.href)}">${esc(c.link.rot)} →</a>` : ''}
       ${(c.itens || []).length ? `<button class="as-btn ss-press" data-ver>Ver ${c.itens.length} item(ns)</button>` : ''}
+      ${c.tipo === 'estoque' ? `<button class="as-btn ss-press" data-xls title="Lista completa em Excel para o analista"><i class="fas fa-file-excel" style="color:#3fb950"></i> Excel</button>
+        <button class="as-btn ss-press" data-pdf title="Lista completa para imprimir ou salvar em PDF"><i class="fas fa-file-pdf" style="color:#f85149"></i> PDF</button>` : ''}
       <span class="esp"></span>
       <button class="as-btn ss-press" data-feito title="Some até o conteúdo mudar">✓ Feito</button>
       <span class="as-sil"><button class="as-btn ss-press" data-sil aria-haspopup="true">🔕 Silenciar</button>
@@ -153,6 +156,13 @@ async function decidir(el, acao, dias) {
   Toast.show('', acao === 'feito' ? '✓ Marcado como feito' : `🔕 Silenciado por ${dias} dia(s)`, `<small>${esc(c.titulo)}</small>`);
   if (document.getElementById('asHist').open) carregarHist();
 }
+// Aviso de estoque: exporta a lista COMPLETA (o card mostra só os 8 mais urgentes) — mesma regra do card (7 dias).
+async function exportarRuptura(btn, ehExcel) {
+  const d = await UX.aguardar(btn, DB.getRupturaEstoque({ dias: 7 }));
+  if (!d || d.error) return Toast.show('erro', 'Não exportou', `<small>${esc((d && d.error) || DB.lastError || 'erro')}</small>`);
+  const R = { dias: 7, items: d.items || [], em: new Date() };
+  return ehExcel ? RupturaExport.excel(R, btn) : RupturaExport.pdf(R);
+}
 async function carregarHist() {
   const r = await DB.assistenteHistorico(), b = document.getElementById('asHistB');
   if (!r || r.error) { b.textContent = '⚠️ ' + ((r && r.error) || 'falha ao carregar'); return; }
@@ -166,6 +176,8 @@ document.getElementById('asFiltros').addEventListener('click', e => { const b = 
 document.getElementById('asLista').addEventListener('click', e => {
   const card = e.target.closest('.as-card'); if (!card) return;
   if (e.target.closest('[data-ver]')) { const ab = card.classList.toggle('aberto'); e.target.closest('[data-ver]').textContent = ab ? 'Esconder itens' : `Ver ${card.querySelectorAll('.as-itens li').length} item(ns)`; return; }
+  const exp = e.target.closest('[data-xls],[data-pdf]');
+  if (exp) return exportarRuptura(exp, !!exp.dataset.xls || exp.hasAttribute('data-xls'));
   if (e.target.closest('[data-feito]')) return decidir(card, 'feito');
   if (e.target.closest('[data-sil]')) { const m = card.querySelector('.as-silm'); document.querySelectorAll('.as-silm.on').forEach(x => x !== m && x.classList.remove('on')); m.classList.toggle('on'); return; }
   const d = e.target.closest('[data-dias]'); if (d) { d.parentElement.classList.remove('on'); return decidir(card, 'silenciar', +d.dataset.dias); }

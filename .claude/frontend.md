@@ -378,3 +378,6 @@ Na aba Alertas, clicar (ou Enter) num alerta abre o mesmo painel da campanha (`#
 
 ## ADS Campanha ML — modal de cada indicador (11/12/2026)
 No painel da campanha, cada bloco de indicador (menos TACOS) é clicável e abre o modal `#kmOv` por cima do painel: 4 comparações (hoje × ontem, últimos 7/15/30 dias fechados × o mesmo tanto antes — janelas fechadas terminam ontem), gráfico Chart.js do período escolhido (linha atual × anterior tracejada; hoje×ontem em barras), melhor/pior dia e média, **🧭 Análise: melhorou ou piorou?** (regra fixa, ±3% = estável; tendência curto × longo prazo; outros indicadores que melhoraram/pioraram junto; investimento só como contexto) e **🧠 Análise de IA** do indicador (só analisa os números, não recomenda nem inventa). Esc fecha só o modal.
+
+## Central do Assistente (v160, 12/12/2026)
+`pages/central-assistente.html`, no menu do módulo Inteligência de Negócio (`js/layout-bi.js`, logo abaixo do Painel Estratégico). Detalhes em `assistente.md`.

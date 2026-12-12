@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Central do Assistente — ML Dashboard</title>
+  <link rel="stylesheet" href="../css/style.css">
+  <link rel="stylesheet" href="../css/sidebar.css">
+  <link rel="stylesheet" href="../css/cards.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <script>window.PAGE_TITLE='Central do Assistente'; window.ACTIVE_NAV='central-assistente.html';</script>
+  <style>
+    /* v160 — Central do Assistente (fase 1, só leitura). Padrão: docs/UX_UI_STANDARDS.md. */
+    :root { --as-alta:#f85149; --as-media:#f59e0b; --as-info:#58a6ff; --as-ok:#3fb950; }
+    .as-top { display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:space-between; margin-bottom:12px; }
+    .as-top h2 { margin:0; font-size:20px; font-weight:800; letter-spacing:-.3px; }
+    .as-sub { font-size:12.5px; color:var(--text-muted); margin-top:3px; max-width:760px; }
+    .as-acoes { display:flex; gap:8px; flex-wrap:wrap; }
+    .as-btn { border:1px solid var(--border); background:var(--bg-card); color:var(--text-main); border-radius:10px; padding:8px 14px; font-size:13px; font-weight:700; cursor:pointer; min-height:36px;
+      transition:transform var(--ux-t-botao,140ms) var(--ux-saida,ease-out), border-color var(--ux-t-hover,150ms) var(--ux-saida,ease-out), background var(--ux-t-hover,150ms) var(--ux-saida,ease-out); }
+    .as-btn:hover { border-color:var(--primary,#7c3aed); } .as-btn:active { transform:scale(.97); } .as-btn:focus-visible { outline:2px solid #635bff; outline-offset:2px; }
+    .as-btn:disabled { opacity:.5; cursor:not-allowed; }
+    a.as-btn { text-decoration:none; display:inline-flex; align-items:center; }
+    .as-btn.pri { background:var(--as-ok); border-color:var(--as-ok); color:#06210f; }
+    .as-chips { display:flex; gap:6px; flex-wrap:wrap; margin:6px 0 14px; }
+    .as-chip { border:1px solid var(--border); background:transparent; color:var(--text-muted); border-radius:999px; padding:6px 12px; font-size:12.5px; font-weight:700; cursor:pointer; min-height:32px;
+      transition:background var(--ux-t-hover,150ms) var(--ux-saida,ease-out), color var(--ux-t-hover,150ms) var(--ux-saida,ease-out); }
+    .as-chip.on { background:var(--primary,#7c3aed); border-color:var(--primary,#7c3aed); color:#fff; }
+    .as-chip b { margin-left:4px; }
+    .as-hoje { font-size:11px; font-weight:800; letter-spacing:.8px; text-transform:uppercase; color:var(--text-muted); margin:4px 0 8px; display:flex; gap:8px; align-items:center; }
+    .as-hoje i { width:8px; height:8px; border-radius:50%; background:var(--as-ok); display:inline-block; box-shadow:0 0 0 0 rgba(63,185,80,.6); animation:asPulso 2s var(--ux-suave,ease-in-out) infinite; }
+    @keyframes asPulso { 70% { box-shadow:0 0 0 8px rgba(63,185,80,0); } 100% { box-shadow:0 0 0 0 rgba(63,185,80,0); } }
+    .as-lista { display:grid; gap:10px; }
+    .as-card { position:relative; background:var(--bg-card); border:1px solid var(--border); border-left:4px solid var(--as-info); border-radius:14px; padding:14px 16px;
+      transition:transform var(--ux-t-hover,150ms) var(--ux-saida,ease-out), box-shadow var(--ux-t-hover,150ms) var(--ux-saida,ease-out), opacity 200ms var(--ux-saida,ease-out); }
+    .as-card:hover { transform:translateY(-2px); box-shadow:0 8px 22px rgba(0,0,0,.25); }
+    .as-card.alta { border-left-color:var(--as-alta); } .as-card.media { border-left-color:var(--as-media); }
+    .as-cab { display:flex; gap:12px; align-items:flex-start; }
+    .as-ico { flex:none; width:40px; height:40px; border-radius:12px; display:grid; place-items:center; font-size:20px; background:rgba(255,255,255,.05); }
+    .as-tag { font-size:10.5px; font-weight:800; letter-spacing:.6px; text-transform:uppercase; border:1px solid currentColor; border-radius:999px; padding:2px 8px; }
+    .as-tag.alta { color:var(--as-alta); } .as-tag.media { color:var(--as-media); } .as-tag.info { color:var(--as-info); }
+    .as-tit { font-size:15px; font-weight:800; margin:4px 0 2px; } .as-txt { font-size:13px; color:var(--text-muted); }
+    .as-nums { display:flex; gap:8px; flex-wrap:wrap; margin:10px 0 0; }
+    .as-num { background:rgba(255,255,255,.04); border:1px solid var(--border); border-radius:10px; padding:6px 12px; min-width:92px; }
+    .as-num b { display:block; font-size:17px; } .as-num span { font-size:11px; color:var(--text-muted); }
+    .as-itens { margin:10px 0 0; padding:0; list-style:none; display:none; }
+    .as-card.aberto .as-itens { display:block; animation:asFade var(--ux-t-transicao,200ms) var(--ux-saida,ease-out); }
+    @keyframes asFade { from { opacity:0; transform:translateY(-4px); } to { opacity:1; transform:none; } }
+    .as-itens li { display:flex; gap:8px; align-items:flex-start; padding:7px 4px; border-top:1px solid rgba(255,255,255,.05); font-size:12.5px; }
+    .as-itens li .pt { flex:none; width:8px; height:8px; border-radius:50%; margin-top:5px; background:var(--as-info); }
+    .as-itens li .pt.alta { background:var(--as-alta); } .as-itens li .pt.media { background:var(--as-media); }
+    .as-itens li b { display:block; font-size:13px; } .as-itens li small { color:var(--text-muted); }
+    .as-itens a { color:var(--primary,#a78bfa); }
+    .as-pe { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; align-items:center; }
+    .as-pe .esp { flex:1; }
+    .as-sil { position:relative; } .as-silm { display:none; position:absolute; bottom:calc(100% + 6px); right:0; z-index:20; background:var(--bg-card); border:1px solid var(--border); border-radius:12px; padding:6px; box-shadow:0 10px 28px rgba(0,0,0,.35); }
+    .as-silm.on { display:block; animation:asFade var(--ux-t-menu,180ms) var(--ux-saida,ease-out); } .as-silm button { display:block; width:100%; text-align:left; background:none; border:0; color:var(--text-main); padding:8px 12px; border-radius:8px; cursor:pointer; font-size:13px; white-space:nowrap; }
+    .as-silm button:hover { background:rgba(255,255,255,.06); }
+    .as-vazio { text-align:center; padding:40px 16px; color:var(--text-muted); border:1px dashed var(--border); border-radius:14px; }
+    .as-vazio .big { font-size:38px; }
+    .as-fontes { font-size:11.5px; color:var(--text-muted); margin-top:14px; }
+    .as-fontes .er { color:var(--as-alta); }
+    .as-hist { margin-top:22px; } .as-hist summary { cursor:pointer; font-weight:800; font-size:13px; padding:6px 0; }
+    .as-hist table { width:100%; border-collapse:collapse; font-size:12.5px; } .as-hist td, .as-hist th { padding:7px 8px; border-top:1px solid rgba(255,255,255,.06); text-align:left; }
+    .as-hist th { color:var(--text-muted); font-size:10.5px; text-transform:uppercase; }
+    .as-sai { opacity:0; transform:translateX(30px) scale(.98) !important; }
+    @media (max-width:640px) { .as-num { min-width:0; flex:1; } }
+    @media (prefers-reduced-motion: reduce) { .as-card, .as-card:hover, .as-btn, .as-hoje i, .as-itens, .as-silm { transition:none; animation:none; transform:none; } }
+  </style>
+</head>
+<body>
+<div class="app-container">
+  <div id="app-sidebar"></div>
+  <main class="main-content">
+    <div id="app-topbar"></div>
+    <div class="content-area">
+      <div class="as-top">
+        <div><h2>🤖 Central do Assistente</h2>
+          <div class="as-sub">O assistente junta o que precisa da sua atenção a partir do que o sistema já sabe: vendas, estoque, ADS, qualidade de anúncio, extrato e perguntas. <b>Fase 1: só avisa</b> — nada é alterado no Mercado Livre; cada aviso leva à tela onde você age.</div></div>
+        <div class="as-acoes"><button class="as-btn ss-press alvo-fitts" id="asAtualizar"><i class="fas fa-rotate"></i> Atualizar</button></div>
+      </div>
+      <div class="as-chips" id="asFiltros" role="tablist"></div>
+      <div class="as-hoje"><i></i> <span id="asQuando">Hoje, levantado agora</span></div>
+      <div class="as-lista" id="asLista"></div>
+      <div class="as-fontes" id="asFontes"></div>
+      <details class="as-hist" id="asHist"><summary>🕘 Histórico do que você decidiu</summary><div id="asHistB" class="as-txt">Carregando…</div></details>
+    </div>
+  </main>
+</div>
+
+<script src="../js/toast.js"></script>
+<script src="../js/motion.js"></script>
+<script src="../js/ux.js"></script>
+<script src="../js/db.js"></script>
+<script src="../js/layout-bi.js"></script>
+<script src="../js/sidebar.js"></script>
+<script>
+// Central do Assistente (v160, fase 1) — lê /api/assistente (banco). Nada aqui chama o Mercado Livre.
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const TIPOS = { resumo: ['☀️', 'Rotina'], perguntas: ['💬', 'Atendimento'], estoque: ['📦', 'Estoque'], ads: ['📣', 'ADS'], qualidade: ['⭐', 'Anúncios'], financeiro: ['🏦', 'Financeiro'] };
+const PRIO = { alta: 'Urgente', media: 'Atenção', info: 'Para saber' };
+let DADOS = null, FILTRO = '', primeira = true;
+
+function esqueleto() {
+  document.getElementById('asLista').innerHTML = '<div class="ux-skel" style="height:120px;border-radius:14px"></div>'.repeat(3);
+}
+async function carregar(forcar) {
+  if (primeira) esqueleto();
+  const btn = document.getElementById('asAtualizar');
+  const r = await UX.aguardar(btn, DB.assistenteCards());
+  primeira = false;
+  if (!r || r.error) { document.getElementById('asLista').innerHTML = `<div class="as-vazio">⚠️ ${esc((r && r.error) || DB.lastError || 'Falha ao carregar')} — tente de novo em instantes.</div>`; return; }
+  DADOS = r; desenhar();
+  if (forcar) Toast.show('', 'Avisos atualizados', `<small>${r.cards.length} aviso(s) para você</small>`);
+}
+function desenhar() {
+  const cards = DADOS.cards, cont = {}; cards.forEach(c => { cont[c.tipo] = (cont[c.tipo] || 0) + 1; });
+  if (FILTRO && !cont[FILTRO]) FILTRO = '';
+  document.getElementById('asFiltros').innerHTML = [['', '✨ Todos', cards.length]].concat(Object.entries(TIPOS).filter(([k]) => cont[k]).map(([k, [i, r]]) => [k, `${i} ${r}`, cont[k]]))
+    .map(([k, r, nn]) => `<button class="as-chip ss-press ${FILTRO === k ? 'on' : ''}" data-f="${k}" role="tab" aria-selected="${FILTRO === k}">${r}<b>${nn}</b></button>`).join('');
+  const quando = new Date(DADOS.gerado_em);
+  document.getElementById('asQuando').textContent = `Hoje · levantado às ${quando.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}${DADOS.ocultos ? ` · ${DADOS.ocultos} resolvido(s)/silenciado(s)` : ''}`;
+  const lista = cards.filter(c => !FILTRO || c.tipo === FILTRO);
+  document.getElementById('asLista').innerHTML = lista.length ? lista.map(cardHtml).join('')
+    : `<div class="as-vazio"><div class="big">✅</div><b>Tudo em dia.</b><div>Nenhum aviso pendente${FILTRO ? ' nesse filtro' : ''}. O assistente olha de novo quando você atualizar.</div></div>`;
+  document.querySelectorAll('#asLista .as-card').forEach((el, i) => { el.style.animationDelay = (i * 40) + 'ms'; el.classList.add('ss-pop'); });
+  const f = DADOS.fontes || {};
+  const erros = Object.entries(f).filter(([, v]) => !v.ok);
+  document.getElementById('asFontes').innerHTML = erros.length ? `<span class="er">⚠️ Não consegui olhar: ${erros.map(([k, v]) => `${esc((TIPOS[k] || [, k])[1])} (${esc(v.erro)})`).join(' · ')}</span>` : `Olhei ${Object.keys(f).length} fontes: ${Object.keys(f).map(k => (TIPOS[k] || [, k])[1]).join(', ')}.`;
+}
+function cardHtml(c) {
+  const [ico, rot] = TIPOS[c.tipo] || ['🔔', c.tipo], i = DADOS.cards.indexOf(c);
+  return `<article class="as-card ${c.prioridade}" data-i="${i}" aria-label="${esc(c.titulo)}">
+    <div class="as-cab"><div class="as-ico ss-sec">${ico}</div><div style="flex:1;min-width:0">
+      <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><span class="as-tag ${c.prioridade}">${PRIO[c.prioridade] || ''}</span><span class="as-txt">${esc(rot)}</span></div>
+      <div class="as-tit">${esc(c.titulo)}</div><div class="as-txt">${esc(c.texto)}</div></div></div>
+    ${(c.numeros || []).length ? `<div class="as-nums">${c.numeros.map(nn => `<div class="as-num"><b>${esc(typeof nn.val === 'number' ? nn.val.toLocaleString('pt-BR') : nn.val)}</b><span>${esc(nn.rot)}</span></div>`).join('')}</div>` : ''}
+    ${(c.itens || []).length ? `<ul class="as-itens">${c.itens.map(it => `<li><span class="pt ${it.nivel || ''}"></span><div><b>${it.link ? `<a href="${esc(it.link)}" target="_blank" rel="noopener">${esc(it.nome)}</a>` : esc(it.nome)}</b><small>${esc(it.det)}</small></div></li>`).join('')}</ul>` : ''}
+    <div class="as-pe">
+      ${c.link ? `<a class="as-btn pri ss-press alvo-fitts" href="${esc(c.link.href)}">${esc(c.link.rot)} →</a>` : ''}
+      ${(c.itens || []).length ? `<button class="as-btn ss-press" data-ver>Ver ${c.itens.length} item(ns)</button>` : ''}
+      <span class="esp"></span>
+      <button class="as-btn ss-press" data-feito title="Some até o conteúdo mudar">✓ Feito</button>
+      <span class="as-sil"><button class="as-btn ss-press" data-sil aria-haspopup="true">🔕 Silenciar</button>
+        <span class="as-silm"><button data-dias="1">Por 1 dia</button><button data-dias="3">Por 3 dias</button><button data-dias="7">Por 7 dias</button></span></span>
+    </div></article>`;
+}
+async function decidir(el, acao, dias) {
+  const c = DADOS.cards[+el.dataset.i]; if (!c) return;
+  el.classList.add('as-sai');   // antecipação: sai na hora (Doherty); volta se o servidor recusar
+  const r = await DB.assistenteAcao({ card_id: c.id, acao, dias, assinatura: c.assinatura, tipo: c.tipo, titulo: c.titulo });
+  if (!r || r.error) { el.classList.remove('as-sai'); return Toast.show('erro', 'Não salvou', `<small>${esc((r && r.error) || DB.lastError || 'erro')} — tente de novo.</small>`); }
+  setTimeout(() => { DADOS.cards = DADOS.cards.filter(x => x !== c); DADOS.ocultos = (DADOS.ocultos || 0) + 1; desenhar(); }, 200);
+  Toast.show('', acao === 'feito' ? '✓ Marcado como feito' : `🔕 Silenciado por ${dias} dia(s)`, `<small>${esc(c.titulo)}</small>`);
+  if (document.getElementById('asHist').open) carregarHist();
+}
+async function carregarHist() {
+  const r = await DB.assistenteHistorico(), b = document.getElementById('asHistB');
+  if (!r || r.error) { b.textContent = '⚠️ ' + ((r && r.error) || 'falha ao carregar'); return; }
+  b.innerHTML = r.historico.length ? `<table class="ss-linhas"><thead><tr><th>Quando</th><th>Aviso</th><th>Decisão</th><th>Quem</th><th></th></tr></thead><tbody>${r.historico.map(h => `<tr>
+    <td>${new Date(h.criado_em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</td><td>${esc((TIPOS[h.tipo] || ['🔔'])[0])} ${esc(h.titulo || h.card_id)}</td>
+    <td>${esc(h.acao)}</td><td>${esc(h.usuario || '—')}</td><td>${h.acao !== 'reabrir' ? `<button class="as-btn ss-press" data-reabrir="${esc(h.card_id)}">↩ Reabrir</button>` : ''}</td></tr>`).join('')}</tbody></table>` : 'Nenhuma decisão ainda.';
+}
+
+document.getElementById('asAtualizar').onclick = () => carregar(true);
+document.getElementById('asFiltros').addEventListener('click', e => { const b = e.target.closest('[data-f]'); if (b) { FILTRO = b.dataset.f; desenhar(); } });
+document.getElementById('asLista').addEventListener('click', e => {
+  const card = e.target.closest('.as-card'); if (!card) return;
+  if (e.target.closest('[data-ver]')) { const ab = card.classList.toggle('aberto'); e.target.closest('[data-ver]').textContent = ab ? 'Esconder itens' : `Ver ${card.querySelectorAll('.as-itens li').length} item(ns)`; return; }
+  if (e.target.closest('[data-feito]')) return decidir(card, 'feito');
+  if (e.target.closest('[data-sil]')) { const m = card.querySelector('.as-silm'); document.querySelectorAll('.as-silm.on').forEach(x => x !== m && x.classList.remove('on')); m.classList.toggle('on'); return; }
+  const d = e.target.closest('[data-dias]'); if (d) { d.parentElement.classList.remove('on'); return decidir(card, 'silenciar', +d.dataset.dias); }
+});
+document.addEventListener('click', e => { if (!e.target.closest('.as-sil')) document.querySelectorAll('.as-silm.on').forEach(x => x.classList.remove('on')); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') document.querySelectorAll('.as-silm.on').forEach(x => x.classList.remove('on')); });
+document.getElementById('asHist').addEventListener('toggle', e => { if (e.target.open) carregarHist(); });
+document.getElementById('asHistB').addEventListener('click', async e => {
+  const b = e.target.closest('[data-reabrir]'); if (!b) return;
+  const r = await UX.aguardar(b, DB.assistenteAcao({ card_id: b.dataset.reabrir, acao: 'reabrir' }));
+  if (!r || r.error) return Toast.show('erro', 'Não reabriu', `<small>${esc((r && r.error) || 'erro')}</small>`);
+  Toast.show('', '↩ Aviso reaberto', ''); carregarHist(); carregar();
+});
+carregar();
+</script>
+</body>
+</html>

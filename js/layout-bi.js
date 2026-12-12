@@ -12,6 +12,7 @@
 const BI_NAV_ITEMS = [
   { section: 'Inteligência de Negócio', items: [
     { href: 'inteligencia-negocio.html', icon: 'fa-chart-pie',    label: 'Painel Estratégico' },
+    { href: 'central-assistente.html',   icon: 'fa-robot',        label: 'Central do Assistente' },
     { href: 'inteligencia-vendas.html',  icon: 'fa-chart-line',   label: 'Inteligência de Vendas' },
     { href: 'bi-vendas.html',            icon: 'fa-id-card',      label: 'Resumo por Venda' },
     { href: 'bi-rankeamento.html',       icon: 'fa-ranking-star', label: 'Vendas por Estágio' },

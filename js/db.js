@@ -454,6 +454,9 @@ const DB = {
   async mlAdsGerarAnaliseIa(body)           { return this._post('/ml-ads/analise-ia', body); },
   async mlAdsCampanha(id, p = {})           { return this._get(`/ml-ads/campanha/${encodeURIComponent(id)}`, p); },   // painel da campanha (11/12/2026)
   async mlAdsCampanhaHistorico(id, p = {}) { return this._get(`/ml-ads/campanha/${encodeURIComponent(id)}/historico`, p); },
+  async assistenteCards()                 { return this._get('/assistente/cards'); },
+  async assistenteAcao(body)               { return this._send('POST', '/assistente/acao', body); },
+  async assistenteHistorico()              { return this._get('/assistente/historico'); },
   async mlAdsMetricaIa(id, p = {})        { return this._get(`/ml-ads/campanha/${encodeURIComponent(id)}/metrica-ia`, p); },
   async mlAdsGerarMetricaIa(id, body = {}) { return this._send('POST', `/ml-ads/campanha/${encodeURIComponent(id)}/metrica-ia`, body); },
   async mlAdsCampanhaIa(id, p = {})         { return this._get(`/ml-ads/campanha/${encodeURIComponent(id)}/analise-ia`, p); },

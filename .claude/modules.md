@@ -10,7 +10,7 @@
 | **Financeiro** | Controle financeiro (em construção) | `js/layout-financeiro.js` (`FIN_NAV_ITEMS`) | **Supabase separado** (banco já existente de outra ferramenta — ver abaixo) |
 | **Inteligência de Negócio** | Análises estratégicas | `js/layout-bi.js` (`BI_NAV_ITEMS`) | **Postgres principal** (dados operacionais) |
 
-O **Operacional** está 100% pronto. **Financeiro** está em construção (várias telas prontas, ver abaixo). **Inteligência de Negócio** começou pelo **Painel Estratégico** (`pages/inteligencia-negocio.html`).
+O **Operacional** está 100% pronto. **Financeiro** está em construção (várias telas prontas, ver abaixo). **Inteligência de Negócio** começou pelo **Painel Estratégico** (`pages/inteligencia-negocio.html`). Tem também a **Central do Assistente** (`pages/central-assistente.html`, v160 — ver `assistente.md`).
 
 ## Como funciona a troca de módulo
 

@@ -96,7 +96,8 @@ app.use('/api/analise', require('./routes/analise'));
 // Rankeamento de anúncios novos — acompanha cada venda/alteração (ver .claude/rankeamento.md).
 app.use('/api/ranking', require('./routes/ranking'));
 app.use('/api/promo-monitor', require('./routes/promoMonitor'));   // v193 Monitor de Promoções
-app.use('/api/ml-ads', require('./routes/mlAds'));   // v197.38 página ADS Campanha ML (Operacional)
+app.use('/api/ml-ads', require('./routes/mlAds'));
+app.use('/api/assistente', require('./routes/assistente'));   // v160 Central do Assistente (fase 1, só leitura)   // v197.38 página ADS Campanha ML (Operacional)
 app.use('/api/transmissao', require('./routes/transmissao'));   // v196 Reativar clientes / Canal de transmissão
 // Módulo Financeiro — lê do Supabase separado, read-only (só admin — ver MODULES). Ver .claude/modules.md.
 // Push da página Dívidas do Dia (PWA) — antes de /api/financeiro pra não cair

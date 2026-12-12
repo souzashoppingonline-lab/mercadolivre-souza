@@ -427,6 +427,8 @@ document.getElementById('askSug').innerHTML = SUGESTOES.map(q => `<button type="
 document.getElementById('askSug').addEventListener('click', e => { const b = e.target.closest('[data-q]'); if (!b) return; document.getElementById('askQ').value = b.dataset.q; perguntar(); });
 document.getElementById('askForm').addEventListener('submit', e => { e.preventDefault(); perguntar(); });
 const nBR = v => v == null ? '—' : String(v).replace('.', ',');
+// minutos → "45 min" ou "3h 54min" (pedido do usuário: horas e minutos)
+const hMin = m => { m = Math.round(Number(m) || 0); return m < 60 ? `${m} min` : `${Math.floor(m / 60)}h${m % 60 ? ' ' + String(m % 60).padStart(2, '0') + 'min' : ''}`; };
 async function perguntar() {
   const q = document.getElementById('askQ').value.trim(), box = document.getElementById('askResp');
   if (q.length < 3) { document.getElementById('askQ').focus(); return Toast.show('aviso', 'Escreva a pergunta', ''); }
@@ -476,7 +478,7 @@ function desenharEmbalagem() {
     <div class="em-sec">Por embalador em ${d}</div>
     <table class="em-t ss-linhas"><thead><tr><th>Embalador</th><th class="n">Pedidos</th><th class="n">Min/pedido</th><th class="n">Pedidos/hora</th><th class="n">Em 8 h (real)</th><th class="n">Trabalhando</th><th class="n">Pausas</th><th class="n">Ocupação</th></tr></thead><tbody>
       ${a.embaladores.map(p => `<tr><td>${esc(p.quem)}</td><td class="n">${p.pedidos}</td><td class="n">${nBR(p.tempo_medio_min)}</td><td class="n"><b>${nBR(p.pedidos_por_hora)}</b></td><td class="n">${p.capacidade_operacional_8h ?? '—'}</td>
-        <td class="n">${Math.round(p.ativo_min)} min</td><td class="n">${p.pausas ? `${p.pausas} (${Math.round(p.pausas_min)} min)` : '—'}</td><td class="n" title="tempo embalando ÷ tempo trabalhando">${p.ocupacao_pct != null ? p.ocupacao_pct + '%' : '—'}</td></tr>`).join('') || '<tr><td colspan="8" class="as-txt">Sem embalagens nesse dia.</td></tr>'}</tbody></table>
+        <td class="n">${hMin(p.ativo_min)}</td><td class="n">${p.pausas ? `${p.pausas} (${hMin(p.pausas_min)})` : '—'}</td><td class="n" title="tempo embalando ÷ tempo trabalhando">${p.ocupacao_pct != null ? p.ocupacao_pct + '%' : '—'}</td></tr>`).join('') || '<tr><td colspan="8" class="as-txt">Sem embalagens nesse dia.</td></tr>'}</tbody></table>
     ${a.tendencia ? `<div class="as-av" style="margin-top:10px">📈 Tendência: <b>${esc(a.tendencia.direcao)}</b> — ${nBR(a.tendencia.pedidos_por_hora_anterior)} → ${nBR(a.tendencia.pedidos_por_hora_recente)} pedidos/hora por pessoa (${a.tendencia.dias_recentes} dias com movimento × ${a.tendencia.dias_anteriores} anteriores).</div>` : ''}
     <details style="margin-top:10px"><summary class="as-txt" style="cursor:pointer">Como é calculado</summary><div class="as-txt" style="margin-top:6px">${esc(a.metodo)}</div></details>`;
   const cor = getComputedStyle(document.documentElement).getPropertyValue('--text-muted') || '#94a3b8';

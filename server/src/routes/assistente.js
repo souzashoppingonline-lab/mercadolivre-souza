@@ -24,6 +24,8 @@
 //   Habilidade "produtividade da embalagem":
 //   GET  /api/assistente/embalagem?dia=AAAA-MM-DD   → análise do dia (padrão: regra de datas) + 30 dias de tendência
 //   POST /api/assistente/perguntar { pergunta }     → IA responde só com os números calculados (sem IA: resposta pronta pelos números)
+//   GET  /api/assistente/fila?pessoas=N             → fila de hoje (falta bipar) × capacidade: término e cortes
+//   GET  /api/assistente/vendas?hoje=1              → vendas do dia × mesmo dia da semana passada, 7d × 7d, por loja
 const express = require('express');
 const pool = require('../db/pool');
 const { cached } = require('../db/cached');
@@ -295,19 +297,36 @@ router.get('/embalagem', async (req, res) => {
   } catch (e) { console.error('[assistente] embalagem', e.message); res.status(e.status || 500).json({ error: e.message }); }
 });
 
-// Habilidades que a pergunta aciona (por enquanto: embalagem). Pergunta fora delas → diz o que sabe responder, sem inventar.
-const RE_EMBALAGEM = /embal|empacot|bipa|expedi|produtiv|funcion[aá]ri|embalador|capacidade|pedidos? por (hora|pessoa|dia)|equipe/i;
-const SYSTEM_PERGUNTA = `Você é o assistente operacional de um e-commerce brasileiro (Mercado Livre e Shopee). Responda em português do Brasil, direto, como um gerente de operação.
-Responda a pergunta usando SOMENTE os números do JSON "dados" (análise de produtividade da embalagem) e "calculos" (contas já feitas para a pergunta). Nunca invente número, nome, data ou causa.
+// Habilidades que a pergunta aciona: embalagem (produtividade + fila de hoje) e vendas. Fora delas → diz o que sabe responder.
+const RE_EMBALAGEM = /embal|empacot|bipa|expedi|produtiv|funcion[aá]ri|embalador|capacidade|pedidos? por (hora|pessoa)|equipe|fila|corte|d[aá] tempo|termin/i;
+const RE_FILA = /fila|falta|faltam|corte|d[aá] tempo|termin|hoje|agora|restam/i;
+const RE_VENDAS = /vend|fatur|receita|ticket|loja|marketplace|semana passada|caiu|cresceu/i;
+const RE_FORTE_EMB = /embal|empacot|bipa|expedi|embalador/i;
+function habilidadeDa(q) {
+  if (RE_FORTE_EMB.test(q)) return 'embalagem';
+  if (RE_VENDAS.test(q)) return 'vendas';
+  if (RE_EMBALAGEM.test(q)) return 'embalagem';
+  return null;
+}
+const REGRAS_COMUNS = `Responda em português do Brasil, direto, como um gerente de operação. Use SOMENTE os números do JSON — nunca invente número, nome, data ou causa. Se a pergunta não puder ser respondida com esses dados, diga isso claramente.
+Responda APENAS com JSON: {"resposta": "2 a 6 frases", "destaques": [{"rotulo": "...", "valor": "..."}]} — até 6 destaques com os números principais (valores já formatados em pt-BR, R$ quando for dinheiro).`;
+const SYSTEM_PERGUNTA = `Você é o assistente operacional de um e-commerce brasileiro (Mercado Livre e Shopee). ${REGRAS_COMUNS}
+Dados: "dados" (produtividade da embalagem do dia analisado), "calculos" (contas já feitas para a pergunta) e, quando houver, "fila" (pedidos que faltam bipar HOJE × capacidade).
 Regras:
-- Sempre diga a data analisada.
-- "capacidade_teorica_8h" (480 min ÷ tempo médio) é um TETO só com o tempo de embalar — nunca apresente como produtividade real. A estimativa realista é "capacidade_operacional_8h" (pedidos por hora observados × 8). Quando falar de capacidade, mostre as duas e diga qual é a realista.
-- Para "quantos funcionários para N pedidos", use "calculos.pessoas_para" (já arredondado para cima) e diga que é pela capacidade operacional.
-- Para "melhorando ou piorando", use "dados.tendencia" (7 dias com movimento × 7 anteriores); se for null, diga que ainda não há dias suficientes.
-- Comparando embaladores, use pedidos_por_hora (ritmo) e tempo_medio_min; avise se algum trabalhou pouco tempo.
-- Se "dados.avisos" tiver algo relevante, mencione. Explique em 1 frase que início/fim vêm da gravação da embalagem.
-- Se a pergunta não puder ser respondida com esses dados, diga isso claramente.
-Responda APENAS com JSON: {"resposta": "2 a 6 frases", "destaques": [{"rotulo": "...", "valor": "..."}]} — até 6 destaques com os números principais.`;
+- Sempre diga a data analisada (ou "hoje" para a fila).
+- "capacidade_teorica_8h" (480 min ÷ tempo médio) é um TETO só com o tempo de embalar — nunca apresente como produtividade real. A estimativa realista é "capacidade_operacional_8h" (pedidos por hora observados × 8).
+- Para "quantos funcionários para N pedidos", use "calculos.pessoas_para" (já arredondado para cima), pela capacidade operacional.
+- Para fila/término/corte use "fila": pendentes, termina_as (com fila.pessoas), projecao por pessoas, por_corte (da_tempo, pessoas_necessarias) e "alerta". Diga de onde veio o ritmo (fila.ritmo_de). Se houver alerta, comece por ele.
+- Para "melhorando ou piorando", use "dados.tendencia"; se for null, diga que ainda não há dias suficientes.
+- Comparando embaladores, use pedidos_por_hora e tempo_medio_min; avise se algum trabalhou pouco tempo.
+- Explique em 1 frase que início/fim vêm da gravação da embalagem.`;
+const SYSTEM_VENDAS = `Você é o assistente comercial de um e-commerce brasileiro (Mercado Livre, Shopee e outros marketplaces). ${REGRAS_COMUNS}
+Dados: "vendas" — dia analisado (total), mesmo dia da semana passada (semana_passada, variacao_pct), 7 dias fechados × 7 anteriores, e "lojas" (cada loja nos dois recortes, com variação e diferença em R$).
+Regras:
+- Sempre diga o dia analisado e com qual dia comparou. Se "parcial_ate" existir, o dia ainda não acabou: diga "até HH:MM" e que a comparação é até a mesma hora.
+- "Qual loja caiu": use "lojas_que_cairam_no_dia" e "lojas_que_cairam_7d" (já ordenadas da maior queda em R$), cite a diferença em R$ e em %.
+- Um dia isolado oscila; quando a variação do dia e a de 7 dias apontarem para lados diferentes, diga isso.
+- Faturamento = valor dos pedidos não cancelados (não é lucro).`;
 function calculosDaPergunta(q, a) {
   const c = {};
   const meta = q.match(/(\d{1,5})\s*(pedidos|envios|pacotes)/i), func = q.match(/(\d{1,3})\s*(funcion|pessoa|embalador)/i);
@@ -317,41 +336,72 @@ function calculosDaPergunta(q, a) {
     teorica_8h: a.equipe.capacidade_teorica_8h != null ? a.equipe.capacidade_teorica_8h * n : null }; }
   return c;
 }
-function respostaSemIa(a, calc, q = '') {
+const nb = (v) => String(v).replace('.', ',');
+const brl = (v) => (Number(v) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+function respostaSemIa(a, calc, q = '', f = null) {
   const e = a.equipe, d = a.dia.split('-').reverse().join('/');
-  if (!e.pedidos) return `Não há embalagens registradas em ${d}.`;
-  const partes = [`Em ${d} foram embalados ${e.pedidos} pedido(s) em ${e.envios} envio(s), por ${e.embaladores} embalador(es).`,
-    e.tempo_medio_min != null ? `Tempo médio de ${String(e.tempo_medio_min).replace('.', ',')} min por pedido.` : '',
-    e.pedidos_por_hora_pessoa != null ? `Ritmo real: ${String(e.pedidos_por_hora_pessoa).replace('.', ',')} pedidos por hora por pessoa → cerca de ${e.capacidade_operacional_8h_pessoa} pedidos em 8 h (estimativa realista).` : '',
-    e.capacidade_teorica_8h != null ? `Teto teórico (só tempo de embalar): ${e.capacidade_teorica_8h} pedidos em 8 h.` : ''];
+  const partes = [];
+  if (f) {
+    partes.push(f.alerta ? `⚠️ ${f.alerta}` : '');
+    partes.push(f.pendentes ? `Hoje faltam ${f.pendentes} pedido(s) para bipar.${f.termina_as ? ` Com ${f.pessoas} pessoa(s) no ritmo de ${nb(f.ritmo_pessoa_hora)} pedidos/hora (${f.ritmo_de}), termina por volta das ${f.termina_as}.` : ''}` : 'Hoje não há pedidos faltando bipar.');
+  }
+  if (!e.pedidos && !f) return `Não há embalagens registradas em ${d}.`;
+  if (e.pedidos && (!f || !RE_FILA.test(q) || /ontem|tempo m[eé]dio|produtiv|capacidade|8 ?h|funcion/i.test(q))) {
+    partes.push(`Em ${d} foram embalados ${e.pedidos} pedido(s) em ${e.envios} envio(s), por ${e.embaladores} embalador(es).`,
+      e.tempo_medio_min != null ? `Tempo médio de ${nb(e.tempo_medio_min)} min por pedido.` : '',
+      e.pedidos_por_hora_pessoa != null ? `Ritmo real: ${nb(e.pedidos_por_hora_pessoa)} pedidos por hora por pessoa → cerca de ${e.capacidade_operacional_8h_pessoa} pedidos em 8 h (estimativa realista).` : '',
+      e.capacidade_teorica_8h != null ? `Teto teórico (só tempo de embalar): ${e.capacidade_teorica_8h} pedidos em 8 h.` : '');
+  }
   if (calc.pessoas_para && calc.pessoas_para.pela_operacional) partes.push(`Para ${calc.pessoas_para.meta} pedidos/dia: ${calc.pessoas_para.pela_operacional} pessoa(s).`);
   if (calc.capacidade_de_n_pessoas && calc.capacidade_de_n_pessoas.operacional_8h != null) partes.push(`${calc.capacidade_de_n_pessoas.funcionarios} pessoa(s): ~${calc.capacidade_de_n_pessoas.operacional_8h} pedidos em 8 h.`);
   const rank = a.embaladores.filter((p) => p.pedidos_por_hora != null).sort((x, y) => y.pedidos_por_hora - x.pedidos_por_hora);
-  if (/quem|qual funcion|qual embalador|maior|melhor|mais r[aá]pid|ranking/i.test(q) && rank.length) partes.push(`Mais produtivo: ${rank.map((p) => `${p.quem} ${String(p.pedidos_por_hora).replace('.', ',')} pedidos/hora (${String(p.tempo_medio_min).replace('.', ',')} min/pedido)`).join(' · ')}.`);
-  if (a.tendencia) partes.push(`Tendência: ${a.tendencia.direcao} (${a.tendencia.pedidos_por_hora_anterior} → ${a.tendencia.pedidos_por_hora_recente} pedidos/hora por pessoa).`);
+  if (/quem|qual funcion|qual embalador|maior|melhor|mais r[aá]pid|ranking/i.test(q) && rank.length) partes.push(`Mais produtivo: ${rank.map((p) => `${p.quem} ${nb(p.pedidos_por_hora)} pedidos/hora (${nb(p.tempo_medio_min)} min/pedido)`).join(' · ')}.`);
+  if (a.tendencia && /melhor|pior|tend/i.test(q)) partes.push(`Tendência: ${a.tendencia.direcao} (${a.tendencia.pedidos_por_hora_anterior} → ${a.tendencia.pedidos_por_hora_recente} pedidos/hora por pessoa).`);
   return partes.filter(Boolean).join(' ');
+}
+function respostaVendasSemIa(v) {
+  const d = v.dia.split('-').reverse().join('/'), c = v.comparado_com.split('-').reverse().join('/');
+  const sinal = (x) => (x == null ? '' : ` (${x > 0 ? '+' : ''}${nb(x)}%)`);
+  const quedas = v.lojas.filter((l) => l.diferenca_dia < 0).sort((p, q) => p.diferenca_dia - q.diferenca_dia).slice(0, 3);
+  return [`${v.parcial_ate ? `Hoje até ${v.parcial_ate}` : `Em ${d}`}: ${brl(v.total.faturamento)} em ${v.total.pedidos} pedido(s), ticket médio ${v.total.ticket_medio != null ? brl(v.total.ticket_medio) : '—'}.`,
+    `No mesmo dia da semana passada (${c}${v.parcial_ate ? ', até a mesma hora' : ''}): ${brl(v.semana_passada.faturamento)}${sinal(v.variacao_pct)}.`,
+    `Últimos 7 dias: ${brl(v.ultimos_7.faturamento)} × ${brl(v.anteriores_7.faturamento)} nos 7 anteriores${sinal(v.variacao_7d_pct)}.`,
+    quedas.length ? `Lojas que caíram no dia: ${quedas.map((l) => `${l.loja} ${brl(l.diferenca_dia)}${sinal(l.variacao_dia_pct)}`).join(' · ')}.` : 'Nenhuma loja caiu no dia.'].join(' ');
 }
 router.post('/perguntar', async (req, res) => {
   try {
     const q = String((req.body && req.body.pergunta) || '').trim().slice(0, 500);
     if (q.length < 3) return res.status(400).json({ error: 'Escreva a pergunta.' });
-    if (!RE_EMBALAGEM.test(q)) {
-      return res.json({ habilidade: null, resposta: 'Por enquanto eu respondo sobre a produtividade da embalagem (pedidos embalados, tempo médio, capacidade por pessoa, quantas pessoas preciso, quem rende mais e se está melhorando). Os outros assuntos estão nos avisos abaixo.' });
+    const hab = habilidadeDa(q);
+    if (!hab) return res.json({ habilidade: null, resposta: 'Por enquanto eu respondo sobre vendas (quanto vendi, comparado à semana passada, qual loja caiu) e sobre a embalagem (pedidos embalados, tempo médio, capacidade, quantas pessoas preciso, fila de hoje e horário de corte). Os outros assuntos estão nos avisos abaixo.' });
+    const llm = require('../ai/llm');
+    const pedirIa = async (system, payload, feature) => {
+      if (!llm.isConfigured()) return null;
+      try { const r = await llm.completeJson({ system, user: JSON.stringify(payload), maxTokens: 900, feature }); return r && r.resposta ? r : null; }
+      catch (e) { console.error('[assistente] perguntar IA', e.message); return null; }   // sem IA → resposta pelos números
+    };
+    if (hab === 'vendas') {
+      const hoje = /\bhoje\b|agora|at[eé] agora/i.test(q);
+      const v = await cached(`assistente:vendas:${hoje ? 'hoje' : 'ontem'}`, hoje ? 120 : 600, () => require('../vendasResumo').analisar({ hoje }));
+      const r = await pedirIa(SYSTEM_VENDAS, { pergunta: q, vendas: { ...v, serie: undefined } }, 'assistente_vendas');
+      return res.json({ habilidade: 'vendas', via: r ? 'ia' : 'numeros', resposta: r ? String(r.resposta) : respostaVendasSemIa(v), destaques: r && Array.isArray(r.destaques) ? r.destaques.slice(0, 6) : null, vendas: v });
     }
     const dia = req.body.dia ? String(req.body.dia).slice(0, 10) : EP.diaPadrao();
-    const a = await cached(`assistente:embalagem:${dia}`, 300, () => EP.analisar(dia));
+    const querFila = RE_FILA.test(q);
+    const [a, f] = await Promise.all([cached(`assistente:embalagem:${dia}`, 300, () => EP.analisar(dia)), querFila ? EP.fila({ pessoas: (q.match(/(\d{1,2})\s*(pessoa|funcion|embalador)/i) || [])[1] }) : null]);
     const calc = calculosDaPergunta(q, a);
-    const llm = require('../ai/llm');
-    let resposta = respostaSemIa(a, calc, q), destaques = null, via = 'numeros';
-    if (llm.isConfigured()) {
-      try {
-        const dados = { ...a, serie: a.serie.slice(-14) };   // 14 dias bastam para a conversa (tendência já calculada)
-        const r = await llm.completeJson({ system: SYSTEM_PERGUNTA, user: JSON.stringify({ pergunta: q, dados, calculos: calc }), maxTokens: 900, feature: 'assistente_embalagem' });
-        if (r && r.resposta) { resposta = String(r.resposta); destaques = Array.isArray(r.destaques) ? r.destaques.slice(0, 6) : null; via = 'ia'; }
-      } catch (e) { console.error('[assistente] perguntar IA', e.message); }   // sem IA → fica a resposta pelos números
-    }
-    res.json({ habilidade: 'embalagem', via, resposta, destaques, calculos: calc, analise: a });
+    const r = await pedirIa(SYSTEM_PERGUNTA, { pergunta: q, dados: { ...a, serie: a.serie.slice(-14) }, calculos: calc, fila: f }, 'assistente_embalagem');
+    res.json({ habilidade: 'embalagem', via: r ? 'ia' : 'numeros', resposta: r ? String(r.resposta) : respostaSemIa(a, calc, q, f), destaques: r && Array.isArray(r.destaques) ? r.destaques.slice(0, 6) : null, calculos: calc, analise: a, fila: f });
   } catch (e) { console.error('[assistente] perguntar', e.message); res.status(e.status || 500).json({ error: e.message }); }
+});
+
+router.get('/fila', async (req, res) => {
+  try { res.json(await EP.fila({ pessoas: req.query.pessoas })); }
+  catch (e) { console.error('[assistente] fila', e.message); res.status(500).json({ error: e.message }); }
+});
+router.get('/vendas', async (req, res) => {
+  try { const hoje = req.query.hoje === '1'; res.json(await cached(`assistente:vendas:${hoje ? 'hoje' : 'ontem'}`, hoje ? 120 : 600, () => require('../vendasResumo').analisar({ hoje }))); }
+  catch (e) { console.error('[assistente] vendas', e.message); res.status(500).json({ error: e.message }); }
 });
 
 module.exports = router;

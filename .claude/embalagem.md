@@ -435,3 +435,5 @@ Usa o mesmo `devolucao_comprador`. A regra saiu de `checkDevolucaoComprador` par
 - "Produto embalado com sucesso." seguido de `FRASE_REINCIDENTE_FIM`.
 
 Funciona com a voz ligada. Os bipes tocam sempre.
+
+**Refatoração (12/12/2026)**: a consulta da Auditoria saiu de dentro da rota para `listarAuditoria(q)` em `routes/embalagem.js` (exportada como `require('./routes/embalagem').listarAuditoria`) — mesma SQL, mesmos filtros e mesmo JSON; a rota `GET /auditoria` só chama a função. Reusada pela Central do Assistente (fila de hoje × capacidade, ver `assistente.md`).

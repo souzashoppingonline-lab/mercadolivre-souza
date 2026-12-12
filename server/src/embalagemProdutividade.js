@@ -129,4 +129,55 @@ function pessoasPara(meta, a) {
   return { meta, pela_operacional: op ? Math.ceil(meta / op) : null, pela_teorica: te ? Math.ceil(meta / te) : null };
 }
 
-module.exports = { analisar, diaPadrao, pessoasPara, PAUSA_MIN, JORNADA_MIN };
+// ── Fila de hoje × capacidade ──
+// Pendentes = lista da Auditoria (o que precisa sair e ainda não foi bipado — listarAuditoria, fonte única).
+// Ritmo = pedidos/hora por pessoa de HOJE se já houver ≥ 30 min de trabalho; senão o do dia de referência (diaPadrao).
+// Horário de corte = orders.sla_cutoff (prazo de despacho do ML; pode faltar — aí só mostra o horário de término).
+const hhmm = (ms) => new Date(ms).toLocaleTimeString('pt-BR', { timeZone: TZ, hour: '2-digit', minute: '2-digit' });
+async function fila({ pessoas } = {}) {
+  const { listarAuditoria } = require('./routes/embalagem');
+  const hoje = hojeSP(), agora = Date.now();
+  const [aud, aHoje, aRef] = await Promise.all([listarAuditoria({ only_missing: true }), analisar(hoje), analisar(diaPadrao(hoje))]);
+  const pend = aud.items.filter((r) => !r.bipado);
+  const usaHoje = aHoje.equipe.pedidos_por_hora_pessoa != null;
+  const ritmo = usaHoje ? aHoje.equipe.pedidos_por_hora_pessoa : aRef.equipe.pedidos_por_hora_pessoa;
+  // quem está embalando agora: bipou nos últimos 60 min
+  const ativos = aHoje.embaladores.filter((p) => agora - new Date(p.fim).getTime() < 60 * 60000).length;
+  const n = Math.max(1, Math.min(20, parseInt(pessoas, 10) || ativos || 1));
+  // cortes de hoje (ou já vencidos) — agrupados por horário
+  const cortes = new Map();
+  let vencidos = 0, semCorte = 0;
+  for (const r of pend) {
+    if (!r.sla_cutoff) { semCorte++; continue; }
+    const t = new Date(r.sla_cutoff).getTime();
+    if (t < agora) { vencidos++; continue; }
+    if (new Date(t).toLocaleDateString('en-CA', { timeZone: TZ }) !== hoje) continue;   // corte de outro dia não entra na conta de hoje
+    cortes.set(t, (cortes.get(t) || 0) + 1);
+  }
+  const ord = [...cortes.entries()].sort((a, b) => a[0] - b[0]);
+  // para cada corte: pedidos que precisam sair até ele (acumulado, incluindo os vencidos) × horas até lá
+  let acum = vencidos;
+  const porCorte = ord.map(([t, q]) => {
+    acum += q;
+    const horas = (t - agora) / 36e5, cabe = ritmo ? Math.floor(ritmo * n * horas) : null;
+    return { horario: hhmm(t), pedidos_ate: acum, horas_ate: r1(horas), cabe_com_n: cabe, da_tempo: cabe == null ? null : cabe >= acum,
+      pessoas_necessarias: ritmo && horas > 0 ? Math.ceil(acum / (ritmo * horas)) : null };
+  });
+  const termino = (k) => (ritmo && pend.length ? hhmm(agora + (pend.length / (ritmo * k)) * 36e5) : null);
+  const projecao = [1, 2, 3, 4, 5].map((k) => ({ pessoas: k, termina_as: termino(k), horas: ritmo ? r1(pend.length / (ritmo * k)) : null }));
+  const falha = porCorte.find((c) => c.da_tempo === false);
+  const avisos = [];
+  if (!ritmo) avisos.push('Sem ritmo medido (nenhum dia recente com 30 min ou mais de embalagem) — não dá para estimar o término.');
+  if (vencidos) avisos.push(`${vencidos} pedido(s) já passaram do horário de corte e ainda não foram bipados.`);
+  if (semCorte) avisos.push(`${semCorte} pedido(s) sem horário de corte registrado — entram só no total.`);
+  return {
+    agora: hhmm(agora), hoje, pendentes: pend.length, pessoas: n, embalando_agora: ativos,
+    ritmo_pessoa_hora: ritmo, ritmo_de: usaHoje ? `hoje (${hoje.split('-').reverse().join('/')})` : `${aRef.dia.split('-').reverse().join('/')} (dia de referência)`,
+    termina_as: termino(n), projecao, por_corte: porCorte, vencidos, sem_corte: semCorte,
+    alerta: falha ? `Com ${n} pessoa(s) não dá tempo para o corte das ${falha.horario}: precisam sair ${falha.pedidos_ate} pedidos e cabem ~${falha.cabe_com_n}. Precisa de ${falha.pessoas_necessarias} pessoa(s).` : null,
+    por_logistica: aud.resumo.por_logistica, avisos,
+    metodo: 'Pendentes = lista da Auditoria (precisa sair e não foi bipado). Término = agora + pendentes ÷ (pedidos/hora por pessoa × pessoas). O ritmo já desconta as pausas medidas; pausas novas (almoço) atrasam o término.',
+  };
+}
+
+module.exports = { analisar, diaPadrao, pessoasPara, fila, PAUSA_MIN, JORNADA_MIN };

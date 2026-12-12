@@ -366,7 +366,22 @@ async function cardEmbalagem() {
   }];
 }
 
-const FONTES = { resumo: cardResumo, embalagem: cardEmbalagem, perguntas: cardPerguntas, estoque: cardEstoque, pedidos: cardsPedidos, fornecedor: cardsFornecedor, resultado: cardResultado, movimento: cardsMovimento, catalogo: cardCatalogo,
+// Fila de hoje × capacidade (aparece enquanto houver pedido faltando bipar).
+async function cardFila() {
+  const f = await require('./embalagemProdutividade').fila();
+  if (!f.pendentes) return [];
+  return [{
+    id: `fila:${f.hoje}`, tipo: 'embalagem', prioridade: f.alerta || f.vencidos ? 'alta' : 'media',
+    titulo: `Faltam ${f.pendentes} pedido(s) para bipar hoje${f.termina_as ? ` — com ${f.pessoas} pessoa(s) termina ~${f.termina_as}` : ''}`,
+    texto: f.alerta || (f.ritmo_pessoa_hora ? `Ritmo de ${String(f.ritmo_pessoa_hora).replace('.', ',')} pedidos/hora por pessoa (${f.ritmo_de}).` : 'Sem ritmo medido para estimar o término.'),
+    numeros: [{ rot: 'faltam bipar', val: f.pendentes }, { rot: 'embalando agora', val: f.embalando_agora }, { rot: 'termina (estimado)', val: f.termina_as || '—' }, ...(f.vencidos ? [{ rot: 'corte vencido', val: f.vencidos }] : [])],
+    itens: [...f.projecao.map((p) => ({ nome: `${p.pessoas} pessoa(s)`, det: p.termina_as ? `termina ~${p.termina_as} (${String(p.horas).replace('.', ',')} h de trabalho)` : 'sem ritmo' })),
+      ...f.por_corte.map((c) => ({ nome: `Corte ${c.horario}`, nivel: c.da_tempo === false ? 'alta' : '', det: `${c.pedidos_ate} pedido(s) até lá · ${c.da_tempo == null ? '—' : c.da_tempo ? `dá tempo com ${f.pessoas}` : `não dá com ${f.pessoas} — precisa de ${c.pessoas_necessarias}`}` }))],
+    fila_embalagem: true, link: { href: 'embalagem.html', rot: 'Abrir Embalagem' }, assinatura: assinar([f.pendentes, f.alerta]),
+  }];
+}
+
+const FONTES = { resumo: cardResumo, fila: cardFila, embalagem: cardEmbalagem, perguntas: cardPerguntas, estoque: cardEstoque, pedidos: cardsPedidos, fornecedor: cardsFornecedor, resultado: cardResultado, movimento: cardsMovimento, catalogo: cardCatalogo,
   conversao: cardsConversao, promocao: cardPromocao, ads: cardAds, qualidade: cardQualidade, financeiro: cardFinanceiro };
 const ORDEM = { alta: 0, media: 1, info: 2 };
 

@@ -250,13 +250,13 @@ async function cardsFornecedor() {
   if (!items.length) return [];
   const ids = items.map((i) => i.ml_id);
   const [{ rows: liga }, { rows: custo }, { rows: jaPedidos }] = await Promise.all([
-    pool.query(`SELECT fi.item_id, f.id, f.nome, f.email, f.contato, f.prazo_dias FROM fornecedor_itens fi JOIN fornecedores f ON f.id = fi.fornecedor_id WHERE fi.item_id = ANY($1)`, [ids]),
+    pool.query(`SELECT fi.item_id, fi.ordem, f.id, f.nome, f.email, f.contato, f.telefone, f.prazo_dias FROM fornecedor_itens fi JOIN fornecedores f ON f.id = fi.fornecedor_id WHERE fi.item_id = ANY($1)`, [ids]),
     pool.query(`SELECT ml_id, cost FROM items WHERE ml_id = ANY($1)`, [ids]),
     // fase 4: produto que já está num pedido em aberto não entra de novo no pedido sugerido
     pool.query(`SELECT DISTINCT x->>'item_id' AS item_id FROM pedidos_compra p, jsonb_array_elements(p.itens) x WHERE p.status IN ('enviado', 'confirmado', 'chegou') AND x->>'item_id' = ANY($1)`, [ids]),
   ]);
   const pedido = new Set(jaPedidos.map((r) => r.item_id));
-  const forn = new Map(liga.map((r) => [r.item_id, r])), cst = new Map(custo.map((r) => [r.ml_id, n(r.cost)]));
+  const forn = new Map(liga.filter((r) => r.ordem === 1).map((r) => [r.item_id, r])), alt = new Map(liga.filter((r) => r.ordem === 2).map((r) => [r.item_id, r])), cst = new Map(custo.map((r) => [r.ml_id, n(r.cost)]));
   const grupos = new Map(), sem = [];
   for (const it of items) {
     if (!(n(it.sugestao_compra) > 0) || pedido.has(it.ml_id)) continue;
@@ -274,8 +274,11 @@ async function cardsFornecedor() {
       id: `fornecedor:${f.id}`, tipo: 'fornecedor', prioridade: itens.some((it) => it.dias_restantes < 3) ? 'alta' : 'media',
       titulo: `Pedido para ${f.nome}: ${itens.length} produto(s) acabando`, texto: `${itens.reduce((s, it) => s + n(it.sugestao_compra), 0)} un. sugeridas${total ? ` · ~${brl(total)} pelo último custo` : ''}${f.prazo_dias ? ` · prazo de entrega ${f.prazo_dias} dia(s)` : ''}.`,
       numeros: [{ rot: 'produtos', val: itens.length }, { rot: 'un. sugeridas', val: itens.reduce((s, it) => s + n(it.sugestao_compra), 0) }, ...(total ? [{ rot: 'valor estimado', val: brl(total) }] : [])],
-      itens: itens.map((it) => ({ nome: it.title, item_id: it.ml_id, nivel: it.dias_restantes < 3 ? 'alta' : 'media', det: `${it.loja} · estoque ${it.stock} · ${it.dias_restantes} dia(s) · pedir ${it.sugestao_compra} un.` })),
-      pedido: { fornecedor_id: f.id, fornecedor_nome: f.nome, itens: itens.map((it) => ({ item_id: it.ml_id, titulo: it.title, qtd: it.sugestao_compra })), email: f.email || '', assunto: `Pedido — ${new Date().toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })}`, corpo },
+      itens: itens.map((it) => { const a2 = alt.get(it.ml_id);
+        return { nome: it.title, item_id: it.ml_id, nivel: it.dias_restantes < 3 ? 'alta' : 'media', segundo_fornecedor: a2 ? a2.id : null, fornecedor_principal: f.id,
+          alternativo: a2 ? { nome: a2.nome, telefone: a2.telefone || null, email: a2.email || null } : null,
+          det: `${it.loja} · estoque ${it.stock} · ${it.dias_restantes} dia(s) · pedir ${it.sugestao_compra} un.` }; }),
+      pedido: { telefone: f.telefone || '', fornecedor_id: f.id, fornecedor_nome: f.nome, itens: itens.map((it) => ({ item_id: it.ml_id, titulo: it.title, qtd: it.sugestao_compra })), email: f.email || '', assunto: `Pedido — ${new Date().toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })}`, corpo },
       link: { href: 'reposicao.html', rot: 'Abrir reposição' }, assinatura: assinar(itens.map((it) => [it.ml_id, it.sugestao_compra])),
     });
   }
@@ -284,7 +287,7 @@ async function cardsFornecedor() {
       id: 'fornecedor:sem', tipo: 'fornecedor', prioridade: 'info', titulo: `${sem.length} produto(s) acabando sem fornecedor ligado`,
       texto: 'Ligue cada produto ao fornecedor (uma vez só) para o assistente montar o pedido por e-mail.',
       numeros: [{ rot: 'sem fornecedor', val: sem.length }],
-      itens: sem.slice(0, 15).map((it) => ({ nome: it.title, item_id: it.ml_id, ligar_fornecedor: true, det: `${it.loja} · ${it.dias_restantes} dia(s) · pedir ${it.sugestao_compra} un.` })),
+      itens: sem.slice(0, 15).map((it) => ({ nome: it.title, item_id: it.ml_id, ligar_fornecedor: true, segundo_fornecedor: alt.has(it.ml_id) ? alt.get(it.ml_id).id : null, det: `${it.loja} · ${it.dias_restantes} dia(s) · pedir ${it.sugestao_compra} un.` })),
       link: null, assinatura: assinar(sem.map((it) => it.ml_id)),
     });
   }

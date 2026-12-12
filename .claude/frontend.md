@@ -381,3 +381,6 @@ No painel da campanha, cada bloco de indicador (menos TACOS) é clicável e abre
 
 ## Central do Assistente (v160, 12/12/2026)
 `pages/central-assistente.html`, no menu do módulo Inteligência de Negócio (`js/layout-bi.js`, logo abaixo do Painel Estratégico). Detalhes em `assistente.md`.
+
+## Exportar "Ruptura iminente" em Excel e PDF (12/12/2026)
+`js/rupturaExport.js` (`RupturaExport.excel(R, botão)` / `RupturaExport.pdf(R)`, R = `{dias, items, em}` de `GET /api/alertas/ruptura`) — fonte única usada na **Reposição de Estoque** (botões no cabeçalho do card "Ruptura iminente", exporta o que está na tela com o filtro de dias) e na **Central do Assistente** (aviso de estoque: exporta a lista completa de 7 dias, não só os 8 do card). Excel (SheetJS, mesmo CDN da ADS): números de verdade, filtro, total, colunas em branco "Qtd pedida" e "Obs." para o analista. PDF: página A4 deitada que já chama a impressão ("Salvar como PDF"), com resumo, cores de urgência e as mesmas colunas em branco.

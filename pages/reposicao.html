@@ -76,6 +76,15 @@
     <div id="app-topbar"></div>
     <div class="content-area">
 
+      <style>
+        .rup-exp { display:flex; gap:6px; margin-left:12px; }
+        .rup-btn { border:1px solid var(--border); background:var(--bg-card); color:var(--text-main); border-radius:8px; padding:6px 12px; font-size:12.5px; font-weight:700; cursor:pointer; min-height:32px;
+          transition:transform var(--ux-t-botao,140ms) var(--ux-saida,ease-out), border-color var(--ux-t-hover,150ms) var(--ux-saida,ease-out); }
+        .rup-btn:hover { border-color:var(--primary); } .rup-btn:active { transform:scale(.97); } .rup-btn:focus-visible { outline:2px solid #635bff; outline-offset:2px; }
+        .rup-btn:disabled { opacity:.55; cursor:progress; }
+        @media (pointer:coarse) { .rup-btn { min-height:44px; } }
+        @media (prefers-reduced-motion: reduce) { .rup-btn { transition:none; } }
+      </style>
       <!-- Ruptura iminente: vende bem e vai acabar (dias_restantes) -->
       <div class="card" id="rupturaCard" style="margin-bottom:18px;border-left:3px solid #e74c3c;display:none">
         <div class="card-header">
@@ -87,6 +96,10 @@
               <option value="10">10 dias</option><option value="15">15 dias</option>
             </select> de estoque
           </label>
+          <div class="rup-exp">
+            <button type="button" class="rup-btn ss-press" id="rupXls" title="Baixar a lista em Excel (.xlsx) — números de verdade, dá para somar e editar"><i class="fas fa-file-excel" style="color:#3fb950"></i> Excel</button>
+            <button type="button" class="rup-btn ss-press" id="rupPdf" title="Abrir para imprimir ou salvar em PDF e mandar para o analista"><i class="fas fa-file-pdf" style="color:#f85149"></i> PDF / Imprimir</button>
+          </div>
         </div>
         <div class="table-responsive">
           <table class="data-table">
@@ -176,8 +189,10 @@
     </div>
   </main>
 </div>
+<script src="../js/toast.js"></script>
 <script src="../js/db.js"></script>
 <script src="../js/tableExport.js"></script>
+<script src="../js/rupturaExport.js"></script>
 <script src="../js/websocket.js"></script>
 <script src="../js/layout.js"></script>
 <script src="../js/sidebar.js"></script>
@@ -344,6 +359,7 @@ async function loadRuptura() {
   const body = document.getElementById('rupturaBody');
   const d = await DB.getRupturaEstoque({ dias });
   const items = (d && d.items) || [];
+  RUP = { dias, items, em: new Date() };
   if (!items.length) { card.style.display = 'none'; return; }
   card.style.display = 'block';
   body.innerHTML = items.map(it => {
@@ -360,6 +376,14 @@ async function loadRuptura() {
   }).join('');
 }
 document.getElementById('rupturaDias').addEventListener('change', loadRuptura);
+
+// ── Exportar a Ruptura iminente (pedido do usuário: imprimir e mandar para o analista) ──
+// Excel: números de verdade + colunas em branco "Qtd pedida" e "Obs." para o analista preencher.
+// PDF: abre a página de impressão (A4) — o navegador imprime ou "Salvar como PDF". Mesmos dados da tela.
+// Exportar (Excel / PDF) — js/rupturaExport.js (mesmo código da Central do Assistente).
+let RUP = null;
+document.getElementById('rupXls').addEventListener('click', e => RupturaExport.excel(RUP, e.currentTarget));
+document.getElementById('rupPdf').addEventListener('click', () => RupturaExport.pdf(RUP));
 
 WS.on('stock_alert', load);
 WS.on('stock_alert', loadRuptura);

@@ -156,7 +156,7 @@
 <script>
 // Central do Assistente (v160, fase 1) — lê /api/assistente (banco). Nada aqui chama o Mercado Livre.
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const TIPOS = { resumo: ['☀️', 'Rotina'], embalagem: ['📦', 'Embalagem'], perguntas: ['💬', 'Atendimento'], estoque: ['📦', 'Estoque'], pedidos: ['🚚', 'Pedidos'], fornecedor: ['🧾', 'Compras'], resultado: ['🧪', 'Funcionou?'], movimento: ['📈', 'Vendas'], catalogo: ['🏆', 'Catálogo'],
+const TIPOS = { resumo: ['☀️', 'Rotina'], embalagem: ['📦', 'Embalagem'], fila: ['⏱️', 'Fila de hoje'], perguntas: ['💬', 'Atendimento'], estoque: ['📦', 'Estoque'], pedidos: ['🚚', 'Pedidos'], fornecedor: ['🧾', 'Compras'], resultado: ['🧪', 'Funcionou?'], movimento: ['📈', 'Vendas'], catalogo: ['🏆', 'Catálogo'],
   conversao: ['🎯', 'Conversão'], promocao: ['🏷️', 'Promoções'], ads: ['📣', 'ADS'], qualidade: ['⭐', 'Anúncios'], financeiro: ['🏦', 'Financeiro'] };
 const PRIO = { alta: 'Urgente', media: 'Atenção', info: 'Para saber' };
 let DADOS = null, FILTRO = '', primeira = true;
@@ -435,7 +435,8 @@ async function carregarResultados() {
       <td>${t.melhorou} (${Math.round(t.melhorou * 100 / t.total)}%)</td><td>${t.piorou}</td><td class="${t.media_delta_vendas_pct > 0 ? 'up' : t.media_delta_vendas_pct < 0 ? 'dn' : ''}">${t.media_delta_vendas_pct > 0 ? '+' : ''}${t.media_delta_vendas_pct}%</td></tr>`).join('')}</tbody></table>`;
 }
 // ── Habilidade: produtividade da embalagem — pergunta à IA (só os números do banco) + painel com gráficos ──
-const SUGESTOES = ['Quantos pedidos foram embalados ontem?', 'Qual foi o tempo médio por pedido?', 'Quantos pedidos uma pessoa consegue embalar em 8 horas?',
+const SUGESTOES = ['Quanto vendi ontem?', 'Comparado à semana passada?', 'Qual loja caiu?', 'Quanto vendi hoje até agora?', 'Quantos pedidos faltam embalar hoje e que horas termina?', 'Vai dar tempo antes do horário de corte?',
+  'Quantos pedidos foram embalados ontem?', 'Qual foi o tempo médio por pedido?', 'Quantos pedidos uma pessoa consegue embalar em 8 horas?',
   'Qual é a capacidade de embalagem de 2 funcionários?', 'Quantos funcionários preciso para embalar 200 pedidos por dia?', 'Qual funcionário apresenta maior produtividade?', 'Nossa produtividade está melhorando ou piorando?'];
 document.getElementById('askSug').innerHTML = SUGESTOES.map(q => `<button type="button" class="ss-press" data-q="${esc(q)}">${esc(q)}</button>`).join('');
 document.getElementById('askSug').addEventListener('click', e => { const b = e.target.closest('[data-q]'); if (!b) return; document.getElementById('askQ').value = b.dataset.q; perguntar(); });
@@ -452,10 +453,29 @@ async function perguntar() {
   const a = r.analise;
   box.innerHTML = `<div>${esc(r.resposta)}</div>
     ${(r.destaques || []).length ? `<div class="as-dest">${r.destaques.map(d => `<div><b>${esc(d.valor)}</b><span>${esc(d.rotulo)}</span></div>`).join('')}</div>` : ''}
+    ${r.vendas ? vendasTabela(r.vendas) : ''}${r.fila ? filaTabela(r.fila) : ''}
     ${a ? `<div class="as-rsb" style="margin-top:8px"><button type="button" class="as-btn ss-press" id="askVer">📊 Ver análise completa de ${a.dia.split('-').reverse().join('/')}</button></div>` : ''}
     <div class="via">${r.via === 'ia' ? '🧠 Resposta da IA usando só os números do banco.' : r.habilidade ? '🔢 Resposta montada direto dos números (IA não configurada ou indisponível).' : ''}</div>`;
   Motion.aplicar(box, 'ss-pop');
   const v = document.getElementById('askVer'); if (v) v.onclick = () => abrirEmbalagem(a.dia);
+}
+const BRLx = v => (Number(v) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const varTxt = v => v == null ? '—' : `<span class="${v > 0 ? 'up' : v < 0 ? 'dn' : ''}">${v > 0 ? '▲' : v < 0 ? '▼' : '='} ${String(Math.abs(v)).replace('.', ',')}%</span>`;
+function vendasTabela(v) {
+  const d = v.dia.split('-').reverse().join('/'), c = v.comparado_com.split('-').reverse().join('/');
+  return `<div class="em-sec">Por loja — ${v.parcial_ate ? 'hoje até ' + v.parcial_ate : d} × ${c}${v.parcial_ate ? ' (mesma hora)' : ''}</div>
+    <table class="em-t ss-linhas"><thead><tr><th>Loja</th><th class="n">${v.parcial_ate ? 'Hoje' : d}</th><th class="n">Semana passada</th><th class="n">Dia</th><th class="n">7 dias</th><th class="n">7d × 7d</th></tr></thead><tbody>
+    ${v.lojas.map(l => `<tr><td>${esc(l.loja)}</td><td class="n"><b>${BRLx(l.dia.faturamento)}</b><br><small class="as-txt">${l.dia.pedidos} ped.</small></td><td class="n">${BRLx(l.semana_passada.faturamento)}</td><td class="n">${varTxt(l.variacao_dia_pct)}</td><td class="n">${BRLx(l.ultimos_7.faturamento)}</td><td class="n">${varTxt(l.variacao_7d_pct)}</td></tr>`).join('')}
+    <tr><td><b>Total</b></td><td class="n"><b>${BRLx(v.total.faturamento)}</b></td><td class="n">${BRLx(v.semana_passada.faturamento)}</td><td class="n">${varTxt(v.variacao_pct)}</td><td class="n">${BRLx(v.ultimos_7.faturamento)}</td><td class="n">${varTxt(v.variacao_7d_pct)}</td></tr></tbody></table>`;
+}
+function filaTabela(f) {
+  return `<div class="em-sec">Fila de hoje — ${f.pendentes} pedido(s) faltando bipar · agora ${esc(f.agora)}</div>
+    ${f.alerta ? `<div class="as-av ruim">⚠️ ${esc(f.alerta)}</div>` : ''}${(f.avisos || []).map(t => `<div class="as-av">${esc(t)}</div>`).join('')}
+    <table class="em-t ss-linhas"><thead><tr><th>Pessoas</th><th class="n">Termina às</th><th class="n">Horas de trabalho</th></tr></thead><tbody>
+    ${f.projecao.map(p => `<tr${p.pessoas === f.pessoas ? ' style="font-weight:800"' : ''}><td>${p.pessoas}${p.pessoas === f.pessoas ? ' (agora)' : ''}</td><td class="n">${p.termina_as || '—'}</td><td class="n">${p.horas != null ? String(p.horas).replace('.', ',') + ' h' : '—'}</td></tr>`).join('')}</tbody></table>
+    ${f.por_corte.length ? `<table class="em-t ss-linhas" style="margin-top:8px"><thead><tr><th>Corte</th><th class="n">Precisam sair até lá</th><th class="n">Dá tempo com ${f.pessoas}?</th><th class="n">Pessoas necessárias</th></tr></thead><tbody>
+      ${f.por_corte.map(c => `<tr><td>${esc(c.horario)}</td><td class="n">${c.pedidos_ate}</td><td class="n">${c.da_tempo == null ? '—' : c.da_tempo ? '<span class="up">✓ sim</span>' : '<span class="dn">✕ não</span>'}</td><td class="n">${c.pessoas_necessarias ?? '—'}</td></tr>`).join('')}</tbody></table>` : ''}
+    <div class="as-txt" style="margin-top:6px">Ritmo de ${String(f.ritmo_pessoa_hora ?? '—').replace('.', ',')} pedidos/hora por pessoa (${esc(f.ritmo_de)}). ${esc(f.metodo)}</div>`;
 }
 let EMB = null;
 async function abrirEmbalagem(dia) {

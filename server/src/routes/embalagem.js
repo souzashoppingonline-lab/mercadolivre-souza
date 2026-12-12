@@ -744,122 +744,128 @@ function mlLogLabel(tipo) {
 // e o que falta. ML: FLEX/Mercado Envios com shipping_status='ready_to_ship'
 // (substatus 'printed' = etiqueta impressa). Shopee: Entrega Rápida/Agência com
 // order_status READY_TO_SHIP/PROCESSED. Ver .claude/embalagem.md.
+// Lista da Auditoria/Expedição — fonte única (rota /auditoria e Central do Assistente: fila de hoje × capacidade).
+// q: { only_printed, only_missing, search, date_from, date_to, days, time_from, time_to } (mesmos nomes da query string).
+async function listarAuditoria(q = {}) {
+  const onlyPrinted = q.only_printed === '1' || q.only_printed === 'true' || q.only_printed === true;
+  const onlyMissing = q.only_missing === '1' || q.only_missing === 'true' || q.only_missing === true;
+  const search = String(q.search || '').trim();
+  const params = [];
+  let filterBlock;
+  if (search) {
+    // Busca direta por pedido / shipping_id / rastreio: ignora status,
+    // logística e período — só quer saber se AQUELE pedido foi bipado.
+    params.push(`%${search}%`);
+    const p = `$${params.length}`;
+    filterBlock = `AND (o.ml_id ILIKE ${p} OR o.shipping_id ILIKE ${p} OR sod.tracking_number ILIKE ${p})`;
+  } else {
+    // Filtro de período pela DATA DA VENDA (date_created, em SP). Aceita
+    // date_from/date_to (personalizado) OU days (últimos N dias). Sem nada = tudo.
+    let dateCond = '';
+    const dFrom = q.date_from, dTo = q.date_to;
+    const days = Number(q.days);
+    if (dFrom || dTo) {
+      if (dFrom) { params.push(dFrom); dateCond += ` AND (o.date_created AT TIME ZONE 'America/Sao_Paulo')::date >= $${params.length}::date`; }
+      if (dTo)   { params.push(dTo);   dateCond += ` AND (o.date_created AT TIME ZONE 'America/Sao_Paulo')::date <= $${params.length}::date`; }
+    } else if (Number.isFinite(days) && days > 0) {
+      params.push(Math.min(days, 365));
+      dateCond = ` AND (o.date_created AT TIME ZONE 'America/Sao_Paulo')::date > (current_date - $${params.length}::int)`;
+    }
+    // Filtro por HORÁRIO do pedido (hora do dia, não a data) — pedido do
+    // usuário, útil pra achar pedidos dentro/fora da janela de corte de
+    // uma transportadora. Formato HH:MM, validado antes de virar parâmetro.
+    const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
+    const tFrom = q.time_from, tTo = q.time_to;
+    if (HHMM.test(tFrom || '') && HHMM.test(tTo || '')) {
+      params.push(tFrom); const pFrom = `$${params.length}`;
+      params.push(tTo);   const pTo = `$${params.length}`;
+      dateCond += ` AND (o.date_created AT TIME ZONE 'America/Sao_Paulo')::time BETWEEN ${pFrom}::time AND ${pTo}::time`;
+    }
+    filterBlock =
+      `AND (
+         (COALESCE(mk.code,'ML') = 'ML'
+           AND lower(COALESCE(o.shipping_type,'')) ~ 'self_service|flex|xd_drop_off|me1|me2|cross_docking'
+           AND o.shipping_status = 'ready_to_ship')
+         OR
+         (mk.code = 'SHOPEE'
+           AND COALESCE(sod.order_status,'') IN ('READY_TO_SHIP','PROCESSED'))
+       )${dateCond}`;
+  }
+  const { rows } = await pool.query(
+    `SELECT o.ml_id AS order_id, o.title, o.quantity, o.buyer_nickname, o.store_id,
+            o.shipping_type, o.shipping_status, o.shipping_substatus, o.shipping_id,
+            o.date_created, o.date_ready_to_ship, o.date_shipped,
+            o.nf_status, o.nf_checked_at, o.sla_cutoff,
+            COALESCE(mk.code,'ML') AS marketplace,
+            s.nickname AS store_nickname,
+            sod.tracking_number AS shopee_tracking,
+            sod.order_status AS shopee_status,
+            sod.raw_data->>'shipping_carrier' AS shopee_carrier,
+            pj.printed_at AS etiqueta_impressa_at,
+            pvv.created_at AS bipado_at,
+            (pvv.created_at IS NOT NULL) AS bipado
+     FROM orders o
+     JOIN stores s ON s.id = o.store_id
+     LEFT JOIN marketplaces mk ON mk.id = s.marketplace_id
+     LEFT JOIN shopee_order_data sod ON sod.order_sn = o.ml_id
+     LEFT JOIN LATERAL (
+       SELECT pj.printed_at FROM print_jobs pj
+       WHERE pj.printed_at IS NOT NULL
+         AND (pj.shipping_id = o.shipping_id OR pj.shipping_id = sod.tracking_number)
+       ORDER BY pj.printed_at DESC LIMIT 1
+     ) pj ON true
+     LEFT JOIN LATERAL (
+       SELECT pv.created_at FROM packing_videos pv
+       WHERE o.ml_id = ANY(pv.order_ids)
+          OR (o.shipping_id IS NOT NULL AND pv.shipping_id = o.shipping_id)
+          OR (sod.tracking_number IS NOT NULL AND pv.shipping_id = sod.tracking_number)
+       ORDER BY pv.created_at DESC LIMIT 1
+     ) pvv ON true
+     WHERE o.status <> 'cancelled'
+       ${filterBlock}
+     ORDER BY bipado ASC, COALESCE(o.date_ready_to_ship, o.date_created) ASC
+     LIMIT 1000`,
+    params
+  );
+  const items = rows.map(r => {
+    const isML = r.marketplace === 'ML';
+    let logistica, printed;
+    if (isML) {
+      logistica = mlLogLabel(r.shipping_type);
+      printed = r.shipping_substatus === 'printed';
+    } else {
+      const c = (r.shopee_carrier || '').toLowerCase();
+      logistica = (c.includes('rápid') || c.includes('rapid')) ? 'Entrega Rápida'
+                : (c.includes('agênc') || c.includes('agenc')) ? 'Agência'
+                : (r.shopee_carrier || 'Shopee');
+      printed = r.shopee_status === 'PROCESSED';
+    }
+    // "Completo" = já bipado E (não é ML, ou nota fiscal já emitida — Shopee
+    // não tem nota automática por aqui, não entra nesse critério). Pedido
+    // do usuário: quem está faltando QUALQUER informação sobe pro topo.
+    const completo = r.bipado && (!isML || r.nf_status === 'emitida');
+    return { ...r, logistica, printed, completo };
+  }).filter(r => (!onlyPrinted || r.printed) && (!onlyMissing || !r.bipado))
+    .sort((a, b) => {
+      if (a.completo !== b.completo) return a.completo ? 1 : -1; // incompletos primeiro
+      const da = a.date_ready_to_ship || a.date_created, db = b.date_ready_to_ship || b.date_created;
+      return new Date(da) - new Date(db);
+    });
+  const total = items.length;
+  const bipados = items.filter(r => r.bipado).length;
+  // Quebra por logística (pra o card de resumo)
+  const porLog = {};
+  for (const r of items) {
+    porLog[r.logistica] = porLog[r.logistica] || { total: 0, bipados: 0 };
+    porLog[r.logistica].total++;
+    if (r.bipado) porLog[r.logistica].bipados++;
+  }
+  return { items, resumo: { total, bipados, faltando: total - bipados, por_logistica: porLog } };
+}
+
 router.get('/auditoria', async (req, res) => {
   try {
-    const onlyPrinted = req.query.only_printed === '1' || req.query.only_printed === 'true';
-    const onlyMissing = req.query.only_missing === '1' || req.query.only_missing === 'true';
-    const search = (req.query.search || '').trim();
-    const params = [];
-    let filterBlock;
-    if (search) {
-      // Busca direta por pedido / shipping_id / rastreio: ignora status,
-      // logística e período — só quer saber se AQUELE pedido foi bipado.
-      params.push(`%${search}%`);
-      const p = `$${params.length}`;
-      filterBlock = `AND (o.ml_id ILIKE ${p} OR o.shipping_id ILIKE ${p} OR sod.tracking_number ILIKE ${p})`;
-    } else {
-      // Filtro de período pela DATA DA VENDA (date_created, em SP). Aceita
-      // date_from/date_to (personalizado) OU days (últimos N dias). Sem nada = tudo.
-      let dateCond = '';
-      const dFrom = req.query.date_from, dTo = req.query.date_to;
-      const days = Number(req.query.days);
-      if (dFrom || dTo) {
-        if (dFrom) { params.push(dFrom); dateCond += ` AND (o.date_created AT TIME ZONE 'America/Sao_Paulo')::date >= $${params.length}::date`; }
-        if (dTo)   { params.push(dTo);   dateCond += ` AND (o.date_created AT TIME ZONE 'America/Sao_Paulo')::date <= $${params.length}::date`; }
-      } else if (Number.isFinite(days) && days > 0) {
-        params.push(Math.min(days, 365));
-        dateCond = ` AND (o.date_created AT TIME ZONE 'America/Sao_Paulo')::date > (current_date - $${params.length}::int)`;
-      }
-      // Filtro por HORÁRIO do pedido (hora do dia, não a data) — pedido do
-      // usuário, útil pra achar pedidos dentro/fora da janela de corte de
-      // uma transportadora. Formato HH:MM, validado antes de virar parâmetro.
-      const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
-      const tFrom = req.query.time_from, tTo = req.query.time_to;
-      if (HHMM.test(tFrom || '') && HHMM.test(tTo || '')) {
-        params.push(tFrom); const pFrom = `$${params.length}`;
-        params.push(tTo);   const pTo = `$${params.length}`;
-        dateCond += ` AND (o.date_created AT TIME ZONE 'America/Sao_Paulo')::time BETWEEN ${pFrom}::time AND ${pTo}::time`;
-      }
-      filterBlock =
-        `AND (
-           (COALESCE(mk.code,'ML') = 'ML'
-             AND lower(COALESCE(o.shipping_type,'')) ~ 'self_service|flex|xd_drop_off|me1|me2|cross_docking'
-             AND o.shipping_status = 'ready_to_ship')
-           OR
-           (mk.code = 'SHOPEE'
-             AND COALESCE(sod.order_status,'') IN ('READY_TO_SHIP','PROCESSED'))
-         )${dateCond}`;
-    }
-    const { rows } = await pool.query(
-      `SELECT o.ml_id AS order_id, o.title, o.quantity, o.buyer_nickname, o.store_id,
-              o.shipping_type, o.shipping_status, o.shipping_substatus, o.shipping_id,
-              o.date_created, o.date_ready_to_ship, o.date_shipped,
-              o.nf_status, o.nf_checked_at, o.sla_cutoff,
-              COALESCE(mk.code,'ML') AS marketplace,
-              s.nickname AS store_nickname,
-              sod.tracking_number AS shopee_tracking,
-              sod.order_status AS shopee_status,
-              sod.raw_data->>'shipping_carrier' AS shopee_carrier,
-              pj.printed_at AS etiqueta_impressa_at,
-              pvv.created_at AS bipado_at,
-              (pvv.created_at IS NOT NULL) AS bipado
-       FROM orders o
-       JOIN stores s ON s.id = o.store_id
-       LEFT JOIN marketplaces mk ON mk.id = s.marketplace_id
-       LEFT JOIN shopee_order_data sod ON sod.order_sn = o.ml_id
-       LEFT JOIN LATERAL (
-         SELECT pj.printed_at FROM print_jobs pj
-         WHERE pj.printed_at IS NOT NULL
-           AND (pj.shipping_id = o.shipping_id OR pj.shipping_id = sod.tracking_number)
-         ORDER BY pj.printed_at DESC LIMIT 1
-       ) pj ON true
-       LEFT JOIN LATERAL (
-         SELECT pv.created_at FROM packing_videos pv
-         WHERE o.ml_id = ANY(pv.order_ids)
-            OR (o.shipping_id IS NOT NULL AND pv.shipping_id = o.shipping_id)
-            OR (sod.tracking_number IS NOT NULL AND pv.shipping_id = sod.tracking_number)
-         ORDER BY pv.created_at DESC LIMIT 1
-       ) pvv ON true
-       WHERE o.status <> 'cancelled'
-         ${filterBlock}
-       ORDER BY bipado ASC, COALESCE(o.date_ready_to_ship, o.date_created) ASC
-       LIMIT 1000`,
-      params
-    );
-    const items = rows.map(r => {
-      const isML = r.marketplace === 'ML';
-      let logistica, printed;
-      if (isML) {
-        logistica = mlLogLabel(r.shipping_type);
-        printed = r.shipping_substatus === 'printed';
-      } else {
-        const c = (r.shopee_carrier || '').toLowerCase();
-        logistica = (c.includes('rápid') || c.includes('rapid')) ? 'Entrega Rápida'
-                  : (c.includes('agênc') || c.includes('agenc')) ? 'Agência'
-                  : (r.shopee_carrier || 'Shopee');
-        printed = r.shopee_status === 'PROCESSED';
-      }
-      // "Completo" = já bipado E (não é ML, ou nota fiscal já emitida — Shopee
-      // não tem nota automática por aqui, não entra nesse critério). Pedido
-      // do usuário: quem está faltando QUALQUER informação sobe pro topo.
-      const completo = r.bipado && (!isML || r.nf_status === 'emitida');
-      return { ...r, logistica, printed, completo };
-    }).filter(r => (!onlyPrinted || r.printed) && (!onlyMissing || !r.bipado))
-      .sort((a, b) => {
-        if (a.completo !== b.completo) return a.completo ? 1 : -1; // incompletos primeiro
-        const da = a.date_ready_to_ship || a.date_created, db = b.date_ready_to_ship || b.date_created;
-        return new Date(da) - new Date(db);
-      });
-    const total = items.length;
-    const bipados = items.filter(r => r.bipado).length;
-    // Quebra por logística (pra o card de resumo)
-    const porLog = {};
-    for (const r of items) {
-      porLog[r.logistica] = porLog[r.logistica] || { total: 0, bipados: 0 };
-      porLog[r.logistica].total++;
-      if (r.bipado) porLog[r.logistica].bipados++;
-    }
-    res.json({ items, resumo: { total, bipados, faltando: total - bipados, por_logistica: porLog } });
+    res.json(await listarAuditoria(req.query));
   } catch (e) {
     console.error('[api/embalagem] GET /auditoria', e.message);
     res.status(500).json({ error: e.message, items: [] });
@@ -1366,3 +1372,4 @@ router.get('/relatorio-periodo', async (req, res) => {
 });
 
 module.exports = router;
+module.exports.listarAuditoria = listarAuditoria;

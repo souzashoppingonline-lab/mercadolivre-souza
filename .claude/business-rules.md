@@ -752,3 +752,6 @@ Onde aparece:
 
 ## Central do Assistente — quando avisar (v162)
 Parou de vender = ≥ 4 un. nos 30 dias anteriores (8–37 dias atrás), 0 nos últimos 7 e com estoque. Voltou a vender = vendeu nos últimos 7, nada nos 30 anteriores e vendeu entre 38 e 120 dias atrás. Muita visita e pouca venda = ≥ 100 visitas/30d e conversão < 1% (limites do Analista Ecom). Pedido ao fornecedor usa a ruptura de 10 dias (a lista do card de estoque é de 7) para dar tempo do prazo de entrega. Detalhes em `assistente.md`.
+
+## Central do Assistente — "funcionou?" e pedido (v163)
+Ação medida 7 dias antes × 7 dias depois do "Feito": vendas +10% ou mais = melhorou, −10% ou menos = piorou, entre = igual (conversão em p.p. só quando há visitas nas duas janelas). Pedido: estoque "entrou" quando todo item tem estoque ≥ estoque no pedido + metade da quantidade pedida; atraso = previsão de chegada passou sem status "chegou"; "acaba antes de chegar" = dias de estoque no ritmo atual < dias até a previsão.

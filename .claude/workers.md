@@ -226,3 +226,5 @@ Todo envio passa por `resendClient.sendEmail` (resumo diário/top vendas 06:10, 
 - A sexta 9h (`alertaSextaProvas`) agora manda a rotina completa: prontas + PDF do lote, prazos da semana, sem evidência, encerradas no ML.
 
 - **Sync de ADS (v159, 11/12/2026)**: além dos anúncios do dia, `adsSync.sincronizarShareDia` grava a disputa por impressões de cada campanha no dia em `ads_campanha_dia` (impression_share, top, perdidas por orçamento/classificação). Erro nessa parte só vai para o log — não derruba o sync do dia.
+
+- **07:45 `assistente-medir`** (v163): `assistenteResultado.medirPendentes()` mede o "depois" (7 dias) das ações marcadas como Feito na Central do Assistente (máx. 300/rodada) e apaga o cache `assistente:cards`. Ver `assistente.md`.

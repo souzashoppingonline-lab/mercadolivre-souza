@@ -3726,6 +3726,17 @@ async function relatorioRankeamentoDiario() {
 // ── Ruptura iminente — alerta diário (07:30) ────────────────────────────────
 // Item que vende bem e vai acabar (dias_restantes < 7). Reaproveita
 // getRupturaEstoque (mesma fonte da página Reposição). Ver business-rules.md.
+// Central do Assistente (fase 4): mede "funcionou?" das ações marcadas como Feito há 7 dias (assistenteResultado.js).
+async function medirAcompanhamentosAssistente() {
+  try {
+    return await recordSync('assistente-medir', '45 7 * * *', async () => {
+      const n = await require('./assistenteResultado').medirPendentes();
+      if (n) await redis.del('assistente:cards').catch(() => {});
+      return { medidos: n };
+    });
+  } catch (e) { console.error('[assistente-medir]', e.message); }
+}
+
 async function checkRupturaEstoque() {
   try {
     return await recordSync('ruptura-estoque', '30 7 * * *', async () => {
@@ -4698,6 +4709,7 @@ scheduleAt(6, 30,  checkTaxaDevolucaoAlta, 'taxa-devolucao');
 scheduleAt(6, 35,  checkShopeeCampanhasVencendo, 'shopee-campanhas-vencendo');
 scheduleAt(8, 15,  checkTarefasAtrasadas, 'tarefas-atrasadas');
 scheduleAt(7, 30,  checkRupturaEstoque, 'ruptura-estoque');
+scheduleAt(7, 45,  medirAcompanhamentosAssistente, 'assistente-medir');   // fase 4 da Central: 7 dias antes × depois de cada "Feito"
 scheduleAt(7,  0,  () => syncClaimsStatus(false), 'sync-claims-status'); // reconsulta devoluções → alerta quando encerra
 scheduleWeekly(1, 7, 0, emailRelatorioSemanal, 'email-semanal');
 scheduleEvery(4,   syncTopVendas, 'top-vendas');

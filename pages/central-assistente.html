@@ -106,6 +106,7 @@
       <div class="as-hoje"><i></i> <span id="asQuando">Hoje, levantado agora</span></div>
       <div class="as-lista" id="asLista"></div>
       <div class="as-fontes" id="asFontes"></div>
+      <details class="as-hist" id="asRes"><summary>🧪 O que funcionou na sua loja (90 dias)</summary><div id="asResB" class="as-txt">Carregando…</div></details>
       <details class="as-hist" id="asHist"><summary>🕘 Histórico do que você decidiu</summary><div id="asHistB" class="as-txt">Carregando…</div></details>
     </div>
   </main>
@@ -126,7 +127,7 @@
 <script>
 // Central do Assistente (v160, fase 1) — lê /api/assistente (banco). Nada aqui chama o Mercado Livre.
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const TIPOS = { resumo: ['☀️', 'Rotina'], perguntas: ['💬', 'Atendimento'], estoque: ['📦', 'Estoque'], fornecedor: ['🧾', 'Compras'], movimento: ['📈', 'Vendas'], catalogo: ['🏆', 'Catálogo'],
+const TIPOS = { resumo: ['☀️', 'Rotina'], perguntas: ['💬', 'Atendimento'], estoque: ['📦', 'Estoque'], pedidos: ['🚚', 'Pedidos'], fornecedor: ['🧾', 'Compras'], resultado: ['🧪', 'Funcionou?'], movimento: ['📈', 'Vendas'], catalogo: ['🏆', 'Catálogo'],
   conversao: ['🎯', 'Conversão'], promocao: ['🏷️', 'Promoções'], ads: ['📣', 'ADS'], qualidade: ['⭐', 'Anúncios'], financeiro: ['🏦', 'Financeiro'] };
 const PRIO = { alta: 'Urgente', media: 'Atenção', info: 'Para saber' };
 let DADOS = null, FILTRO = '', primeira = true;
@@ -172,7 +173,8 @@ function cardHtml(c) {
     <div class="as-pe">
       ${c.link ? `<a class="as-btn pri ss-press alvo-fitts" href="${esc(c.link.href)}">${esc(c.link.rot)} →</a>` : ''}
       ${(c.itens || []).length ? `<button class="as-btn ss-press" data-ver>Ver ${c.itens.length} item(ns)</button>` : ''}
-      ${c.pedido ? `<button class="as-btn ss-press" data-pedido title="Revisar o e-mail e abrir no seu e-mail">✉️ Montar pedido</button>` : ''}
+      ${c.pedido ? `<button class="as-btn ss-press" data-pedido title="Revisar e enviar o pedido">✉️ Montar pedido</button>` : ''}
+      ${c.pedido_compra ? pedidoBotoes(c.pedido_compra) : ''}
       ${c.tipo === 'estoque' ? `<button class="as-btn ss-press" data-xls title="Lista completa em Excel para o analista"><i class="fas fa-file-excel" style="color:#3fb950"></i> Excel</button>
         <button class="as-btn ss-press" data-pdf title="Lista completa para imprimir ou salvar em PDF"><i class="fas fa-file-pdf" style="color:#f85149"></i> PDF</button>` : ''}
       <span class="esp"></span>
@@ -187,7 +189,7 @@ async function decidir(el, acao, dias) {
   const r = await DB.assistenteAcao({ card_id: c.id, acao, dias, assinatura: c.assinatura, tipo: c.tipo, titulo: c.titulo });
   if (!r || r.error) { el.classList.remove('as-sai'); return Toast.show('erro', 'Não salvou', `<small>${esc((r && r.error) || DB.lastError || 'erro')} — tente de novo.</small>`); }
   setTimeout(() => { DADOS.cards = DADOS.cards.filter(x => x !== c); DADOS.ocultos = (DADOS.ocultos || 0) + 1; desenhar(); }, 200);
-  Toast.show('', acao === 'feito' ? '✓ Marcado como feito' : `🔕 Silenciado por ${dias} dia(s)`, `<small>${esc(c.titulo)}</small>`);
+  Toast.show('', acao === 'feito' ? '✓ Marcado como feito' : `🔕 Silenciado por ${dias} dia(s)`, `<small>${esc(c.titulo)}${r.medindo ? `<br>🧪 Vou medir ${r.medindo} anúncio(s) daqui a 7 dias para ver se funcionou.` : ''}</small>`);
   if (document.getElementById('asHist').open) carregarHist();
 }
 // Aviso de estoque: exporta a lista COMPLETA (o card mostra só os 8 mais urgentes) — mesma regra do card (7 dias).
@@ -284,7 +286,16 @@ document.getElementById('rsB').addEventListener('click', async e => {
   else if (id === 'rsDesc') acaoRs(e.target.closest('button'), 'descartar');
   else if (id === 'pdMail') { const para = document.getElementById('pdPara').value.trim(); location.href = `mailto:${encodeURIComponent(para)}?subject=${encodeURIComponent(document.getElementById('pdAss').value)}&body=${encodeURIComponent(document.getElementById('pdCorpo').value)}`; }
   else if (id === 'pdCopiar') { try { await navigator.clipboard.writeText(document.getElementById('pdCorpo').value); Toast.show('', '📋 Mensagem copiada', ''); } catch (_) { document.getElementById('pdCorpo').select(); Toast.show('aviso', 'Copie com Ctrl+C', ''); } }
-  else if (id === 'pdEnviado') { const card = RS.card; fecharRascunho(); if (card) decidir(card, 'feito'); }
+  else if (id === 'pdEnviado' || id === 'pdEnviar') {
+    const btn = e.target.closest('button'), c = DADOS.cards[+RS.card.dataset.i], enviar = id === 'pdEnviar';
+    const corpo = { fornecedor_id: c.pedido.fornecedor_id, fornecedor_nome: c.pedido.fornecedor_nome, itens: c.pedido.itens, para: document.getElementById('pdPara').value.trim(),
+      assunto: document.getElementById('pdAss').value, corpo: document.getElementById('pdCorpo').value, enviar };
+    if (enviar && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(corpo.para)) { document.getElementById('pdPara').classList.add('erro'); return Toast.show('erro', 'Falta o e-mail do fornecedor', '<small>Digite um e-mail válido em "Para".</small>'); }
+    const r = await UX.aguardar(btn, DB.assistenteCriarPedido(corpo));
+    if (!r || r.error) return Toast.show('erro', enviar ? 'O pedido não foi enviado' : 'Não registrou', `<small>${esc((r && r.error) || DB.lastError || 'erro')}${r && r.dica ? '<br>' + esc(r.dica) : ''}</small>`);
+    Toast.show('', enviar ? '📤 Pedido enviado ao fornecedor' : '✓ Pedido registrado', `<small>Pedido #${r.pedido.id} — acompanhe no aviso 🚚 Pedidos</small>`);
+    fecharRascunho(); carregar();
+  }
   else if (id === 'fnNovo') desenharForn();
   else if (e.target.closest('[data-fe]')) desenharForn(FORN.find(f => String(f.id) === e.target.closest('[data-fe]').dataset.fe));
   else if (e.target.closest('[data-fd]')) {
@@ -313,9 +324,9 @@ function abrirPedido(card) {
       <label class="full">Assunto<input id="pdAss" value="${esc(p.assunto)}"></label></div>
     <div class="as-txt" style="margin-top:8px">Mensagem (pode editar as quantidades)</div><textarea class="as-ta" id="pdCorpo" style="min-height:220px">${esc(p.corpo)}</textarea>
     ${p.email ? '' : '<div class="as-av">Esse fornecedor está sem e-mail — cadastre em 🧾 Fornecedores ou digite acima.</div>'}
-    <div class="as-av">Quantidade = venda/dia × 30 dias − estoque (sugestão). Confira antes de enviar. O sistema <b>não envia sozinho</b>: abre no seu e-mail.</div>
-    <div class="as-rsb"><button class="as-btn pri ss-press alvo-fitts" id="pdMail">✉️ Abrir no meu e-mail</button><button class="as-btn ss-press" id="pdCopiar">📋 Copiar mensagem</button>
-      <span class="esp"></span><button class="as-btn ss-press" id="pdEnviado">✓ Marquei como enviado</button></div>`;
+    <div class="as-av">Quantidade = venda/dia × 30 dias − estoque (sugestão). Confira antes de enviar. <b>Enviar pelo sistema</b> manda na hora, com cópia para o seu e-mail; o fornecedor responde para você. O pedido passa a ser acompanhado (confirmou → chegou → estoque entrou).</div>
+    <div class="as-rsb"><button class="as-btn pri ss-press alvo-fitts" id="pdEnviar">📤 Enviar pelo sistema</button><button class="as-btn ss-press" id="pdMail">✉️ Abrir no meu e-mail</button><button class="as-btn ss-press" id="pdCopiar">📋 Copiar</button>
+      <span class="esp"></span><button class="as-btn ss-press" id="pdEnviado" title="Você mandou do seu e-mail: registra o pedido para acompanhar">✓ Já enviei do meu e-mail</button></div>`;
 }
 function desenharForn(edit) {
   const f = edit || {};
@@ -357,6 +368,29 @@ document.getElementById('asLista').addEventListener('change', e => {
   if (sel.value === 'novo') { sel.value = ''; return abrirFornecedores(f => ligarFornecedor(sel.dataset.lig, f.id)); }
   ligarFornecedor(sel.dataset.lig, sel.value, sel);
 });
+// ── Fase 4: andamento do pedido e "funcionou?" ──
+const PROX = { enviado: ['confirmado', '✓ Fornecedor confirmou'], confirmado: ['chegou', '📦 Mercadoria chegou'], chegou: ['concluido', '✅ Concluir (estoque entrou)'] };
+function pedidoBotoes(p) {
+  const prox = PROX[p.status];
+  return `${prox ? `<button class="as-btn ${p.status === 'chegou' && p.entrou ? 'pri' : ''} ss-press" data-pst="${prox[0]}" data-pid="${p.id}">${prox[1]}</button>` : ''}
+    <button class="as-btn ss-press" data-pprazo="${p.id}" data-prazo="${esc(p.prazo_previsto || '')}" title="Quando a mercadoria deve chegar">📅 ${p.prazo_previsto ? 'Previsão ' + p.prazo_previsto.split('-').reverse().join('/') : 'Pôr previsão'}</button>
+    <button class="as-btn ss-press" data-pst="cancelado" data-pid="${p.id}">Cancelar pedido</button>`;
+}
+async function mudarPedido(btn, id, corpo, msg) {
+  const r = await UX.aguardar(btn, DB.assistentePedidoAtualizar(id, corpo));
+  if (!r || r.error) return Toast.show('erro', 'Não salvou', `<small>${esc((r && r.error) || DB.lastError || 'erro')}</small>`);
+  Toast.show('', msg, `<small>Pedido #${id}</small>`); carregar();
+}
+async function carregarResultados() {
+  const r = await DB.assistenteResultados(), b = document.getElementById('asResB');
+  if (!r || r.error) { b.textContent = '⚠️ ' + ((r && r.error) || 'falha ao carregar'); return; }
+  const prox = r.proxima_medicao ? new Date(r.proxima_medicao).toLocaleDateString('pt-BR') : null;
+  const cab = `<div class="as-txt" style="margin:6px 0 10px">Cada "Feito" em aviso de anúncio (e cada título usado) compara <b>7 dias antes × 7 dias depois</b>. Mostra o que mudou — não prova a causa. ${r.medindo ? `${r.medindo} ação(ões) ainda medindo${prox ? ` (próxima em ${prox})` : ''}.` : ''}</div>`;
+  if (!r.resultados.length) { b.innerHTML = cab + '<div class="as-txt">Nenhuma ação medida ainda — marque "Feito" num aviso de anúncios e volte em 7 dias.</div>'; return; }
+  b.innerHTML = cab + `<table class="ss-linhas"><thead><tr><th>Tipo de ação</th><th>Medidas</th><th>📈 Melhorou</th><th>📉 Piorou</th><th>Vendas (média)</th></tr></thead><tbody>
+    ${r.por_tipo.sort((a, c) => c.total - a.total).map(t => `<tr><td>${esc((TIPOS[t.tipo] || ['✍️', t.tipo === 'titulo' ? 'Título trocado' : t.tipo])[0])} ${esc((TIPOS[t.tipo] || [, t.tipo === 'titulo' ? 'Título trocado' : t.tipo])[1])}</td><td>${t.total}</td>
+      <td>${t.melhorou} (${Math.round(t.melhorou * 100 / t.total)}%)</td><td>${t.piorou}</td><td class="${t.media_delta_vendas_pct > 0 ? 'up' : t.media_delta_vendas_pct < 0 ? 'dn' : ''}">${t.media_delta_vendas_pct > 0 ? '+' : ''}${t.media_delta_vendas_pct}%</td></tr>`).join('')}</tbody></table>`;
+}
 async function carregarHist() {
   const r = await DB.assistenteHistorico(), b = document.getElementById('asHistB');
   if (!r || r.error) { b.textContent = '⚠️ ' + ((r && r.error) || 'falha ao carregar'); return; }
@@ -374,6 +408,19 @@ document.getElementById('asLista').addEventListener('click', e => {
   if (exp) return exportarRuptura(exp, !!exp.dataset.xls || exp.hasAttribute('data-xls'));
   const rb = e.target.closest('[data-rasc]'); if (rb) return abrirRascunho(rb.dataset.rasc, rb.dataset.ref);
   if (e.target.closest('[data-pedido]')) return abrirPedido(card);
+  const pst = e.target.closest('[data-pst]');
+  if (pst) {
+    if (pst.dataset.pst === 'cancelado' && !confirm('Cancelar este pedido? Os produtos voltam para o pedido sugerido.')) return;
+    return mudarPedido(pst, pst.dataset.pid, { status: pst.dataset.pst }, { confirmado: '✓ Confirmado pelo fornecedor', chegou: '📦 Mercadoria chegou', concluido: '✅ Pedido concluído', cancelado: 'Pedido cancelado' }[pst.dataset.pst]);
+  }
+  const pp = e.target.closest('[data-pprazo]');
+  if (pp) {
+    const atual = pp.dataset.prazo ? pp.dataset.prazo.split('-').reverse().join('/') : '';
+    const v = prompt('Previsão de chegada (ex.: 20/12/2026). Deixe vazio para tirar.', atual); if (v === null) return;
+    const iso = v.trim() ? (UX.data ? UX.data(v) : null) : '';
+    if (v.trim() && !iso) return Toast.show('erro', 'Data inválida', '<small>Use dia/mês/ano, ex.: 20/12/2026.</small>');
+    return mudarPedido(pp, pp.dataset.pprazo, { prazo_previsto: iso || null }, '📅 Previsão atualizada');
+  }
   if (e.target.closest('select')) return;
   if (e.target.closest('[data-feito]')) return decidir(card, 'feito');
   if (e.target.closest('[data-sil]')) { const m = card.querySelector('.as-silm'); document.querySelectorAll('.as-silm.on').forEach(x => x !== m && x.classList.remove('on')); m.classList.toggle('on'); return; }
@@ -382,6 +429,7 @@ document.getElementById('asLista').addEventListener('click', e => {
 document.addEventListener('click', e => { if (!e.target.closest('.as-sil')) document.querySelectorAll('.as-silm.on').forEach(x => x.classList.remove('on')); });
 document.addEventListener('keydown', e => { if (e.key !== 'Escape') return; if (RS.aberto) return fecharRascunho(); document.querySelectorAll('.as-silm.on').forEach(x => x.classList.remove('on')); });
 document.getElementById('asHist').addEventListener('toggle', e => { if (e.target.open) carregarHist(); });
+document.getElementById('asRes').addEventListener('toggle', e => { if (e.target.open) carregarResultados(); });
 document.getElementById('asHistB').addEventListener('click', async e => {
   const b = e.target.closest('[data-reabrir]'); if (!b) return;
   const r = await UX.aguardar(b, DB.assistenteAcao({ card_id: b.dataset.reabrir, acao: 'reabrir' }));

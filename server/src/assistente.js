@@ -249,14 +249,17 @@ async function cardsFornecedor() {
   const { items } = await getRupturaEstoque({ dias: 10 });
   if (!items.length) return [];
   const ids = items.map((i) => i.ml_id);
-  const [{ rows: liga }, { rows: custo }] = await Promise.all([
+  const [{ rows: liga }, { rows: custo }, { rows: jaPedidos }] = await Promise.all([
     pool.query(`SELECT fi.item_id, f.id, f.nome, f.email, f.contato, f.prazo_dias FROM fornecedor_itens fi JOIN fornecedores f ON f.id = fi.fornecedor_id WHERE fi.item_id = ANY($1)`, [ids]),
     pool.query(`SELECT ml_id, cost FROM items WHERE ml_id = ANY($1)`, [ids]),
+    // fase 4: produto que já está num pedido em aberto não entra de novo no pedido sugerido
+    pool.query(`SELECT DISTINCT x->>'item_id' AS item_id FROM pedidos_compra p, jsonb_array_elements(p.itens) x WHERE p.status IN ('enviado', 'confirmado', 'chegou') AND x->>'item_id' = ANY($1)`, [ids]),
   ]);
+  const pedido = new Set(jaPedidos.map((r) => r.item_id));
   const forn = new Map(liga.map((r) => [r.item_id, r])), cst = new Map(custo.map((r) => [r.ml_id, n(r.cost)]));
   const grupos = new Map(), sem = [];
   for (const it of items) {
-    if (!(n(it.sugestao_compra) > 0)) continue;
+    if (!(n(it.sugestao_compra) > 0) || pedido.has(it.ml_id)) continue;
     const f = forn.get(it.ml_id);
     if (!f) { sem.push(it); continue; }
     if (!grupos.has(f.id)) grupos.set(f.id, { f, itens: [] });
@@ -272,7 +275,7 @@ async function cardsFornecedor() {
       titulo: `Pedido para ${f.nome}: ${itens.length} produto(s) acabando`, texto: `${itens.reduce((s, it) => s + n(it.sugestao_compra), 0)} un. sugeridas${total ? ` · ~${brl(total)} pelo último custo` : ''}${f.prazo_dias ? ` · prazo de entrega ${f.prazo_dias} dia(s)` : ''}.`,
       numeros: [{ rot: 'produtos', val: itens.length }, { rot: 'un. sugeridas', val: itens.reduce((s, it) => s + n(it.sugestao_compra), 0) }, ...(total ? [{ rot: 'valor estimado', val: brl(total) }] : [])],
       itens: itens.map((it) => ({ nome: it.title, item_id: it.ml_id, nivel: it.dias_restantes < 3 ? 'alta' : 'media', det: `${it.loja} · estoque ${it.stock} · ${it.dias_restantes} dia(s) · pedir ${it.sugestao_compra} un.` })),
-      pedido: { fornecedor_id: f.id, email: f.email || '', assunto: `Pedido — ${new Date().toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })}`, corpo },
+      pedido: { fornecedor_id: f.id, fornecedor_nome: f.nome, itens: itens.map((it) => ({ item_id: it.ml_id, titulo: it.title, qtd: it.sugestao_compra })), email: f.email || '', assunto: `Pedido — ${new Date().toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })}`, corpo },
       link: { href: 'reposicao.html', rot: 'Abrir reposição' }, assinatura: assinar(itens.map((it) => [it.ml_id, it.sugestao_compra])),
     });
   }
@@ -288,7 +291,62 @@ async function cardsFornecedor() {
   return cards;
 }
 
-const FONTES = { resumo: cardResumo, perguntas: cardPerguntas, estoque: cardEstoque, fornecedor: cardsFornecedor, movimento: cardsMovimento, catalogo: cardCatalogo,
+// ── Fase 4: pedidos de compra em andamento e "funcionou?" ──
+const ST_PED = { enviado: '📤 enviado', confirmado: '✅ confirmado', chegou: '📦 chegou' };
+async function cardsPedidos() {
+  const { rows } = await pool.query(`SELECT *, to_char(prazo_previsto, 'YYYY-MM-DD') AS prazo_txt FROM pedidos_compra WHERE status IN ('enviado', 'confirmado', 'chegou') ORDER BY enviado_em`);
+  if (!rows.length) return [];
+  const ids = [...new Set(rows.flatMap((p) => (p.itens || []).map((x) => x.item_id)))];
+  const [{ rows: est }, rup] = await Promise.all([
+    pool.query(`SELECT ml_id, available_quantity FROM items WHERE ml_id = ANY($1)`, [ids]),
+    getRupturaEstoque({ dias: 60, minVendaDia: 0 }),
+  ]);
+  const estoque = new Map(est.map((r) => [r.ml_id, r.available_quantity])), dias = new Map(rup.items.map((r) => [r.ml_id, r.dias_restantes]));
+  const hoje = hojeSP();
+  return rows.map((p) => {
+    const prazo = p.prazo_txt, prazoBR = prazo ? prazo.split('-').reverse().join('/') : null;   // data pura (sem fuso)
+    const atrasado = !!prazo && p.status !== 'chegou' && prazo < hoje;
+    const diasAteChegar = prazo ? Math.round((Date.parse(prazo + 'T12:00:00Z') - Date.parse(hoje + 'T12:00:00Z')) / 864e5) : null;
+    const prev = !!prazo;
+    // "vai acabar antes de chegar": dias de estoque (ritmo atual) < dias até a previsão
+    const acaba = (p.itens || []).filter((x) => diasAteChegar != null && p.status !== 'chegou' && dias.has(x.item_id) && dias.get(x.item_id) < diasAteChegar);
+    // estoque entrou: todo item subiu pelo menos metade da quantidade pedida desde o pedido
+    const entrou = (p.itens || []).length && (p.itens || []).every((x) => x.estoque_no_pedido != null && n(estoque.get(x.item_id)) >= n(x.estoque_no_pedido) + Math.ceil(n(x.qtd) / 2));
+    const alertas = [atrasado && `⏰ previsão era ${prazoBR} e ainda não chegou`, acaba.length && `🔥 ${acaba.length} produto(s) acabam antes da mercadoria chegar`,
+      entrou && '✅ o estoque já subiu — pode concluir'].filter(Boolean);
+    return {
+      id: `pedido:${p.id}`, tipo: 'pedidos', prioridade: atrasado || acaba.length ? 'alta' : entrou ? 'media' : 'info',
+      titulo: `Pedido #${p.id} — ${p.fornecedor_nome || 'fornecedor'} · ${ST_PED[p.status]}`,
+      texto: `Enviado em ${dataBR(p.enviado_em)} (${p.via === 'sistema' ? 'pelo sistema' : 'do seu e-mail'})${prev ? ` · previsão ${prazoBR}${diasAteChegar != null && p.status !== 'chegou' ? ` (${diasAteChegar >= 0 ? 'faltam ' + diasAteChegar : Math.abs(diasAteChegar) + ' dia(s) de atraso'})` : ''}` : ' · sem previsão'}.${alertas.length ? ' ' + alertas.join(' · ') : ''}`,
+      numeros: [{ rot: 'produtos', val: (p.itens || []).length }, { rot: 'unidades', val: (p.itens || []).reduce((s, x) => s + n(x.qtd), 0) }],
+      itens: (p.itens || []).map((x) => ({ nome: x.titulo || x.item_id, item_id: x.item_id, nivel: acaba.includes(x) ? 'alta' : '',
+        det: `pedido ${x.qtd} un. · estoque no pedido ${x.estoque_no_pedido ?? '—'} → agora ${estoque.has(x.item_id) ? estoque.get(x.item_id) : '—'}${dias.has(x.item_id) ? ` · dura ~${dias.get(x.item_id)} dia(s)` : ''}` })),
+      pedido_compra: { id: p.id, status: p.status, prazo_previsto: prazo, entrou: !!entrou },
+      link: null, assinatura: assinar([p.status, prazo, alertas]),
+    };
+  });
+}
+
+async function cardResultado() {
+  const { veredito } = require('./assistenteResultado');
+  const { rows } = await pool.query(`SELECT id, tipo, acao, item_id, item_titulo, feito_em, antes, depois FROM assistente_acompanhamentos
+                                       WHERE medido_em >= now() - interval '14 days' ORDER BY medido_em DESC LIMIT 40`);
+  if (!rows.length) return [];
+  const lista = rows.map((r) => ({ ...r, ...veredito(r) }));
+  const m = lista.filter((r) => r.resultado === 'melhorou').length, pi = lista.filter((r) => r.resultado === 'piorou').length;
+  const ROT = { melhorou: '📈 melhorou', piorou: '📉 piorou', igual: '➖ igual' };
+  return [{
+    id: 'resultado:recente', tipo: 'resultado', prioridade: 'info', titulo: `Funcionou? ${lista.length} ação(ões) medidas: ${m} melhoraram, ${pi} pioraram`,
+    texto: '7 dias antes × 7 dias depois de você marcar "Feito". Mostra o que mudou — não prova a causa (estação, concorrência e ADS também mexem).',
+    numeros: [{ rot: 'melhoraram', val: m }, { rot: 'pioraram', val: pi }, { rot: 'iguais', val: lista.length - m - pi }],
+    itens: lista.slice(0, 12).map((r) => { const b = r.antes || {}, d = r.depois || {};
+      return { nome: `${ROT[r.resultado]} · ${r.item_titulo || r.item_id}`, item_id: r.item_id, link: `anuncio-raio-x.html?item=${encodeURIComponent(r.item_id)}`, nivel: r.resultado === 'piorou' ? 'media' : '',
+        det: `${r.acao || r.tipo} · feito em ${dataBR(r.feito_em)} · vendas ${n(b.un)} → ${n(d.un)}${b.conversao != null && d.conversao != null ? ` · conversão ${b.conversao}% → ${d.conversao}%` : ''} · faturamento ${brl(b.fat)} → ${brl(d.fat)}` }; }),
+    link: null, assinatura: assinar(lista.map((r) => r.id)),
+  }];
+}
+
+const FONTES = { resumo: cardResumo, perguntas: cardPerguntas, estoque: cardEstoque, pedidos: cardsPedidos, fornecedor: cardsFornecedor, resultado: cardResultado, movimento: cardsMovimento, catalogo: cardCatalogo,
   conversao: cardsConversao, promocao: cardPromocao, ads: cardAds, qualidade: cardQualidade, financeiro: cardFinanceiro };
 const ORDEM = { alta: 0, media: 1, info: 2 };
 

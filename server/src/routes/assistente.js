@@ -15,6 +15,12 @@
 //   PUT  /api/assistente/fornecedores/:id        → edita (mesmos campos)
 //   DELETE /api/assistente/fornecedores/:id      → apaga (e as ligações)
 //   PUT  /api/assistente/fornecedor-item         → { item_id, fornecedor_id|null } liga/desliga o anúncio
+//   Fase 4:
+//   GET  /api/assistente/resultados              → ações medidas (7 dias antes × depois) + resumo por tipo
+//   GET  /api/assistente/pedidos?abertos=1       → pedidos de compra
+//   POST /api/assistente/pedidos                 → { fornecedor_id, para, assunto, corpo, itens[{item_id,titulo,qtd}], enviar: true|false }
+//                                                   enviar=true manda pelo serviço de e-mail (Resend); false = você mandou do seu e-mail
+//   PATCH /api/assistente/pedidos/:id            → { status: confirmado|chegou|concluido|cancelado, prazo_previsto?, obs? }
 const express = require('express');
 const pool = require('../db/pool');
 const { cached } = require('../db/cached');
@@ -55,7 +61,15 @@ router.post('/acao', async (req, res) => {
     }
     await pool.query(`INSERT INTO assistente_historico (card_id, tipo, titulo, acao, usuario) VALUES ($1, $2, $3, $4, $5)`,
       [card_id, tipo, titulo ? String(titulo).slice(0, 200) : null, acao === 'silenciar' ? `silenciar ${Math.min(Math.max(parseInt(req.body.dias, 10) || 1, 1), 30)}d` : acao, usuario]);
-    res.json({ ok: true });
+    // Fase 4: "Feito" num aviso de anúncios começa a medir se funcionou (7 dias antes × 7 dias depois).
+    let medindo = 0;
+    if (acao === 'feito') {
+      try {
+        const base = await cached(CACHE_KEY, CACHE_TTL, montarCards), c = base.cards.find((x) => x.id === card_id);
+        if (c) medindo = await require('../assistenteResultado').registrar({ cardId: card_id, tipo: c.tipo, acao: c.titulo, itens: c.itens, usuario });
+      } catch (e) { console.error('[assistente] registrar acompanhamento', e.message); }
+    }
+    res.json({ ok: true, medindo });
   } catch (e) { console.error('[assistente] acao', e.message); res.status(500).json({ error: e.message }); }
 });
 
@@ -118,6 +132,8 @@ router.post('/rascunho/:id(\\d+)/usado', async (req, res) => {
     const texto = String((req.body && req.body.texto) || r.texto).trim().slice(0, 200);
     await pool.query(`UPDATE assistente_rascunhos SET status = 'usado', texto_final = $2, decidido_por = $3, decidido_em = now() WHERE id = $1`, [r.id, texto, usuarioDe(req)]);
     await historico(`titulo:${r.ref}`, 'qualidade', texto, 'título aplicado no ML (manual)', usuarioDe(req));
+    await require('../assistenteResultado').registrar({ cardId: `titulo:${r.ref}`, tipo: 'titulo', acao: `Título trocado para: ${texto}`,
+      itens: [{ item_id: r.ref, nome: (r.extra && r.extra.titulo_atual) || r.ref }], usuario: usuarioDe(req) }).catch((e) => console.error('[assistente] acompanhar título', e.message));
     res.json({ ok: true });
   } catch (e) { res.status(e.status || 500).json({ error: e.message }); }
 });
@@ -185,6 +201,82 @@ router.put('/fornecedor-item', async (req, res) => {
                         ON CONFLICT (item_id) DO UPDATE SET fornecedor_id = EXCLUDED.fornecedor_id, ligado_por = EXCLUDED.ligado_por, ligado_em = now()`, [itemId, fid, usuarioDe(req)]);
     }
     limparCache(); res.json({ ok: true });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// ── Fase 4: resultados (funcionou?) e pedidos de compra ──
+router.get('/resultados', async (req, res) => {
+  try {
+    const { veredito } = require('../assistenteResultado');
+    const [{ rows }, { rows: [pend] }] = await Promise.all([
+      pool.query(`SELECT id, card_id, tipo, acao, item_id, item_titulo, usuario, feito_em, antes, depois, medido_em FROM assistente_acompanhamentos
+                   WHERE medido_em IS NOT NULL AND medido_em >= now() - interval '90 days' ORDER BY medido_em DESC LIMIT 300`),
+      pool.query(`SELECT COUNT(*)::int AS n, MIN(medir_em) AS proximo FROM assistente_acompanhamentos WHERE medido_em IS NULL`),
+    ]);
+    const lista = rows.map((r) => ({ ...r, ...veredito(r) }));
+    const porTipo = {};
+    for (const r of lista) {
+      const t = porTipo[r.tipo] || (porTipo[r.tipo] = { tipo: r.tipo, total: 0, melhorou: 0, piorou: 0, igual: 0, soma_delta: 0 });
+      t.total++; t[r.resultado]++; t.soma_delta += r.delta_vendas_pct;
+    }
+    res.json({ resultados: lista, por_tipo: Object.values(porTipo).map((t) => ({ ...t, media_delta_vendas_pct: Math.round(t.soma_delta / t.total) })),
+      medindo: pend.n, proxima_medicao: pend.proximo });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+const STATUS_PEDIDO = { confirmado: 'confirmado_em', chegou: 'chegou_em', concluido: 'concluido_em', cancelado: 'cancelado_em' };
+const ABERTOS = ['enviado', 'confirmado', 'chegou'];
+router.get('/pedidos', async (req, res) => {
+  try {
+    const { rows } = await pool.query(`SELECT * FROM pedidos_compra ${req.query.abertos ? `WHERE status = ANY($1)` : ''} ORDER BY enviado_em DESC LIMIT 200`, req.query.abertos ? [ABERTOS] : []);
+    res.json({ pedidos: rows });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+const htmlDoTexto = (t) => `<div style="font-family:Arial,sans-serif;font-size:14px;line-height:1.5">${String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])).replace(/\n/g, '<br>')}</div>`;
+router.post('/pedidos', async (req, res) => {
+  try {
+    const b = req.body || {}, usuario = usuarioDe(req), enviar = !!b.enviar;
+    const para = String(b.para || '').trim(), assunto = String(b.assunto || '').trim().slice(0, 200), corpo = String(b.corpo || '').trim().slice(0, 20000);
+    const itens = (Array.isArray(b.itens) ? b.itens : []).filter((x) => x && x.item_id).slice(0, 100)
+      .map((x) => ({ item_id: String(x.item_id).slice(0, 40), titulo: String(x.titulo || '').slice(0, 200), qtd: Math.max(0, parseInt(x.qtd, 10) || 0) }));
+    if (!itens.length) return res.status(400).json({ error: 'pedido sem produtos' });
+    if (!corpo) return res.status(400).json({ error: 'mensagem vazia' });
+    if (enviar && !EMAIL_OK.test(para)) return res.status(400).json({ error: 'E-mail do fornecedor inválido — confira o campo "Para".' });
+    const { rows: [f] } = b.fornecedor_id ? await pool.query(`SELECT id, nome, prazo_dias FROM fornecedores WHERE id = $1`, [b.fornecedor_id]) : { rows: [] };
+    // estoque de cada item no momento do pedido — para saber depois se a mercadoria entrou
+    const { rows: est } = await pool.query(`SELECT ml_id, available_quantity FROM items WHERE ml_id = ANY($1)`, [itens.map((x) => x.item_id)]);
+    const em = new Map(est.map((r) => [r.ml_id, r.available_quantity])); itens.forEach((x) => { x.estoque_no_pedido = em.get(x.item_id) ?? null; });
+    let emailId = null;
+    if (enviar) {
+      const resend = require('../resendClient');
+      const copia = resend.destinatarios(process.env.RESEND_TO_EMAIL);   // você recebe cópia e o fornecedor responde para você
+      const primeiro = copia ? String(Array.isArray(copia) ? copia[0] : copia).split(',')[0].trim() : null;
+      try {
+        const r = await resend.sendEmail({ to: para, subject: assunto || 'Pedido', html: htmlDoTexto(corpo), text: corpo, avisar: false,
+          replyTo: process.env.PEDIDO_REPLY_TO || primeiro || undefined, bcc: copia || undefined });
+        emailId = r && r.id ? String(r.id) : null;
+      } catch (e) { return res.status(502).json({ error: `O e-mail não saiu: ${e.message}`, dica: resend.explicarErroEmail(e.message) }); }
+    }
+    const { rows: [p] } = await pool.query(`INSERT INTO pedidos_compra (fornecedor_id, fornecedor_nome, itens, para, assunto, corpo, via, email_id, enviado_por, prazo_previsto)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, CASE WHEN $10::int IS NULL THEN NULL ELSE (now() AT TIME ZONE 'America/Sao_Paulo')::date + $10::int END) RETURNING *`,
+      [f ? f.id : null, f ? f.nome : (b.fornecedor_nome || null), JSON.stringify(itens), para || null, assunto || null, corpo, enviar ? 'sistema' : 'manual', emailId, usuario, f ? f.prazo_dias : null]);
+    await historico(`pedido:${p.id}`, 'fornecedor', `Pedido para ${p.fornecedor_nome || 'fornecedor'} (${itens.length} produto(s))`, enviar ? 'pedido enviado pelo sistema' : 'pedido enviado do seu e-mail', usuario);
+    limparCache(); res.json({ pedido: p });
+  } catch (e) { console.error('[assistente] pedido', e.message); res.status(500).json({ error: e.message }); }
+});
+router.patch('/pedidos/:id(\\d+)', async (req, res) => {
+  try {
+    const b = req.body || {}, st = b.status ? String(b.status) : null;
+    if (st && !STATUS_PEDIDO[st]) return res.status(400).json({ error: 'status inválido (confirmado, chegou, concluido ou cancelado)' });
+    const prazo = b.prazo_previsto === undefined ? undefined : (b.prazo_previsto ? String(b.prazo_previsto).slice(0, 10) : null);
+    if (prazo && !/^\d{4}-\d{2}-\d{2}$/.test(prazo)) return res.status(400).json({ error: 'previsão de chegada inválida (use a data, ex.: 20/12/2026)' });
+    const { rows: [p] } = await pool.query(`UPDATE pedidos_compra SET
+        status = COALESCE($2, status), ${st ? `${STATUS_PEDIDO[st]} = COALESCE(${STATUS_PEDIDO[st]}, now()),` : ''}
+        prazo_previsto = CASE WHEN $3 THEN $4::date ELSE prazo_previsto END, obs = COALESCE($5, obs), atualizado_em = now()
+      WHERE id = $1 RETURNING *`, [req.params.id, st, prazo !== undefined, prazo, b.obs ? String(b.obs).slice(0, 500) : null]);
+    if (!p) return res.status(404).json({ error: 'pedido não encontrado' });
+    if (st) await historico(`pedido:${p.id}`, 'fornecedor', `Pedido para ${p.fornecedor_nome || 'fornecedor'}`, `pedido ${st}`, usuarioDe(req));
+    limparCache(); res.json({ pedido: p });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 

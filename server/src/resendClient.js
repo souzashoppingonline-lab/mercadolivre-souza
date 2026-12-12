@@ -45,7 +45,7 @@ async function avisarFalha(subject, erro) {
 }
 
 // avisar: false só no botão "Enviar Teste" do Monitor (o erro já aparece na tela).
-async function sendEmail({ subject, html, to = TO, avisar = true }) {
+async function sendEmail({ subject, html, text, to = TO, avisar = true, replyTo, bcc }) {
   try {
     if (!API_KEY) throw new Error('RESEND_API_KEY não configurado no .env');
     to = destinatarios(to);
@@ -53,7 +53,7 @@ async function sendEmail({ subject, html, to = TO, avisar = true }) {
     const res = await fetch(`${BASE}/emails`, {
       method: 'POST',
       headers: { 'Authorization': `Bearer ${API_KEY}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ from: FROM, to, subject, html }),
+      body: JSON.stringify({ from: FROM, to, subject, html, ...(text ? { text } : {}), ...(replyTo ? { reply_to: replyTo } : {}), ...(bcc ? { bcc } : {}) }),
     });
     const json = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(`Resend API → ${res.status}: ${json.message || JSON.stringify(json)}`);

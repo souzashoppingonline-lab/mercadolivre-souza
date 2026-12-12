@@ -153,6 +153,7 @@ async function migrate() {
     'migrate-v161.sql',
     'migrate-v162.sql',
     'migrate-v163.sql',
+    'migrate-v164.sql',
   ];
   // Cada arquivo roda ISOLADO: se um falhar (ex.: migration antiga não
   // idempotente), loga e CONTINUA — antes um erro abortava tudo (process.exit),

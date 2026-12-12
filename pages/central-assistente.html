@@ -80,6 +80,8 @@
     .as-lst { margin:4px 0 0; padding-left:18px; font-size:12.5px; color:var(--text-muted); }
     .as-rsb { display:flex; gap:8px; flex-wrap:wrap; margin-top:14px; } .as-rsb .esp { flex:1; }
     .as-old { text-decoration:line-through; color:var(--text-muted); font-size:13px; }
+    .as-lig { display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
+    .as-wa, .as-itens a.as-wa, .as-fl a.as-wa { color:#3fb950; font-weight:700; text-decoration:none; white-space:nowrap; } .as-wa:hover { text-decoration:underline; }
     .as-lig select { margin-top:6px; background:var(--bg-card2,var(--bg-card)); border:1px solid var(--border); color:var(--text-main); border-radius:8px; padding:6px 8px; font-size:12.5px; min-height:32px; max-width:100%; }
     .as-fg { display:grid; grid-template-columns:1fr 1fr; gap:8px; } .as-fg label { font-size:12px; color:var(--text-muted); display:block; }
     .as-fg input, .as-fg textarea { width:100%; margin-top:3px; background:var(--bg-card2,var(--bg-card)); border:1px solid var(--border); color:var(--text-main); border-radius:8px; padding:8px 10px; font:inherit; font-size:13.5px; }
@@ -196,7 +198,8 @@ function cardHtml(c) {
     ${(c.itens || []).length ? `<ul class="as-itens">${c.itens.map(it => `<li><span class="pt ${it.nivel || ''}"></span><div><b>${it.link ? `<a href="${esc(it.link)}" target="_blank" rel="noopener">${esc(it.nome)}</a>` : esc(it.nome)}</b><small>${esc(it.det)}</small>
       ${c.tipo === 'perguntas' && it.question_id ? `<div><button class="as-ia ss-press" data-rasc="resposta" data-ref="${esc(it.question_id)}">✍️ Responder com IA</button></div>` : ''}
       ${c.tipo === 'qualidade' && it.item_id ? `<div><button class="as-ia ss-press" data-rasc="titulo" data-ref="${esc(it.item_id)}">✍️ Sugerir título com IA</button></div>` : ''}
-      ${it.ligar_fornecedor ? `<div class="as-lig"><select data-lig="${esc(it.item_id)}" aria-label="Fornecedor deste produto"><option value="">Escolha o fornecedor…</option>${FORN.map(f => `<option value="${f.id}">${esc(f.nome)}</option>`).join('')}<option value="novo">➕ Cadastrar fornecedor…</option></select></div>` : ''}</div></li>`).join('')}</ul>` : ''}
+      ${it.ligar_fornecedor ? `<div class="as-lig">${selForn(it.item_id, 1, null, 'Fornecedor principal…')}${selForn(it.item_id, 2, it.segundo_fornecedor, '2º fornecedor (opcional)…')}</div>` : ''}
+      ${it.fornecedor_principal ? `<div class="as-lig">${selForn(it.item_id, 2, it.segundo_fornecedor, '2º fornecedor (opcional)…', it.fornecedor_principal)}${it.alternativo && it.alternativo.telefone ? ` <a class="as-wa" href="${esc(waLink(it.alternativo.telefone))}" target="_blank" rel="noopener" title="WhatsApp do 2º fornecedor">💬 ${esc(it.alternativo.nome)}</a>` : ''}</div>` : ''}</div></li>`).join('')}</ul>` : ''}
     <div class="as-pe">
       ${c.link ? `<a class="as-btn pri ss-press alvo-fitts" href="${esc(c.link.href)}">${esc(c.link.rot)} →</a>` : ''}
       ${(c.itens || []).length ? `<button class="as-btn ss-press" data-ver>Ver ${c.itens.length} item(ns)</button>` : ''}
@@ -314,6 +317,7 @@ document.getElementById('rsB').addEventListener('click', async e => {
   else if (id === 'rsUsado') acaoRs(e.target.closest('button'), 'usado');
   else if (id === 'rsDesc') acaoRs(e.target.closest('button'), 'descartar');
   else if (id === 'pdMail') { const para = document.getElementById('pdPara').value.trim(); location.href = `mailto:${encodeURIComponent(para)}?subject=${encodeURIComponent(document.getElementById('pdAss').value)}&body=${encodeURIComponent(document.getElementById('pdCorpo').value)}`; }
+  else if (id === 'pdWa') { const c = DADOS.cards[+RS.card.dataset.i]; window.open(waLink(c.pedido.telefone, document.getElementById('pdCorpo').value), '_blank', 'noopener'); Toast.show('', '💬 WhatsApp aberto', '<small>Depois de enviar, clique "Já enviei" para acompanhar o pedido.</small>'); }
   else if (id === 'pdCopiar') { try { await navigator.clipboard.writeText(document.getElementById('pdCorpo').value); Toast.show('', '📋 Mensagem copiada', ''); } catch (_) { document.getElementById('pdCorpo').select(); Toast.show('aviso', 'Copie com Ctrl+C', ''); } }
   else if (id === 'pdEnviado' || id === 'pdEnviar') {
     const btn = e.target.closest('button'), c = DADOS.cards[+RS.card.dataset.i], enviar = id === 'pdEnviar';
@@ -338,6 +342,14 @@ document.getElementById('rsB').addEventListener('click', async e => {
 });
 // ── Fase 3: fornecedores e pedido de compra (o e-mail sai do SEU e-mail — o sistema não envia sozinho) ──
 let FORN = [];
+// Seletor de fornecedor de um produto: ordem 1 = principal (recebe o pedido), 2 = alternativo.
+function selForn(itemId, ordem, atual, rotulo, excluir) {
+  return `<select data-lig="${esc(itemId)}" data-ordem="${ordem}" aria-label="${esc(rotulo)}"><option value="">${esc(rotulo)}</option>${FORN.filter(f => String(f.id) !== String(excluir || '')).map(f => `<option value="${f.id}" ${String(f.id) === String(atual || '') ? 'selected' : ''}>${ordem === 2 ? '2º: ' : ''}${esc(f.nome)}</option>`).join('')}${ordem === 2 && atual ? '<option value="tirar">✕ Tirar 2º fornecedor</option>' : ''}<option value="novo">➕ Cadastrar fornecedor…</option></select>`;
+}
+// Telefone → link do WhatsApp (Postel: aceita com/sem DDI, espaço, traço, parênteses). Sem DDI e com 10–11 dígitos → Brasil (55).
+function waNumero(tel) { let d = String(tel || '').replace(/\D/g, ''); if (d.length === 10 || d.length === 11) d = '55' + d; return d.length >= 12 ? d : null; }
+function waLink(tel, texto) { const n = waNumero(tel); return n ? `https://wa.me/${n}${texto ? '?text=' + encodeURIComponent(texto) : ''}` : '#'; }
+const telBR = t => { const d = String(t || '').replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, ''); return d.length === 11 ? `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}` : d.length === 10 ? `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}` : t; };
 async function carregarForn() { const r = await DB.assistenteFornecedores(); FORN = (r && r.fornecedores) || []; }
 function abrirModal(kind, titulo) {
   Object.assign(RS, { aberto: true, tipo: kind, ref: null, r: null, foco: document.activeElement });
@@ -354,17 +366,17 @@ function abrirPedido(card) {
     <div class="as-txt" style="margin-top:8px">Mensagem (pode editar as quantidades)</div><textarea class="as-ta" id="pdCorpo" style="min-height:220px">${esc(p.corpo)}</textarea>
     ${p.email ? '' : '<div class="as-av">Esse fornecedor está sem e-mail — cadastre em 🧾 Fornecedores ou digite acima.</div>'}
     <div class="as-av">Quantidade = venda/dia × 30 dias − estoque (sugestão). Confira antes de enviar. <b>Enviar pelo sistema</b> manda na hora, com cópia para o seu e-mail; o fornecedor responde para você. O pedido passa a ser acompanhado (confirmou → chegou → estoque entrou).</div>
-    <div class="as-rsb"><button class="as-btn pri ss-press alvo-fitts" id="pdEnviar">📤 Enviar pelo sistema</button><button class="as-btn ss-press" id="pdMail">✉️ Abrir no meu e-mail</button><button class="as-btn ss-press" id="pdCopiar">📋 Copiar</button>
-      <span class="esp"></span><button class="as-btn ss-press" id="pdEnviado" title="Você mandou do seu e-mail: registra o pedido para acompanhar">✓ Já enviei do meu e-mail</button></div>`;
+    <div class="as-rsb"><button class="as-btn pri ss-press alvo-fitts" id="pdEnviar">📤 Enviar pelo sistema</button><button class="as-btn ss-press" id="pdMail">✉️ Abrir no meu e-mail</button>${waNumero(p.telefone) ? '<button class="as-btn ss-press" id="pdWa" title="Abre a conversa com o fornecedor já com a mensagem">💬 WhatsApp</button>' : ''}<button class="as-btn ss-press" id="pdCopiar">📋 Copiar</button>
+      <span class="esp"></span><button class="as-btn ss-press" id="pdEnviado" title="Você mandou do seu e-mail ou WhatsApp: registra o pedido para acompanhar">✓ Já enviei (e-mail/WhatsApp)</button></div>`;
 }
 function desenharForn(edit) {
   const f = edit || {};
   document.getElementById('rsB').innerHTML = `<form id="fnForm" class="as-fg" novalidate><input type="hidden" id="fnId" value="${esc(f.id || '')}">
       <label>Nome *<input id="fnNome" value="${esc(f.nome || '')}" required></label><label>E-mail<input id="fnEmail" type="email" value="${esc(f.email || '')}" placeholder="compras@fornecedor.com.br"></label>
-      <label>Contato<input id="fnContato" value="${esc(f.contato || '')}" placeholder="quem atende (ex.: Marcos)"></label><label>Telefone<input id="fnTel" value="${esc(f.telefone || '')}"></label>
+      <label>Contato<input id="fnContato" value="${esc(f.contato || '')}" placeholder="quem atende (ex.: Marcos)"></label><label>Telefone / WhatsApp (com DDD)<input id="fnTel" inputmode="tel" value="${esc(f.telefone || '')}" placeholder="(11) 99999-9999"></label>
       <label>Prazo de entrega (dias)<input id="fnPrazo" inputmode="numeric" value="${esc(f.prazo_dias ?? '')}"></label><label>Obs.<input id="fnObs" value="${esc(f.obs || '')}"></label>
       <div class="full as-rsb" style="margin-top:4px"><button class="as-btn pri ss-press" id="fnSalvar" type="submit">${f.id ? '✓ Salvar alterações' : '➕ Cadastrar fornecedor'}</button>${f.id ? '<button class="as-btn ss-press" type="button" id="fnNovo">Novo</button>' : ''}</div></form>
-    <ul class="as-fl ss-linhas">${FORN.map(x => `<li><div class="f"><b>${esc(x.nome)}</b><small>${esc([x.email, x.contato, x.telefone, x.prazo_dias != null ? x.prazo_dias + ' dia(s)' : ''].filter(Boolean).join(' · ') || 'sem contato')} · ${x.itens} anúncio(s) ligado(s)</small></div>
+    <ul class="as-fl ss-linhas">${FORN.map(x => `<li><div class="f"><b>${esc(x.nome)}</b><small>${esc([x.email, x.contato, x.prazo_dias != null ? x.prazo_dias + ' dia(s)' : ''].filter(Boolean).join(' · ') || (x.telefone ? '' : 'sem contato'))}${x.telefone ? `${x.email || x.contato || x.prazo_dias != null ? ' · ' : ''}${waNumero(x.telefone) ? `<a class="as-wa" href="${esc(waLink(x.telefone))}" target="_blank" rel="noopener" title="Abrir conversa no WhatsApp">💬 ${esc(telBR(x.telefone))}</a>` : esc(x.telefone)}` : ''} · ${x.itens} anúncio(s) ligado(s)</small></div>
       <button class="as-btn ss-press" data-fe="${x.id}">✎ Editar</button><button class="as-btn ss-press" data-fd="${x.id}" title="Apaga o fornecedor e as ligações com anúncios">🗑️</button></li>`).join('') || '<li class="as-txt">Nenhum fornecedor ainda.</li>'}</ul>`;
 }
 async function abrirFornecedores(depois) {
@@ -386,16 +398,18 @@ document.getElementById('rsB').addEventListener('submit', async e => {
   if (RS.depois) { const d = RS.depois; RS.depois = null; fecharRascunho(); return d(r.fornecedor); }
   desenharForn(); carregar();
 });
-async function ligarFornecedor(itemId, fid, sel) {
-  const r = await DB.assistenteLigarFornecedor(itemId, fid);
+async function ligarFornecedor(itemId, fid, sel, ordem = 1) {
+  const r = await DB.assistenteLigarFornecedor(itemId, fid, ordem);
   if (!r || r.error) { if (sel) sel.value = ''; return Toast.show('erro', 'Não ligou', `<small>${esc((r && r.error) || DB.lastError || 'erro')}</small>`); }
-  Toast.show('', '✓ Produto ligado ao fornecedor', `<small>${esc((FORN.find(f => String(f.id) === String(fid)) || {}).nome || '')}</small>`);
+  Toast.show('', fid == null ? '2º fornecedor retirado' : ordem === 2 ? '✓ 2º fornecedor ligado' : '✓ Produto ligado ao fornecedor', `<small>${esc((FORN.find(f => String(f.id) === String(fid)) || {}).nome || '')}</small>`);
   carregar();
 }
 document.getElementById('asLista').addEventListener('change', e => {
   const sel = e.target.closest('[data-lig]'); if (!sel || !sel.value) return;
-  if (sel.value === 'novo') { sel.value = ''; return abrirFornecedores(f => ligarFornecedor(sel.dataset.lig, f.id)); }
-  ligarFornecedor(sel.dataset.lig, sel.value, sel);
+  const ordem = Number(sel.dataset.ordem) === 2 ? 2 : 1;
+  if (sel.value === 'novo') { sel.value = ''; return abrirFornecedores(f => ligarFornecedor(sel.dataset.lig, f.id, null, ordem)); }
+  if (sel.value === 'tirar') return ligarFornecedor(sel.dataset.lig, null, sel, 2);
+  ligarFornecedor(sel.dataset.lig, sel.value, sel, ordem);
 });
 // ── Fase 4: andamento do pedido e "funcionou?" ──
 const PROX = { enviado: ['confirmado', '✓ Fornecedor confirmou'], confirmado: ['chegou', '📦 Mercadoria chegou'], chegou: ['concluido', '✅ Concluir (estoque entrou)'] };

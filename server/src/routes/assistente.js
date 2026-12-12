@@ -14,7 +14,7 @@
 //   POST /api/assistente/fornecedores            → cria { nome, email?, contato?, telefone?, prazo_dias?, obs? }
 //   PUT  /api/assistente/fornecedores/:id        → edita (mesmos campos)
 //   DELETE /api/assistente/fornecedores/:id      → apaga (e as ligações)
-//   PUT  /api/assistente/fornecedor-item         → { item_id, fornecedor_id|null } liga/desliga o anúncio
+//   PUT  /api/assistente/fornecedor-item         → { item_id, fornecedor_id|null, ordem: 1 (principal, padrão) | 2 (alternativo) } liga/desliga o anúncio
 //   Fase 4:
 //   GET  /api/assistente/resultados              → ações medidas (7 dias antes × depois) + resumo por tipo
 //   GET  /api/assistente/pedidos?abertos=1       → pedidos de compra
@@ -195,13 +195,16 @@ router.delete('/fornecedores/:id(\\d+)', async (req, res) => {
 router.put('/fornecedor-item', async (req, res) => {
   try {
     const itemId = String((req.body && req.body.item_id) || ''), fid = req.body && req.body.fornecedor_id;
+    const ordem = Number(req.body && req.body.ordem) === 2 ? 2 : 1;
     if (!/^[A-Za-z0-9_-]{1,40}$/.test(itemId)) return res.status(400).json({ error: 'anúncio inválido' });
-    if (fid == null || fid === '') await pool.query(`DELETE FROM fornecedor_itens WHERE item_id = $1`, [itemId]);
+    if (fid == null || fid === '') await pool.query(`DELETE FROM fornecedor_itens WHERE item_id = $1 AND ordem = $2`, [itemId, ordem]);
     else {
       const { rowCount } = await pool.query(`SELECT 1 FROM fornecedores WHERE id = $1`, [fid]);
       if (!rowCount) return res.status(404).json({ error: 'fornecedor não encontrado' });
-      await pool.query(`INSERT INTO fornecedor_itens (item_id, fornecedor_id, ligado_por) VALUES ($1, $2, $3)
-                        ON CONFLICT (item_id) DO UPDATE SET fornecedor_id = EXCLUDED.fornecedor_id, ligado_por = EXCLUDED.ligado_por, ligado_em = now()`, [itemId, fid, usuarioDe(req)]);
+      const { rows: [outro] } = await pool.query(`SELECT fornecedor_id FROM fornecedor_itens WHERE item_id = $1 AND ordem = $2`, [itemId, ordem === 1 ? 2 : 1]);
+      if (outro && String(outro.fornecedor_id) === String(fid)) return res.status(400).json({ error: 'Esse fornecedor já é o ' + (ordem === 1 ? '2º' : 'principal') + ' deste produto — escolha outro.' });
+      await pool.query(`INSERT INTO fornecedor_itens (item_id, ordem, fornecedor_id, ligado_por) VALUES ($1, $2, $3, $4)
+                        ON CONFLICT (item_id, ordem) DO UPDATE SET fornecedor_id = EXCLUDED.fornecedor_id, ligado_por = EXCLUDED.ligado_por, ligado_em = now()`, [itemId, ordem, fid, usuarioDe(req)]);
     }
     limparCache(); res.json({ ok: true });
   } catch (e) { res.status(500).json({ error: e.message }); }

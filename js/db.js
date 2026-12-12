@@ -462,7 +462,7 @@ const DB = {
   async assistenteFornecedores()           { return this._get('/assistente/fornecedores'); },
   async assistenteSalvarFornecedor(f)      { return this._send(f.id ? 'PUT' : 'POST', `/assistente/fornecedores${f.id ? '/' + f.id : ''}`, f); },
   async assistenteApagarFornecedor(id)     { return this._send('DELETE', `/assistente/fornecedores/${id}`); },
-  async assistenteLigarFornecedor(item_id, fornecedor_id) { return this._send('PUT', '/assistente/fornecedor-item', { item_id, fornecedor_id }); },
+  async assistenteLigarFornecedor(item_id, fornecedor_id, ordem = 1) { return this._send('PUT', '/assistente/fornecedor-item', { item_id, fornecedor_id, ordem }); },
   async assistenteEmbalagem(dia)           { return this._get('/assistente/embalagem', dia ? { dia } : {}); },
   async assistentePerguntar(pergunta, dia) { return this._send('POST', '/assistente/perguntar', { pergunta, dia }); },
   async assistenteResultados()             { return this._get('/assistente/resultados'); },

@@ -1023,6 +1023,7 @@ Status personalizados. Colunas:
 - 7º status base `aguardando_devolucao` (CHECK de `devolucao_provas.status` e de `devolucao_situacoes.status_base` recriados com ele).
 - Situações novas: `aguardando_devolucao` "Aguardando devolução" e `produto_recebido` "Produto recebido" (→ devolução concluída).
 - v154: situação `recebido_com_prejuizo` "Recebido com prejuízo" (→ prejuízo confirmado).
+- v161: `assistente_rascunhos` (id, tipo resposta|titulo, ref, texto, texto_final, extra jsonb, status rascunho|publicado|usado|descartado, modelo, criado_por, decidido_por, criado_em, decidido_em; índice (tipo, ref, criado_em DESC)) — rascunhos da IA da Central do Assistente.
 - v160: `assistente_acoes` (card_id PK, acao feito|silenciado, assinatura, ate, usuario, atualizado_em) e `assistente_historico` (id, card_id, tipo, titulo, acao, usuario, criado_em; índice criado_em DESC) — Central do Assistente (`assistente.md`).
 - v159: `ads_campanha_dia` (campaign_id, dia PK; store_id, prints, impression_share, top_impression_share, lost_by_budget, lost_by_rank em %, atualizado_em; índice (store_id, dia)) — disputa por impressões por campanha/dia (sync de ADS).
 - v158: `app_config` key `provas_inicio_controle` = '2026-12-11' (data de início do controle das Provas).

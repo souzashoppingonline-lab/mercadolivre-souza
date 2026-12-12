@@ -869,27 +869,12 @@ router.get('/perguntas', async (req, res) => {
 router.post('/perguntas/:id/responder', express.json(), async (req, res) => {
   try {
     const { text } = req.body;
-    const questionId = req.params.id;
     if (!text?.trim()) return res.status(400).json({ error: 'text required' });
-
-    // Find which store owns this question to use the correct token
-    const { rows } = await pool.query(`SELECT store_id FROM questions WHERE ml_id=$1 LIMIT 1`, [questionId]);
-    if (!rows.length) return res.status(404).json({ error: 'question not found' });
-    const storeId = rows[0].store_id;
-
-    // Call ML API to post the answer
-    const ml = require('../mlClient');
-    await ml.answerQuestion(questionId, text, storeId);
-
-    // Update local DB
-    await pool.query(
-      `UPDATE questions SET answer_text=$2, status='ANSWERED', updated_at=now() WHERE ml_id=$1`,
-      [questionId, text]
-    );
+    await require('../perguntas').responderPergunta(req.params.id, text);   // fonte única (perguntas.js)
     res.json({ ok: true });
   } catch(e) {
     console.error('[api] responder pergunta', e.message);
-    res.status(500).json({ error: e.message });
+    res.status(e.status || 500).json({ error: e.message });
   }
 });
 

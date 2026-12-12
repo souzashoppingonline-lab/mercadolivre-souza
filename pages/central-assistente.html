@@ -62,6 +62,23 @@
     .as-hist { margin-top:22px; } .as-hist summary { cursor:pointer; font-weight:800; font-size:13px; padding:6px 0; }
     .as-hist table { width:100%; border-collapse:collapse; font-size:12.5px; } .as-hist td, .as-hist th { padding:7px 8px; border-top:1px solid rgba(255,255,255,.06); text-align:left; }
     .as-hist th { color:var(--text-muted); font-size:10.5px; text-transform:uppercase; }
+    .as-ia { margin-top:6px; border:1px solid rgba(167,139,250,.45); background:rgba(124,58,237,.12); color:#c4b5fd; border-radius:8px; padding:5px 10px; font-size:12px; font-weight:700; cursor:pointer; min-height:32px;
+      transition:background var(--ux-t-hover,150ms) var(--ux-saida,ease-out), transform var(--ux-t-botao,140ms) var(--ux-saida,ease-out); }
+    .as-ia:hover { background:rgba(124,58,237,.24); } .as-ia:active { transform:scale(.97); } .as-ia:focus-visible { outline:2px solid #635bff; outline-offset:2px; }
+    .as-ov { position:fixed; inset:0; z-index:9500; background:rgba(5,7,12,.6); display:none; align-items:center; justify-content:center; padding:16px; }
+    .as-ov.on { display:flex; }
+    .as-modal { position:relative; background:var(--bg-card); border:1px solid var(--border); border-radius:16px; padding:20px; width:min(720px,100%); max-height:92vh; overflow:auto; }
+    .as-x { position:absolute; top:10px; right:10px; width:36px; height:36px; border-radius:10px; border:1px solid var(--border); background:transparent; color:var(--text-main); font-size:20px; cursor:pointer; }
+    .as-q { background:rgba(255,255,255,.04); border:1px solid var(--border); border-radius:10px; padding:10px 12px; font-size:13px; margin-bottom:10px; }
+    .as-ta { width:100%; min-height:130px; background:var(--bg-card2,var(--bg-card)); border:1px solid var(--border); color:var(--text-main); border-radius:10px; padding:10px; font:inherit; font-size:14px; line-height:1.5; resize:vertical; }
+    .as-ta:focus { outline:2px solid #635bff; outline-offset:1px; } .as-ta.erro { border-color:var(--as-alta); }
+    .as-inp { width:100%; background:var(--bg-card2,var(--bg-card)); border:1px solid var(--border); color:var(--text-main); border-radius:10px; padding:10px; font-size:15px; font-weight:700; }
+    .as-cont { font-size:11.5px; color:var(--text-muted); text-align:right; margin-top:3px; } .as-cont.ruim { color:var(--as-alta); font-weight:700; }
+    .as-av { border-left:3px solid var(--as-media); background:rgba(245,158,11,.08); border-radius:8px; padding:8px 10px; font-size:12.5px; margin:10px 0; }
+    .as-av.ruim { border-color:var(--as-alta); background:rgba(248,81,73,.08); }
+    .as-lst { margin:4px 0 0; padding-left:18px; font-size:12.5px; color:var(--text-muted); }
+    .as-rsb { display:flex; gap:8px; flex-wrap:wrap; margin-top:14px; } .as-rsb .esp { flex:1; }
+    .as-old { text-decoration:line-through; color:var(--text-muted); font-size:13px; }
     .as-sai { opacity:0; transform:translateX(30px) scale(.98) !important; }
     @media (max-width:640px) { .as-num { min-width:0; flex:1; } }
     @media (prefers-reduced-motion: reduce) { .as-card, .as-card:hover, .as-btn, .as-hoje i, .as-itens, .as-silm { transition:none; animation:none; transform:none; } }
@@ -75,7 +92,7 @@
     <div class="content-area">
       <div class="as-top">
         <div><h2>🤖 Central do Assistente</h2>
-          <div class="as-sub">O assistente junta o que precisa da sua atenção a partir do que o sistema já sabe: vendas, estoque, ADS, qualidade de anúncio, extrato e perguntas. <b>Fase 1: só avisa</b> — nada é alterado no Mercado Livre; cada aviso leva à tela onde você age.</div></div>
+          <div class="as-sub">O assistente junta o que precisa da sua atenção a partir do que o sistema já sabe: vendas, estoque, ADS, qualidade de anúncio, extrato e perguntas. Cada aviso leva à tela onde você age. Nas perguntas e nos anúncios de qualidade baixa, a <b>IA escreve o rascunho</b> (resposta ou título) — <b>nada vai para o Mercado Livre sem o seu clique</b>.</div></div>
         <div class="as-acoes"><button class="as-btn ss-press alvo-fitts" id="asAtualizar"><i class="fas fa-rotate"></i> Atualizar</button></div>
       </div>
       <div class="as-chips" id="asFiltros" role="tablist"></div>
@@ -87,6 +104,11 @@
   </main>
 </div>
 
+<div class="as-ov" id="rsOv" role="dialog" aria-modal="true" aria-labelledby="rsTit"><div class="as-modal" id="rsBox">
+  <button type="button" class="as-x alvo-fitts" id="rsX" aria-label="Fechar">×</button>
+  <div class="as-txt" id="rsKind">Rascunho da IA</div><h3 id="rsTit" style="margin:2px 0 8px">…</h3>
+  <div id="rsB"></div>
+</div></div>
 <script src="../js/toast.js"></script>
 <script src="../js/motion.js"></script>
 <script src="../js/ux.js"></script>
@@ -135,7 +157,9 @@ function cardHtml(c) {
       <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><span class="as-tag ${c.prioridade}">${PRIO[c.prioridade] || ''}</span><span class="as-txt">${esc(rot)}</span></div>
       <div class="as-tit">${esc(c.titulo)}</div><div class="as-txt">${esc(c.texto)}</div></div></div>
     ${(c.numeros || []).length ? `<div class="as-nums">${c.numeros.map(nn => `<div class="as-num"><b>${esc(typeof nn.val === 'number' ? nn.val.toLocaleString('pt-BR') : nn.val)}</b><span>${esc(nn.rot)}</span></div>`).join('')}</div>` : ''}
-    ${(c.itens || []).length ? `<ul class="as-itens">${c.itens.map(it => `<li><span class="pt ${it.nivel || ''}"></span><div><b>${it.link ? `<a href="${esc(it.link)}" target="_blank" rel="noopener">${esc(it.nome)}</a>` : esc(it.nome)}</b><small>${esc(it.det)}</small></div></li>`).join('')}</ul>` : ''}
+    ${(c.itens || []).length ? `<ul class="as-itens">${c.itens.map(it => `<li><span class="pt ${it.nivel || ''}"></span><div><b>${it.link ? `<a href="${esc(it.link)}" target="_blank" rel="noopener">${esc(it.nome)}</a>` : esc(it.nome)}</b><small>${esc(it.det)}</small>
+      ${c.tipo === 'perguntas' && it.question_id ? `<div><button class="as-ia ss-press" data-rasc="resposta" data-ref="${esc(it.question_id)}">✍️ Responder com IA</button></div>` : ''}
+      ${c.tipo === 'qualidade' && it.item_id ? `<div><button class="as-ia ss-press" data-rasc="titulo" data-ref="${esc(it.item_id)}">✍️ Sugerir título com IA</button></div>` : ''}</div></li>`).join('')}</ul>` : ''}
     <div class="as-pe">
       ${c.link ? `<a class="as-btn pri ss-press alvo-fitts" href="${esc(c.link.href)}">${esc(c.link.rot)} →</a>` : ''}
       ${(c.itens || []).length ? `<button class="as-btn ss-press" data-ver>Ver ${c.itens.length} item(ns)</button>` : ''}
@@ -163,6 +187,92 @@ async function exportarRuptura(btn, ehExcel) {
   const R = { dias: 7, items: d.items || [], em: new Date() };
   return ehExcel ? RupturaExport.excel(R, btn) : RupturaExport.pdf(R);
 }
+// ── Fase 2: rascunhos da IA. A IA só escreve; publicar/usar é clique seu. Sem inventar: o que faltou vira [confirmar: …]. ──
+const RS = { aberto: false, tipo: null, ref: null, r: null, foco: null };
+const TEM_CONFIRMAR = /\[\s*confirmar/i;
+function abrirRascunho(tipo, ref) {
+  Object.assign(RS, { aberto: true, tipo, ref, r: null, foco: document.activeElement });
+  document.getElementById('rsKind').textContent = tipo === 'resposta' ? '✍️ Resposta da pergunta — rascunho da IA' : '✍️ Título do anúncio — sugestão da IA';
+  document.getElementById('rsTit').textContent = 'Carregando…';
+  document.getElementById('rsB').innerHTML = '<div class="ux-skel" style="height:140px;border-radius:10px"></div>';
+  document.getElementById('rsOv').classList.add('on'); Motion.aplicar(document.getElementById('rsBox'), 'ss-pop');
+  setTimeout(() => document.getElementById('rsX').focus(), 60);
+  DB.assistenteRascunho(tipo, ref).then(r => {
+    if (!RS.aberto || RS.ref !== ref) return;
+    if (!r || r.error) return erroRs((r && r.error) || DB.lastError);
+    RS.r = r.rascunho; RS.ia = r.ia_configurada; desenharRs();
+  });
+}
+function fecharRascunho() {
+  if (!RS.aberto) return; RS.aberto = false;
+  Motion.aplicar(document.getElementById('rsBox'), 'ss-sai').then(() => document.getElementById('rsOv').classList.remove('on'));
+  if (RS.foco && RS.foco.focus) RS.foco.focus();
+}
+function erroRs(msg) { document.getElementById('rsB').innerHTML = `<div class="as-av ruim">⚠️ ${esc(msg || 'falha')} — tente de novo.</div>`; }
+function desenharRs() {
+  const r = RS.r, x = (r && r.extra) || {}, b = document.getElementById('rsB'), ehResp = RS.tipo === 'resposta';
+  document.getElementById('rsTit').textContent = ehResp ? (x.anuncio || 'Pergunta') : (x.titulo_atual || 'Anúncio');
+  if (!r) {
+    b.innerHTML = RS.ia === false ? '<div class="as-av ruim">IA não configurada no servidor (ANTHROPIC_API_KEY).</div>'
+      : `<div class="as-txt" style="margin-bottom:12px">${ehResp ? 'A IA lê o anúncio (atributos e descrição), as respostas que você já deu nesse anúncio e escreve a resposta. O que não estiver nos dados ela marca como <b>[confirmar: …]</b> — não inventa.' : 'A IA usa só o título atual, a marca, os atributos e a descrição do anúncio para sugerir um título de até 60 caracteres. Não inventa característica.'}</div>
+        <button class="as-btn pri ss-press alvo-fitts" id="rsGerar"><span class="ss-sec">✍️</span> ${ehResp ? 'Escrever resposta' : 'Sugerir título'}</button>`;
+    return;
+  }
+  const avisos = [];
+  if (!x.leu_anuncio_no_ml) avisos.push(`Não consegui ler o anúncio no Mercado Livre agora (${esc(x.erro_ml || 'erro')}) — a IA usou só o que está no banco.`);
+  if (ehResp) {
+    const conf = { alta: 'alta', media: 'média', baixa: 'baixa' }[x.confianca] || '—';
+    b.innerHTML = `<div class="as-q"><b>Pergunta:</b> ${esc(x.pergunta || '')}</div>
+      <textarea class="as-ta" id="rsTxt" maxlength="2000" aria-label="Resposta (pode editar)">${esc(r.texto)}</textarea><div class="as-cont" id="rsCont"></div>
+      ${(x.faltou || []).length ? `<div class="as-av">🔎 A IA não achou nos dados: ${x.faltou.map(esc).join('; ')}. Complete os <b>[confirmar: …]</b> antes de publicar.</div>` : ''}
+      ${avisos.map(a => `<div class="as-av">${a}</div>`).join('')}
+      ${(x.base || []).length ? `<details><summary class="as-txt" style="cursor:pointer">De onde a IA tirou (confiança ${conf})</summary><ul class="as-lst">${x.base.map(t => `<li>${esc(t)}</li>`).join('')}</ul></details>` : ''}
+      <div class="as-rsb"><button class="as-btn pri ss-press alvo-fitts" id="rsPub">✓ Aprovar e publicar no ML</button><button class="as-btn ss-press" id="rsGerar">↻ Escrever de novo</button><span class="esp"></span><button class="as-btn ss-press" id="rsDesc">Descartar</button></div>`;
+  } else {
+    b.innerHTML = `<div class="as-txt">Título atual</div><div class="as-old">${esc(x.titulo_atual || '')}</div>
+      <div class="as-txt" style="margin-top:10px">Sugestão (pode editar)</div><input class="as-inp" id="rsTxt" maxlength="60" value="${esc(r.texto)}"><div class="as-cont" id="rsCont"></div>
+      ${x.manter_atual ? '<div class="as-av">A IA acha que o título atual já está bom.</div>' : ''}${x.cortado ? '<div class="as-av">A IA passou de 60 caracteres; cortei na última palavra inteira.</div>' : ''}
+      ${(x.porque || []).length ? `<div class="as-txt" style="margin-top:10px">Por quê</div><ul class="as-lst">${x.porque.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
+      ${avisos.map(a => `<div class="as-av">${a}</div>`).join('')}
+      <div class="as-av">O sistema <b>não altera o anúncio sozinho</b>: copie, cole no Mercado Livre e marque como usado. Anúncio com vendas pode ter o título travado pelo ML.</div>
+      <div class="as-rsb"><button class="as-btn pri ss-press alvo-fitts" id="rsCopiar">📋 Copiar título</button>${x.permalink ? `<a class="as-btn ss-press" href="${esc(x.permalink)}" target="_blank" rel="noopener">Abrir no ML ↗</a>` : ''}
+        <button class="as-btn ss-press" id="rsUsado">✓ Marquei como usado</button><button class="as-btn ss-press" id="rsGerar">↻ Sugerir de novo</button><span class="esp"></span><button class="as-btn ss-press" id="rsDesc">Descartar</button></div>`;
+  }
+  contarRs();
+}
+function contarRs() {
+  const t = document.getElementById('rsTxt'); if (!t) return;
+  const lim = RS.tipo === 'resposta' ? 2000 : 60, n = t.value.length, conf = RS.tipo === 'resposta' && TEM_CONFIRMAR.test(t.value);
+  const c = document.getElementById('rsCont'); c.textContent = `${n}/${lim} caracteres${conf ? ' · ainda tem [confirmar: …]' : ''}`; c.classList.toggle('ruim', conf || n > lim || !n);
+  t.classList.toggle('erro', conf);
+  const pub = document.getElementById('rsPub'); if (pub) { pub.disabled = conf || !n.toString() || !t.value.trim(); pub.title = conf ? 'Complete os [confirmar: …] antes de publicar' : ''; }
+}
+async function gerarRs(btn) {
+  const tipo = RS.tipo, ref = RS.ref;
+  const r = await UX.aguardar(btn, DB.assistenteGerarRascunho(tipo, ref));
+  if (!RS.aberto || RS.ref !== ref) return;
+  if (!r || r.error) return Toast.show('erro', 'A IA não escreveu', `<small>${esc((r && r.error) || DB.lastError || 'erro')}</small>`);
+  RS.r = r.rascunho; desenharRs(); Motion.aplicar(document.getElementById('rsB'), 'ss-pop');
+}
+async function acaoRs(btn, acao) {
+  const t = document.getElementById('rsTxt'), texto = t ? t.value.trim() : null;
+  const r = await UX.aguardar(btn, DB.assistenteRascunhoAcao(RS.r.id, acao, acao === 'descartar' ? null : texto));
+  if (!r || r.error) return Toast.show('erro', acao === 'publicar' ? 'Não publicou' : 'Não salvou', `<small>${esc((r && r.error) || DB.lastError || 'erro')}</small>`);
+  Toast.show('', { publicar: '✓ Resposta publicada no Mercado Livre', usado: '✓ Título marcado como usado', descartar: 'Rascunho descartado' }[acao], '');
+  fecharRascunho(); if (acao === 'publicar') carregar();
+  if (document.getElementById('asHist').open) carregarHist();
+}
+document.getElementById('rsX').onclick = fecharRascunho;
+document.getElementById('rsOv').addEventListener('click', e => { if (e.target.id === 'rsOv') fecharRascunho(); });
+document.getElementById('rsB').addEventListener('input', e => { if (e.target.id === 'rsTxt') contarRs(); });
+document.getElementById('rsB').addEventListener('click', async e => {
+  const id = (e.target.closest('button') || {}).id;
+  if (id === 'rsGerar') gerarRs(e.target.closest('button'));
+  else if (id === 'rsPub') acaoRs(e.target.closest('button'), 'publicar');
+  else if (id === 'rsUsado') acaoRs(e.target.closest('button'), 'usado');
+  else if (id === 'rsDesc') acaoRs(e.target.closest('button'), 'descartar');
+  else if (id === 'rsCopiar') { const t = document.getElementById('rsTxt').value; try { await navigator.clipboard.writeText(t); Toast.show('', '📋 Título copiado', `<small>${esc(t)}</small>`); } catch (_) { document.getElementById('rsTxt').select(); Toast.show('aviso', 'Copie com Ctrl+C', ''); } }
+});
 async function carregarHist() {
   const r = await DB.assistenteHistorico(), b = document.getElementById('asHistB');
   if (!r || r.error) { b.textContent = '⚠️ ' + ((r && r.error) || 'falha ao carregar'); return; }
@@ -178,12 +288,13 @@ document.getElementById('asLista').addEventListener('click', e => {
   if (e.target.closest('[data-ver]')) { const ab = card.classList.toggle('aberto'); e.target.closest('[data-ver]').textContent = ab ? 'Esconder itens' : `Ver ${card.querySelectorAll('.as-itens li').length} item(ns)`; return; }
   const exp = e.target.closest('[data-xls],[data-pdf]');
   if (exp) return exportarRuptura(exp, !!exp.dataset.xls || exp.hasAttribute('data-xls'));
+  const rb = e.target.closest('[data-rasc]'); if (rb) return abrirRascunho(rb.dataset.rasc, rb.dataset.ref);
   if (e.target.closest('[data-feito]')) return decidir(card, 'feito');
   if (e.target.closest('[data-sil]')) { const m = card.querySelector('.as-silm'); document.querySelectorAll('.as-silm.on').forEach(x => x !== m && x.classList.remove('on')); m.classList.toggle('on'); return; }
   const d = e.target.closest('[data-dias]'); if (d) { d.parentElement.classList.remove('on'); return decidir(card, 'silenciar', +d.dataset.dias); }
 });
 document.addEventListener('click', e => { if (!e.target.closest('.as-sil')) document.querySelectorAll('.as-silm.on').forEach(x => x.classList.remove('on')); });
-document.addEventListener('keydown', e => { if (e.key === 'Escape') document.querySelectorAll('.as-silm.on').forEach(x => x.classList.remove('on')); });
+document.addEventListener('keydown', e => { if (e.key !== 'Escape') return; if (RS.aberto) return fecharRascunho(); document.querySelectorAll('.as-silm.on').forEach(x => x.classList.remove('on')); });
 document.getElementById('asHist').addEventListener('toggle', e => { if (e.target.open) carregarHist(); });
 document.getElementById('asHistB').addEventListener('click', async e => {
   const b = e.target.closest('[data-reabrir]'); if (!b) return;

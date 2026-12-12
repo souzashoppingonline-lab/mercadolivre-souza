@@ -2,6 +2,13 @@
 //   GET  /api/assistente/cards        → { gerado_em, cards[], ocultos, fontes } (cards já sem os feitos/silenciados)
 //   POST /api/assistente/acao         → { card_id, acao: feito|silenciar|reabrir, dias?, assinatura?, tipo?, titulo? }
 //   GET  /api/assistente/historico    → últimas 100 decisões
+//   Fase 2 (rascunhos da IA — ver assistente.md):
+//   GET  /api/assistente/rascunho?tipo=resposta|titulo&ref=   → último rascunho em aberto (ou null) + ia_configurada
+//   POST /api/assistente/rascunho/resposta/:questionId        → IA escreve a resposta (não publica)
+//   POST /api/assistente/rascunho/titulo/:itemId              → IA sugere o título (não altera o anúncio)
+//   POST /api/assistente/rascunho/:id/publicar  { texto }     → resposta: publica no ML (bloqueia se tiver [confirmar …])
+//   POST /api/assistente/rascunho/:id/usado     { texto }     → título: você aplicou no ML; registra
+//   POST /api/assistente/rascunho/:id/descartar
 const express = require('express');
 const pool = require('../db/pool');
 const { cached } = require('../db/cached');
@@ -51,6 +58,70 @@ router.get('/historico', async (req, res) => {
     const { rows } = await pool.query(`SELECT card_id, tipo, titulo, acao, usuario, criado_em FROM assistente_historico ORDER BY criado_em DESC LIMIT 100`);
     res.json({ historico: rows });
   } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// ── Fase 2: rascunhos da IA ──
+const redis = require('../db/redis');
+const limparCache = () => redis.del(CACHE_KEY).catch(() => {});
+const TEM_CONFIRMAR = /\[\s*confirmar/i;
+const historico = (ref, tipo, titulo, acao, usuario) => pool.query(`INSERT INTO assistente_historico (card_id, tipo, titulo, acao, usuario) VALUES ($1, $2, $3, $4, $5)`,
+  [ref, tipo, titulo ? String(titulo).slice(0, 200) : null, acao, usuario]);
+
+router.get('/rascunho', async (req, res) => {
+  try {
+    const tipo = String(req.query.tipo || ''), ref = String(req.query.ref || '');
+    if (!['resposta', 'titulo'].includes(tipo) || !ref) return res.status(400).json({ error: 'tipo e ref obrigatórios' });
+    const { rows } = await pool.query(`SELECT * FROM assistente_rascunhos WHERE tipo = $1 AND ref = $2 AND status = 'rascunho' ORDER BY criado_em DESC LIMIT 1`, [tipo, ref]);
+    res.json({ rascunho: rows[0] || null, ia_configurada: require('../ai/llm').isConfigured() });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+for (const [tipo, fn] of [['resposta', 'rascunhoResposta'], ['titulo', 'rascunhoTitulo']]) {
+  router.post(`/rascunho/${tipo}/:ref`, async (req, res) => {
+    try {
+      if (!require('../ai/llm').isConfigured()) return res.status(400).json({ error: 'IA não configurada — defina ANTHROPIC_API_KEY no .env do servidor.' });
+      const ref = String(req.params.ref || '');
+      if (!/^[A-Za-z0-9_-]{1,40}$/.test(ref)) return res.status(400).json({ error: 'referência inválida' });
+      // gera de novo: o rascunho anterior em aberto vira descartado (fica no histórico de rascunhos)
+      await pool.query(`UPDATE assistente_rascunhos SET status = 'descartado', decidido_em = now(), decidido_por = $3 WHERE tipo = $1 AND ref = $2 AND status = 'rascunho'`, [tipo, ref, usuarioDe(req)]);
+      const r = await require('../assistenteIa')[fn](ref, usuarioDe(req));
+      res.json({ rascunho: r });
+    } catch (e) { console.error(`[assistente] rascunho ${tipo}`, e.message); res.status(e.status || 500).json({ error: e.message }); }
+  });
+}
+async function rascunhoAberto(id) {
+  const { rows: [r] } = await pool.query(`SELECT * FROM assistente_rascunhos WHERE id = $1`, [id]);
+  if (!r) throw Object.assign(new Error('rascunho não encontrado'), { status: 404 });
+  if (r.status !== 'rascunho') throw Object.assign(new Error(`esse rascunho já foi ${r.status}`), { status: 409 });
+  return r;
+}
+router.post('/rascunho/:id(\\d+)/publicar', async (req, res) => {
+  try {
+    const r = await rascunhoAberto(req.params.id);
+    if (r.tipo !== 'resposta') return res.status(400).json({ error: 'só resposta de pergunta é publicada por aqui' });
+    const texto = String((req.body && req.body.texto) || r.texto).trim();
+    if (TEM_CONFIRMAR.test(texto)) return res.status(400).json({ error: 'Ainda tem [confirmar: …] no texto — complete a informação antes de publicar.' });
+    await require('../perguntas').responderPergunta(r.ref, texto);   // publica no ML (ação explícita) e marca no banco
+    await pool.query(`UPDATE assistente_rascunhos SET status = 'publicado', texto_final = $2, decidido_por = $3, decidido_em = now() WHERE id = $1`, [r.id, texto, usuarioDe(req)]);
+    await historico(`pergunta:${r.ref}`, 'perguntas', (r.extra && r.extra.pergunta) || 'Resposta', texto === r.texto ? 'publicou resposta da IA' : 'publicou resposta (editada)', usuarioDe(req));
+    limparCache(); res.json({ ok: true });
+  } catch (e) { console.error('[assistente] publicar', e.message); res.status(e.status || 500).json({ error: e.message }); }
+});
+router.post('/rascunho/:id(\\d+)/usado', async (req, res) => {
+  try {
+    const r = await rascunhoAberto(req.params.id);
+    const texto = String((req.body && req.body.texto) || r.texto).trim().slice(0, 200);
+    await pool.query(`UPDATE assistente_rascunhos SET status = 'usado', texto_final = $2, decidido_por = $3, decidido_em = now() WHERE id = $1`, [r.id, texto, usuarioDe(req)]);
+    await historico(`titulo:${r.ref}`, 'qualidade', texto, 'título aplicado no ML (manual)', usuarioDe(req));
+    res.json({ ok: true });
+  } catch (e) { res.status(e.status || 500).json({ error: e.message }); }
+});
+router.post('/rascunho/:id(\\d+)/descartar', async (req, res) => {
+  try {
+    const r = await rascunhoAberto(req.params.id);
+    await pool.query(`UPDATE assistente_rascunhos SET status = 'descartado', decidido_por = $2, decidido_em = now() WHERE id = $1`, [r.id, usuarioDe(req)]);
+    await historico(`${r.tipo === 'resposta' ? 'pergunta' : 'titulo'}:${r.ref}`, r.tipo === 'resposta' ? 'perguntas' : 'qualidade', r.texto, 'descartou rascunho da IA', usuarioDe(req));
+    res.json({ ok: true });
+  } catch (e) { res.status(e.status || 500).json({ error: e.message }); }
 });
 
 module.exports = router;

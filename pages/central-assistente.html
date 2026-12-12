@@ -79,6 +79,13 @@
     .as-lst { margin:4px 0 0; padding-left:18px; font-size:12.5px; color:var(--text-muted); }
     .as-rsb { display:flex; gap:8px; flex-wrap:wrap; margin-top:14px; } .as-rsb .esp { flex:1; }
     .as-old { text-decoration:line-through; color:var(--text-muted); font-size:13px; }
+    .as-lig select { margin-top:6px; background:var(--bg-card2,var(--bg-card)); border:1px solid var(--border); color:var(--text-main); border-radius:8px; padding:6px 8px; font-size:12.5px; min-height:32px; max-width:100%; }
+    .as-fg { display:grid; grid-template-columns:1fr 1fr; gap:8px; } .as-fg label { font-size:12px; color:var(--text-muted); display:block; }
+    .as-fg input, .as-fg textarea { width:100%; margin-top:3px; background:var(--bg-card2,var(--bg-card)); border:1px solid var(--border); color:var(--text-main); border-radius:8px; padding:8px 10px; font:inherit; font-size:13.5px; }
+    .as-fg .full { grid-column:1/-1; } .as-fg input.erro { border-color:var(--as-alta); }
+    .as-fl { list-style:none; padding:0; margin:12px 0 0; } .as-fl li { display:flex; gap:8px; align-items:center; padding:8px 4px; border-top:1px solid rgba(255,255,255,.06); font-size:13px; }
+    .as-fl li .f { flex:1; min-width:0; } .as-fl small { color:var(--text-muted); display:block; }
+    @media (max-width:640px) { .as-fg { grid-template-columns:1fr; } }
     .as-sai { opacity:0; transform:translateX(30px) scale(.98) !important; }
     @media (max-width:640px) { .as-num { min-width:0; flex:1; } }
     @media (prefers-reduced-motion: reduce) { .as-card, .as-card:hover, .as-btn, .as-hoje i, .as-itens, .as-silm { transition:none; animation:none; transform:none; } }
@@ -93,7 +100,7 @@
       <div class="as-top">
         <div><h2>🤖 Central do Assistente</h2>
           <div class="as-sub">O assistente junta o que precisa da sua atenção a partir do que o sistema já sabe: vendas, estoque, ADS, qualidade de anúncio, extrato e perguntas. Cada aviso leva à tela onde você age. Nas perguntas e nos anúncios de qualidade baixa, a <b>IA escreve o rascunho</b> (resposta ou título) — <b>nada vai para o Mercado Livre sem o seu clique</b>.</div></div>
-        <div class="as-acoes"><button class="as-btn ss-press alvo-fitts" id="asAtualizar"><i class="fas fa-rotate"></i> Atualizar</button></div>
+        <div class="as-acoes"><button class="as-btn ss-press alvo-fitts" id="asForn" title="Cadastro de fornecedores para o pedido de compra">🧾 Fornecedores</button><button class="as-btn ss-press alvo-fitts" id="asAtualizar"><i class="fas fa-rotate"></i> Atualizar</button></div>
       </div>
       <div class="as-chips" id="asFiltros" role="tablist"></div>
       <div class="as-hoje"><i></i> <span id="asQuando">Hoje, levantado agora</span></div>
@@ -119,7 +126,8 @@
 <script>
 // Central do Assistente (v160, fase 1) — lê /api/assistente (banco). Nada aqui chama o Mercado Livre.
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const TIPOS = { resumo: ['☀️', 'Rotina'], perguntas: ['💬', 'Atendimento'], estoque: ['📦', 'Estoque'], ads: ['📣', 'ADS'], qualidade: ['⭐', 'Anúncios'], financeiro: ['🏦', 'Financeiro'] };
+const TIPOS = { resumo: ['☀️', 'Rotina'], perguntas: ['💬', 'Atendimento'], estoque: ['📦', 'Estoque'], fornecedor: ['🧾', 'Compras'], movimento: ['📈', 'Vendas'], catalogo: ['🏆', 'Catálogo'],
+  conversao: ['🎯', 'Conversão'], promocao: ['🏷️', 'Promoções'], ads: ['📣', 'ADS'], qualidade: ['⭐', 'Anúncios'], financeiro: ['🏦', 'Financeiro'] };
 const PRIO = { alta: 'Urgente', media: 'Atenção', info: 'Para saber' };
 let DADOS = null, FILTRO = '', primeira = true;
 
@@ -159,10 +167,12 @@ function cardHtml(c) {
     ${(c.numeros || []).length ? `<div class="as-nums">${c.numeros.map(nn => `<div class="as-num"><b>${esc(typeof nn.val === 'number' ? nn.val.toLocaleString('pt-BR') : nn.val)}</b><span>${esc(nn.rot)}</span></div>`).join('')}</div>` : ''}
     ${(c.itens || []).length ? `<ul class="as-itens">${c.itens.map(it => `<li><span class="pt ${it.nivel || ''}"></span><div><b>${it.link ? `<a href="${esc(it.link)}" target="_blank" rel="noopener">${esc(it.nome)}</a>` : esc(it.nome)}</b><small>${esc(it.det)}</small>
       ${c.tipo === 'perguntas' && it.question_id ? `<div><button class="as-ia ss-press" data-rasc="resposta" data-ref="${esc(it.question_id)}">✍️ Responder com IA</button></div>` : ''}
-      ${c.tipo === 'qualidade' && it.item_id ? `<div><button class="as-ia ss-press" data-rasc="titulo" data-ref="${esc(it.item_id)}">✍️ Sugerir título com IA</button></div>` : ''}</div></li>`).join('')}</ul>` : ''}
+      ${c.tipo === 'qualidade' && it.item_id ? `<div><button class="as-ia ss-press" data-rasc="titulo" data-ref="${esc(it.item_id)}">✍️ Sugerir título com IA</button></div>` : ''}
+      ${it.ligar_fornecedor ? `<div class="as-lig"><select data-lig="${esc(it.item_id)}" aria-label="Fornecedor deste produto"><option value="">Escolha o fornecedor…</option>${FORN.map(f => `<option value="${f.id}">${esc(f.nome)}</option>`).join('')}<option value="novo">➕ Cadastrar fornecedor…</option></select></div>` : ''}</div></li>`).join('')}</ul>` : ''}
     <div class="as-pe">
       ${c.link ? `<a class="as-btn pri ss-press alvo-fitts" href="${esc(c.link.href)}">${esc(c.link.rot)} →</a>` : ''}
       ${(c.itens || []).length ? `<button class="as-btn ss-press" data-ver>Ver ${c.itens.length} item(ns)</button>` : ''}
+      ${c.pedido ? `<button class="as-btn ss-press" data-pedido title="Revisar o e-mail e abrir no seu e-mail">✉️ Montar pedido</button>` : ''}
       ${c.tipo === 'estoque' ? `<button class="as-btn ss-press" data-xls title="Lista completa em Excel para o analista"><i class="fas fa-file-excel" style="color:#3fb950"></i> Excel</button>
         <button class="as-btn ss-press" data-pdf title="Lista completa para imprimir ou salvar em PDF"><i class="fas fa-file-pdf" style="color:#f85149"></i> PDF</button>` : ''}
       <span class="esp"></span>
@@ -226,6 +236,7 @@ function desenharRs() {
       <textarea class="as-ta" id="rsTxt" maxlength="2000" aria-label="Resposta (pode editar)">${esc(r.texto)}</textarea><div class="as-cont" id="rsCont"></div>
       ${(x.faltou || []).length ? `<div class="as-av">🔎 A IA não achou nos dados: ${x.faltou.map(esc).join('; ')}. Complete os <b>[confirmar: …]</b> antes de publicar.</div>` : ''}
       ${avisos.map(a => `<div class="as-av">${a}</div>`).join('')}
+      ${x.aprendeu_com ? `<div class="as-txt" style="margin:6px 0">🎓 Escrita no seu jeito: usou ${x.aprendeu_com} correção(ões) suas de respostas anteriores.</div>` : ''}
       ${(x.base || []).length ? `<details><summary class="as-txt" style="cursor:pointer">De onde a IA tirou (confiança ${conf})</summary><ul class="as-lst">${x.base.map(t => `<li>${esc(t)}</li>`).join('')}</ul></details>` : ''}
       <div class="as-rsb"><button class="as-btn pri ss-press alvo-fitts" id="rsPub">✓ Aprovar e publicar no ML</button><button class="as-btn ss-press" id="rsGerar">↻ Escrever de novo</button><span class="esp"></span><button class="as-btn ss-press" id="rsDesc">Descartar</button></div>`;
   } else {
@@ -271,7 +282,80 @@ document.getElementById('rsB').addEventListener('click', async e => {
   else if (id === 'rsPub') acaoRs(e.target.closest('button'), 'publicar');
   else if (id === 'rsUsado') acaoRs(e.target.closest('button'), 'usado');
   else if (id === 'rsDesc') acaoRs(e.target.closest('button'), 'descartar');
+  else if (id === 'pdMail') { const para = document.getElementById('pdPara').value.trim(); location.href = `mailto:${encodeURIComponent(para)}?subject=${encodeURIComponent(document.getElementById('pdAss').value)}&body=${encodeURIComponent(document.getElementById('pdCorpo').value)}`; }
+  else if (id === 'pdCopiar') { try { await navigator.clipboard.writeText(document.getElementById('pdCorpo').value); Toast.show('', '📋 Mensagem copiada', ''); } catch (_) { document.getElementById('pdCorpo').select(); Toast.show('aviso', 'Copie com Ctrl+C', ''); } }
+  else if (id === 'pdEnviado') { const card = RS.card; fecharRascunho(); if (card) decidir(card, 'feito'); }
+  else if (id === 'fnNovo') desenharForn();
+  else if (e.target.closest('[data-fe]')) desenharForn(FORN.find(f => String(f.id) === e.target.closest('[data-fe]').dataset.fe));
+  else if (e.target.closest('[data-fd]')) {
+    const f = FORN.find(x => String(x.id) === e.target.closest('[data-fd]').dataset.fd); if (!f) return;
+    if (!confirm(`Apagar o fornecedor "${f.nome}"? ${f.itens} anúncio(s) ficam sem fornecedor.`)) return;
+    const r = await DB.assistenteApagarFornecedor(f.id);
+    if (!r || r.error) return Toast.show('erro', 'Não apagou', `<small>${esc((r && r.error) || 'erro')}</small>`);
+    Toast.show('', 'Fornecedor apagado', `<small>${esc(f.nome)}</small>`); await carregarForn(); desenharForn(); carregar();
+  }
   else if (id === 'rsCopiar') { const t = document.getElementById('rsTxt').value; try { await navigator.clipboard.writeText(t); Toast.show('', '📋 Título copiado', `<small>${esc(t)}</small>`); } catch (_) { document.getElementById('rsTxt').select(); Toast.show('aviso', 'Copie com Ctrl+C', ''); } }
+});
+// ── Fase 3: fornecedores e pedido de compra (o e-mail sai do SEU e-mail — o sistema não envia sozinho) ──
+let FORN = [];
+async function carregarForn() { const r = await DB.assistenteFornecedores(); FORN = (r && r.fornecedores) || []; }
+function abrirModal(kind, titulo) {
+  Object.assign(RS, { aberto: true, tipo: kind, ref: null, r: null, foco: document.activeElement });
+  document.getElementById('rsKind').textContent = kind === 'pedido' ? '🧾 Pedido ao fornecedor' : '🧾 Fornecedores';
+  document.getElementById('rsTit').textContent = titulo;
+  document.getElementById('rsOv').classList.add('on'); Motion.aplicar(document.getElementById('rsBox'), 'ss-pop');
+  setTimeout(() => document.getElementById('rsX').focus(), 60);
+}
+function abrirPedido(card) {
+  const c = DADOS.cards[+card.dataset.i], p = c.pedido; RS.card = card;
+  abrirModal('pedido', c.titulo);
+  document.getElementById('rsB').innerHTML = `<div class="as-fg"><label class="full">Para<input id="pdPara" value="${esc(p.email)}" placeholder="compras@fornecedor.com.br"></label>
+      <label class="full">Assunto<input id="pdAss" value="${esc(p.assunto)}"></label></div>
+    <div class="as-txt" style="margin-top:8px">Mensagem (pode editar as quantidades)</div><textarea class="as-ta" id="pdCorpo" style="min-height:220px">${esc(p.corpo)}</textarea>
+    ${p.email ? '' : '<div class="as-av">Esse fornecedor está sem e-mail — cadastre em 🧾 Fornecedores ou digite acima.</div>'}
+    <div class="as-av">Quantidade = venda/dia × 30 dias − estoque (sugestão). Confira antes de enviar. O sistema <b>não envia sozinho</b>: abre no seu e-mail.</div>
+    <div class="as-rsb"><button class="as-btn pri ss-press alvo-fitts" id="pdMail">✉️ Abrir no meu e-mail</button><button class="as-btn ss-press" id="pdCopiar">📋 Copiar mensagem</button>
+      <span class="esp"></span><button class="as-btn ss-press" id="pdEnviado">✓ Marquei como enviado</button></div>`;
+}
+function desenharForn(edit) {
+  const f = edit || {};
+  document.getElementById('rsB').innerHTML = `<form id="fnForm" class="as-fg" novalidate><input type="hidden" id="fnId" value="${esc(f.id || '')}">
+      <label>Nome *<input id="fnNome" value="${esc(f.nome || '')}" required></label><label>E-mail<input id="fnEmail" type="email" value="${esc(f.email || '')}" placeholder="compras@fornecedor.com.br"></label>
+      <label>Contato<input id="fnContato" value="${esc(f.contato || '')}" placeholder="quem atende (ex.: Marcos)"></label><label>Telefone<input id="fnTel" value="${esc(f.telefone || '')}"></label>
+      <label>Prazo de entrega (dias)<input id="fnPrazo" inputmode="numeric" value="${esc(f.prazo_dias ?? '')}"></label><label>Obs.<input id="fnObs" value="${esc(f.obs || '')}"></label>
+      <div class="full as-rsb" style="margin-top:4px"><button class="as-btn pri ss-press" id="fnSalvar" type="submit">${f.id ? '✓ Salvar alterações' : '➕ Cadastrar fornecedor'}</button>${f.id ? '<button class="as-btn ss-press" type="button" id="fnNovo">Novo</button>' : ''}</div></form>
+    <ul class="as-fl ss-linhas">${FORN.map(x => `<li><div class="f"><b>${esc(x.nome)}</b><small>${esc([x.email, x.contato, x.telefone, x.prazo_dias != null ? x.prazo_dias + ' dia(s)' : ''].filter(Boolean).join(' · ') || 'sem contato')} · ${x.itens} anúncio(s) ligado(s)</small></div>
+      <button class="as-btn ss-press" data-fe="${x.id}">✎ Editar</button><button class="as-btn ss-press" data-fd="${x.id}" title="Apaga o fornecedor e as ligações com anúncios">🗑️</button></li>`).join('') || '<li class="as-txt">Nenhum fornecedor ainda.</li>'}</ul>`;
+}
+async function abrirFornecedores(depois) {
+  abrirModal('fornecedores', 'Cadastro de fornecedores'); RS.depois = depois || null;
+  document.getElementById('rsB').innerHTML = '<div class="ux-skel" style="height:120px;border-radius:10px"></div>';
+  await carregarForn(); if (RS.aberto) desenharForn();
+}
+document.getElementById('asForn').onclick = () => abrirFornecedores();
+document.getElementById('rsB').addEventListener('submit', async e => {
+  if (e.target.id !== 'fnForm') return; e.preventDefault();
+  const g = id => document.getElementById(id).value;
+  const f = { id: g('fnId') || undefined, nome: g('fnNome'), email: g('fnEmail'), contato: g('fnContato'), telefone: g('fnTel'), prazo_dias: UX.numero ? (UX.numero(g('fnPrazo')) ?? '') : g('fnPrazo'), obs: g('fnObs') };
+  document.getElementById('fnNome').classList.toggle('erro', !f.nome.trim());
+  if (!f.nome.trim()) return Toast.show('erro', 'Falta o nome', '<small>Digite o nome do fornecedor.</small>');
+  const r = await UX.aguardar(document.getElementById('fnSalvar'), DB.assistenteSalvarFornecedor(f));
+  if (!r || r.error) return Toast.show('erro', 'Não salvou', `<small>${esc((r && r.error) || DB.lastError || 'erro')}</small>`);
+  Toast.show('', f.id ? '✓ Fornecedor atualizado' : '✓ Fornecedor cadastrado', `<small>${esc(r.fornecedor.nome)}</small>`);
+  await carregarForn();
+  if (RS.depois) { const d = RS.depois; RS.depois = null; fecharRascunho(); return d(r.fornecedor); }
+  desenharForn(); carregar();
+});
+async function ligarFornecedor(itemId, fid, sel) {
+  const r = await DB.assistenteLigarFornecedor(itemId, fid);
+  if (!r || r.error) { if (sel) sel.value = ''; return Toast.show('erro', 'Não ligou', `<small>${esc((r && r.error) || DB.lastError || 'erro')}</small>`); }
+  Toast.show('', '✓ Produto ligado ao fornecedor', `<small>${esc((FORN.find(f => String(f.id) === String(fid)) || {}).nome || '')}</small>`);
+  carregar();
+}
+document.getElementById('asLista').addEventListener('change', e => {
+  const sel = e.target.closest('[data-lig]'); if (!sel || !sel.value) return;
+  if (sel.value === 'novo') { sel.value = ''; return abrirFornecedores(f => ligarFornecedor(sel.dataset.lig, f.id)); }
+  ligarFornecedor(sel.dataset.lig, sel.value, sel);
 });
 async function carregarHist() {
   const r = await DB.assistenteHistorico(), b = document.getElementById('asHistB');
@@ -289,6 +373,8 @@ document.getElementById('asLista').addEventListener('click', e => {
   const exp = e.target.closest('[data-xls],[data-pdf]');
   if (exp) return exportarRuptura(exp, !!exp.dataset.xls || exp.hasAttribute('data-xls'));
   const rb = e.target.closest('[data-rasc]'); if (rb) return abrirRascunho(rb.dataset.rasc, rb.dataset.ref);
+  if (e.target.closest('[data-pedido]')) return abrirPedido(card);
+  if (e.target.closest('select')) return;
   if (e.target.closest('[data-feito]')) return decidir(card, 'feito');
   if (e.target.closest('[data-sil]')) { const m = card.querySelector('.as-silm'); document.querySelectorAll('.as-silm.on').forEach(x => x !== m && x.classList.remove('on')); m.classList.toggle('on'); return; }
   const d = e.target.closest('[data-dias]'); if (d) { d.parentElement.classList.remove('on'); return decidir(card, 'silenciar', +d.dataset.dias); }
@@ -302,7 +388,7 @@ document.getElementById('asHistB').addEventListener('click', async e => {
   if (!r || r.error) return Toast.show('erro', 'Não reabriu', `<small>${esc((r && r.error) || 'erro')}</small>`);
   Toast.show('', '↩ Aviso reaberto', ''); carregarHist(); carregar();
 });
-carregar();
+carregarForn().then(() => carregar());
 </script>
 </body>
 </html>

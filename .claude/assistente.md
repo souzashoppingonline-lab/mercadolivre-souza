@@ -26,5 +26,23 @@ Tabela `assistente_rascunhos` (tipo `resposta`|`titulo`, ref = id da pergunta / 
 - **✍️ Sugerir título com IA** (cada anúncio do card ⭐): só título atual, marca, atributos, variações e descrição; ≤ 60 caracteres (corta na última palavra inteira), sem palavra promocional, sem afirmar volume de busca. **Não altera o anúncio**: copiar, abrir no ML, "Marquei como usado" (registra). Motivo: anúncio com vendas pode ter o título travado pelo ML e o sistema ainda não tem escrita de anúncio — decisão em `decisions.md`.
 - Gerar de novo descarta o rascunho anterior em aberto (fica registrado). IA só roda quando você clica (custo controlado). Sem `ANTHROPIC_API_KEY` a janela avisa.
 
+## Fase 3 (implementada, v162) — mais avisos, IA aprende, pedido ao fornecedor
+Avisos novos em `assistente.js` (todos só leitura, cada um isolado como os da fase 1):
+
+| Card (`tipo`) | Regra | Fonte |
+|---|---|---|
+| 📈 Pararam de vender (`movimento`, id `vendas:parou`) | ≥ 4 un. nos 30 dias anteriores (8–37 dias atrás) **e** 0 nos últimos 7 **e** com estoque (sem estoque = ruptura, outro card). Alta se vendia ≥ 10 | `vw_ml_orders` (3 janelas numa consulta, `SQL_JANELAS`) |
+| 📈 Voltaram a vender (`movimento`, `vendas:voltou`) | vendeu nos últimos 7 dias, 0 nos 30 anteriores, mas vendeu entre 38 e 120 dias atrás | idem |
+| 🎯 Muita visita e pouca venda (`conversao`, `conversao:baixa`) | ≥ 100 visitas/30d e conversão < 1%, com **sugestão de melhoria** só com fatos do sistema: sem promoção, preço para ganhar o catálogo, fotos < 6, sem vídeo, atributos faltando, título/descrição curtos | `item_seo_score` + `promo_monitor` + `catalog_competition` |
+| 🎯 Análise de conversão (`conversao`, `conversao:analise`) | entre os anúncios com ≥ 100 visitas: quantos convertem bem (≥ 5%) × quase nada (< 1%), média geral, 5 melhores e 5 piores | idem |
+| 🏷️ Sem promoção (`promocao`, `promocao:sem`) | anúncio que vendeu em 30 dias e está `em_promo=false`; primeiro os que **saíram** da promoção nos últimos 7 dias ("estava R$ X") | `promo_monitor` (job `checkPromocoes`, 30 min) |
+| 🏆 Fora do 1º lugar do catálogo (`catalogo`, `catalogo:perdendo`) | anúncio ativo de catálogo com vencedor ≠ ele: seu preço, preço para ganhar (diferença), preço do vencedor, o que falta (Full, frete grátis…) | `catalog_competition` (job 04:50) |
+| 🧾 Pedido para <fornecedor> (`fornecedor`, `fornecedor:<id>`) | itens da ruptura (10 dias) agrupados pelo fornecedor ligado; e-mail pronto (texto fixo, sem IA) com quantidade sugerida e último custo (`items.cost`) | `getRupturaEstoque` + `fornecedor_itens` |
+| 🧾 Acabando sem fornecedor (`fornecedor:sem`) | itens da ruptura sem fornecedor ligado — seletor para ligar (ou cadastrar) ali mesmo | idem |
+
+- Limites de conversão = os do Analista Ecom (`CONVERSAO_BOA`, `CONVERSAO_RUIM`, `VISITAS_30D_RELEVANTES` importados de `analistaEcom.js` — fonte única).
+- **Pedido ao fornecedor**: tabelas `fornecedores` e `fornecedor_itens` (um fornecedor por anúncio). Botão **🧾 Fornecedores** no topo (cadastrar/editar/apagar). No card: **✉️ Montar pedido** → para/assunto/mensagem editáveis → **Abrir no meu e-mail** (`mailto:`), **Copiar** ou **Marquei como enviado** (= Feito, vai ao histórico). O sistema **não envia e-mail sozinho**.
+- **IA aprende com você**: o rascunho de resposta recebe as 6 últimas respostas que você **editou** antes de publicar (`ia_escreveu` × `voce_publicou`) e copia o tom/tamanho/saudação — só como estilo, nunca os fatos. A janela mostra "🎓 Escrita no seu jeito: usou N correção(ões)".
+
 ## Fase seguinte (planejada, não implementada)
-3. Aplicar título pelo sistema (escrita de anúncio no worker, tratando o bloqueio do ML), pedido ao fornecedor (precisa de contatos de fornecedor cadastrados), envio do Full (depende da conversa de `wms.md`), "explicar por que o anúncio caiu" (precisa confirmar se guardamos o preço de quem ganha o catálogo), aprender com as correções (rascunho editado × publicado já fica salvo em `assistente_rascunhos` para isso).
+4. Aplicar título pelo sistema (escrita de anúncio no worker, tratando o bloqueio do ML), envio do Full (depende da conversa de `wms.md`), enviar o pedido por e-mail pelo sistema (Resend) em vez de `mailto:`.

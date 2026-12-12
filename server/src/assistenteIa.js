@@ -32,6 +32,7 @@ Regras obrigatórias:
 - Não prometa prazo de entrega (o Mercado Livre mostra o prazo no anúncio). Não passe telefone, e-mail, link, rede social nem peça contato fora do Mercado Livre (proibido pela plataforma).
 - Tom cordial e direto, até 350 caracteres, comece com "Olá!" e termine agradecendo. Pode convidar a comprar sem exagero.
 - Se as respostas anteriores do anúncio mostram um jeito de responder, siga o mesmo estilo.
+- "correcoes_do_vendedor" mostra o que você escreveu (ia_escreveu) e como o vendedor corrigiu antes de publicar (voce_publicou): copie o tom, o tamanho, a saudação e a despedida dele. Use as correções só como ESTILO — nunca copie fatos de outro anúncio.
 Responda APENAS com JSON: {"resposta": "...", "faltou": ["informação que faltou nos dados"], "confianca": "alta|media|baixa", "base": ["de onde tirou cada fato: atributo X, descrição, resposta anterior…"]}`;
 
 async function rascunhoResposta(questionId, usuario) {
@@ -39,19 +40,24 @@ async function rascunhoResposta(questionId, usuario) {
                                             FROM questions q LEFT JOIN items i ON i.ml_id = q.item_id WHERE q.ml_id = $1`, [questionId]);
   if (!q) throw Object.assign(new Error('pergunta não encontrada'), { status: 404 });
   if (q.status !== 'UNANSWERED') throw Object.assign(new Error('essa pergunta já foi respondida'), { status: 409 });
-  const [{ rows: anteriores }, ml] = await Promise.all([
+  // Aprende com você (fase 3): as últimas respostas que você EDITOU antes de publicar viram exemplo do seu jeito.
+  const [{ rows: anteriores }, ml, { rows: correcoes }] = await Promise.all([
     pool.query(`SELECT text AS pergunta, answer_text AS resposta FROM questions WHERE item_id = $1 AND status = 'ANSWERED' AND answer_text IS NOT NULL ORDER BY date_created DESC LIMIT 8`, [q.item_id]),
     q.item_id ? lerAnuncioNoMl(q.item_id, q.store_id) : Promise.resolve({ ok: false, erro: 'pergunta sem anúncio' }),
+    pool.query(`SELECT texto AS ia_escreveu, texto_final AS voce_publicou FROM assistente_rascunhos
+                 WHERE tipo = 'resposta' AND status = 'publicado' AND texto_final IS NOT NULL AND texto_final <> texto
+                 ORDER BY decidido_em DESC LIMIT 6`),
   ]);
   const base = {
     pergunta: q.text,
     anuncio: { titulo: q.title || q.item_title, preco: q.price != null ? Number(q.price) : null, estoque: q.available_quantity, logistica: q.logistic_type, ...(ml.ok ? ml.dados : {}) },
     respostas_anteriores_do_anuncio: anteriores,
+    correcoes_do_vendedor: correcoes,
   };
   const r = await llm.completeJson({ system: SYSTEM_RESPOSTA, user: JSON.stringify(base), maxTokens: 900, feature: 'assistente_resposta' });
   const resposta = String(r.resposta || '').trim();
   if (!resposta) throw new Error('A IA não devolveu resposta.');
-  const extra = { faltou: r.faltou || [], confianca: r.confianca || null, base: r.base || [], leu_anuncio_no_ml: ml.ok, erro_ml: ml.ok ? null : ml.erro, pergunta: q.text, anuncio: base.anuncio.titulo, item_id: q.item_id };
+  const extra = { faltou: r.faltou || [], confianca: r.confianca || null, base: r.base || [], leu_anuncio_no_ml: ml.ok, erro_ml: ml.ok ? null : ml.erro, aprendeu_com: correcoes.length, pergunta: q.text, anuncio: base.anuncio.titulo, item_id: q.item_id };
   const { rows: [row] } = await pool.query(`INSERT INTO assistente_rascunhos (tipo, ref, texto, extra, modelo, criado_por) VALUES ('resposta', $1, $2, $3, $4, $5) RETURNING *`,
     [String(questionId), resposta, JSON.stringify(extra), llm.DEFAULT_MODEL, usuario]);
   return row;

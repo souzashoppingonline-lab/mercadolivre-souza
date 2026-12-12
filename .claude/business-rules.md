@@ -749,3 +749,6 @@ Onde aparece:
 - Antes das 11h a tela usa o último dia com bipagem; a partir das 11h usa hoje.
 - Projeção da jornada = média × 8 h.
 - Constantes em `server/src/ritmoEmbalagem.js` (`PAUSA_MIN`, `HORA_CORTE`, `JORNADA_H`).
+
+## Central do Assistente — quando avisar (v162)
+Parou de vender = ≥ 4 un. nos 30 dias anteriores (8–37 dias atrás), 0 nos últimos 7 e com estoque. Voltou a vender = vendeu nos últimos 7, nada nos 30 anteriores e vendeu entre 38 e 120 dias atrás. Muita visita e pouca venda = ≥ 100 visitas/30d e conversão < 1% (limites do Analista Ecom). Pedido ao fornecedor usa a ruptura de 10 dias (a lista do card de estoque é de 7) para dar tempo do prazo de entrega. Detalhes em `assistente.md`.

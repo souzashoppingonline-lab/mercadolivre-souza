@@ -347,6 +347,7 @@ async function cardResultado() {
 }
 
 // Produtividade da embalagem (dia pela regra: segunda/domingo → sábado; senão ontem).
+const hMin = (m) => { m = Math.round(Number(m) || 0); return m < 60 ? `${m} min` : `${Math.floor(m / 60)}h${m % 60 ? ' ' + String(m % 60).padStart(2, '0') + 'min' : ''}`; };
 async function cardEmbalagem() {
   const a = await require('./embalagemProdutividade').analisar();
   const e = a.equipe; if (!e.pedidos) return [];
@@ -357,7 +358,7 @@ async function cardEmbalagem() {
     texto: `${e.pedidos_por_hora_pessoa != null ? `Ritmo real de ${String(e.pedidos_por_hora_pessoa).replace('.', ',')} pedidos/hora por pessoa (~${e.capacidade_operacional_8h_pessoa} em 8 h). ` : ''}${e.capacidade_teorica_8h != null ? `Teto teórico ${e.capacidade_teorica_8h} em 8 h (só tempo de embalar). ` : ''}${a.tendencia ? `Tendência: ${a.tendencia.direcao}.` : ''}`,
     numeros: [{ rot: 'pedidos', val: e.pedidos }, { rot: 'min por pedido', val: e.tempo_medio_min != null ? String(e.tempo_medio_min).replace('.', ',') : '—' },
       { rot: 'pedidos/hora (pessoa)', val: e.pedidos_por_hora_pessoa != null ? String(e.pedidos_por_hora_pessoa).replace('.', ',') : '—' }, { rot: 'em 8 h (real)', val: e.capacidade_operacional_8h_pessoa ?? '—' }],
-    itens: a.embaladores.map((p) => ({ nome: p.quem, det: `${p.pedidos} pedido(s) · ${p.tempo_medio_min != null ? String(p.tempo_medio_min).replace('.', ',') + ' min/pedido' : 'sem tempo'} · ${p.pedidos_por_hora != null ? String(p.pedidos_por_hora).replace('.', ',') + ' pedidos/hora' : 'pouco tempo para medir ritmo'} · ${Math.round(p.ativo_min)} min trabalhando${p.pausas ? ` · ${p.pausas} pausa(s)` : ''}` })),
+    itens: a.embaladores.map((p) => ({ nome: p.quem, det: `${p.pedidos} pedido(s) · ${p.tempo_medio_min != null ? String(p.tempo_medio_min).replace('.', ',') + ' min/pedido' : 'sem tempo'} · ${p.pedidos_por_hora != null ? String(p.pedidos_por_hora).replace('.', ',') + ' pedidos/hora' : 'pouco tempo para medir ritmo'} · ${hMin(p.ativo_min)} trabalhando${p.pausas ? ` · ${p.pausas} pausa(s) (${hMin(p.pausas_min)})` : ''}` })),
     analise_embalagem: true, link: { href: 'embalagem.html', rot: 'Abrir Embalagem' }, assinatura: a.dia,
   }];
 }

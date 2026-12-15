@@ -437,3 +437,10 @@ Usa o mesmo `devolucao_comprador`. A regra saiu de `checkDevolucaoComprador` par
 Funciona com a voz ligada. Os bipes tocam sempre.
 
 **Refatoração (12/12/2026)**: a consulta da Auditoria saiu de dentro da rota para `listarAuditoria(q)` em `routes/embalagem.js` (exportada como `require('./routes/embalagem').listarAuditoria`) — mesma SQL, mesmos filtros e mesmo JSON; a rota `GET /auditoria` só chama a função. Reusada pela Central do Assistente (fila de hoje × capacidade, ver `assistente.md`).
+
+## Consulta de etiqueta — separação (15/12/2026)
+Página `pages/embalagem-consulta.html` (menu **Consulta**, liberada para o papel `embalagem` em `EMBALAGEM_EXTRA_PAGES` e no `navItemsForRole`). Pedido do usuário: quem **separa** os produtos (ex.: xícaras com estampas diferentes em cada anúncio) bipa a etiqueta e vê qual produto/variação pegar, sem gravar nada.
+- Bipa (leitor no campo + Enter) → `parseShippingId()` → `GET /api/embalagem/pedido/:código` (a **mesma** consulta da Embalagem, ML e Shopee). Mostra foto (da variação quando houver), título, **variações em destaque** (`variation_attributes`), **quantidade** grande (laranja quando > 1), observação de embalagem, SKU, anúncio, loja, pedido e o aviso "já embalado em …" (`already_packed`). Bipar outra etiqueta troca a tela; a última bipada vale (requisições antigas são descartadas).
+- **Não chama `/finalizar`**: não grava vídeo, não cria `packing_videos`, não entra em produtividade, relatórios, Auditoria ou Central do Assistente. Os únicos efeitos colaterais são os que a consulta já tinha (auto-resolver pedido ainda não sincronizado e cachear medidas da caixa).
+- "Últimas consultas" = 10 últimas só na memória da página (somem ao recarregar), clicáveis para rever.
+- `parseShippingId`/`extractIdNearby` saíram do `embalagem.html` para `js/etiqueta.js` (fonte única das duas páginas).

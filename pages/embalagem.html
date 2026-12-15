@@ -642,6 +642,7 @@
 </div>
 
 <script src="../js/db.js"></script>
+<script src="../js/etiqueta.js"></script>
 <script src="../js/websocket.js"></script>
 <script src="../js/layout.js"></script>
 <script src="../js/sidebar.js"></script>
@@ -975,26 +976,7 @@ function showBigSuccessMsg(title, subtitle) {
 // "sender_id") seguido de perto por uma sequência de dígitos — funciona
 // não importa quais caracteres o leitor tenha posto no lugar de "/:/{/}.
 // Ex. real: ^id^ç^47538810049^,^sender_id^ç1662123376,...
-function extractIdNearby(raw) {
-  const m = raw.match(/(?:^|[^A-Za-z0-9_])id[^0-9]{0,4}(\d{6,})/);
-  return m ? m[1] : null;
-}
-
-function parseShippingId(raw) {
-  raw = raw.trim();
-  try {
-    const obj = JSON.parse(raw);
-    if (obj && obj.id) return String(obj.id);
-  } catch (e) { /* não é JSON válido — tenta os próximos métodos */ }
-  const nearby = extractIdNearby(raw);
-  if (nearby) return nearby;
-  // Etiqueta Shopee: o QR traz o RASTREIO (BR + dígitos + letra final opcional,
-  // ex. BR269090120689K). Preserva como veio — não pode virar "só dígitos",
-  // senão perde o "BR" e a letra. O backend casa isso por tracking_number.
-  const up = raw.toUpperCase();
-  if (/^BR[0-9A-Z]{8,}$/.test(up)) return up;
-  return raw.replace(/[^0-9]/g, '') || raw;
-}
+// extractIdNearby / parseShippingId: js/etiqueta.js (fonte única — também usada pela página Consulta).
 
 // Comprador fora de SP (pedido do usuário) — buyer_state_id vem no formato
 // "BR-SP" (receiver_address.state.id do ML); compara por id quando disponível

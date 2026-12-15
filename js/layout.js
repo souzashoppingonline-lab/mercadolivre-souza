@@ -14,6 +14,7 @@ const NAV_ITEMS = [
     { href: 'anuncios.html', icon: 'fa-tag', label: 'Anúncios' },
     { href: 'rankeamento.html', icon: 'fa-ranking-star', label: 'Rankeamento' },
     { href: 'embalagem.html', icon: 'fa-barcode', label: 'Embalagem' },
+    { href: 'embalagem-consulta.html', icon: 'fa-magnifying-glass', label: 'Consulta (embalagem)' },
     { href: 'vendas-por-loja.html', icon: 'fa-store', label: 'Vendas por Loja' },
     { href: 'promocoes.html', icon: 'fa-tags', label: 'Promoções' },
     { href: 'ads-campanha-ml.html', icon: 'fa-bullhorn', label: 'ADS Campanha ML' },
@@ -69,6 +70,7 @@ function navItemsForRole(role) {
   return [
     { section: 'Operação', items: [
       { href: 'embalagem.html', icon: 'fa-barcode', label: 'Embalagem' },
+      { href: 'embalagem-consulta.html', icon: 'fa-magnifying-glass', label: 'Consulta' },
       { href: 'expedicao.html', icon: 'fa-truck-fast', label: 'Expedição' },
     ]},
   ];

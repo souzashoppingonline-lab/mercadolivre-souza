@@ -387,3 +387,6 @@ No painel da campanha, cada bloco de indicador (menos TACOS) é clicável e abre
 
 ## Consulta de etiqueta (15/12/2026)
 `pages/embalagem-consulta.html` — no menu Operação ("Consulta (embalagem)") e no menu do papel `embalagem` ("Consulta"). Usa `js/etiqueta.js` (leitura da etiqueta, compartilhado com `embalagem.html`). Detalhes em `embalagem.md`.
+
+## Relatório de Cartão: leituras em paralelo (16/12/2026)
+`pages/financeiro-cartoes.html` lia as 5 tabelas do Supabase (`parcelas_cartao`, `cartoes`, `boletos_mensais`, `parcela_tags`, `fatura_pagamentos`) **uma depois da outra**; cada leitura leva de 0,2 a 3,5 s no Supabase, então a tela ficava vazia até 10 s+. Agora saem juntas (`Promise.all`) — espera = a leitura mais lenta — e aparece "⏳ Carregando…" na hora. Outras páginas do Financeiro (Boletos com 8 leituras, Fluxo de Caixa com 6) ainda leem em sequência.

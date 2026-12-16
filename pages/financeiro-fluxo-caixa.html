@@ -201,12 +201,17 @@ let formType='income', editId=null, periodo=15, filtroTipo='todos', chart;
 function showStatus(t,err){ const el=document.getElementById('fxStatus'); el.style.display='block'; el.style.borderColor=err?'var(--red)':'var(--border)'; el.innerHTML=t; }
 
 async function load(){
-  const rE=await DB.getFinanceiroDados('cash_flow_entries',20000,'date.desc'); ENTRIES=rE.rows||[];
-  const rC=await DB.getFinanceiroDados('cash_flow_categories',1000); CATS=rC.rows||[];
-  const rR=await DB.getFinanceiroDados('cash_flow_recurring',2000); RECOR=rR.rows||[];
-  const rS=await DB.getFinanceiroDados('stores',1000); STORES=rS.rows||[]; STOREMAP={}; STORES.forEach(s=>STOREMAP[s.id]=s.name||s.nome||s.nickname||String(s.id).slice(0,6));
-  const rB=await DB.getFinanceiroDados('contas_bancarias',1000); CONTAS=(rB.error?[]:rB.rows)||[]; CONTAMAP={}; CONTAS.forEach(c=>CONTAMAP[c.id]=c.nome||c.banco_nome||String(c.id).slice(0,6));
-  const rCE=await DB.getFinanceiroDados('conta_empresas',3000); CONTAEMP=(rCE.error?[]:rCE.rows)||[];
+  // As 6 leituras saem JUNTAS (antes em fila: os tempos do Supabase somavam). O servidor ainda guarda 60 s em cache.
+  if(!ENTRIES.length) showStatus('⏳ Carregando lançamentos…',false);
+  const L=(n,l,o)=>DB.getFinanceiroDados(n,l,o);
+  const [rE,rC,rR,rS,rB,rCE]=await Promise.all([L('cash_flow_entries',20000,'date.desc'),L('cash_flow_categories',1000),L('cash_flow_recurring',2000),
+    L('stores',1000),L('contas_bancarias',1000),L('conta_empresas',3000)]);
+  ENTRIES=(rE&&rE.rows)||[];
+  CATS=(rC&&rC.rows)||[];
+  RECOR=(rR&&rR.rows)||[];
+  STORES=(rS&&rS.rows)||[]; STOREMAP={}; STORES.forEach(s=>STOREMAP[s.id]=s.name||s.nome||s.nickname||String(s.id).slice(0,6));
+  CONTAS=(rB&&!rB.error&&rB.rows)||[]; CONTAMAP={}; CONTAS.forEach(c=>CONTAMAP[c.id]=c.nome||c.banco_nome||String(c.id).slice(0,6));
+  CONTAEMP=(rCE&&!rCE.error&&rCE.rows)||[];
   const errs=[['cash_flow_entries',rE],['cash_flow_categories',rC],['stores',rS]].filter(([,r])=>r&&r.error).map(([n,r])=>`${n}: ${r.error}`);
   if(errs.length) showStatus('⚠️ <b>Falha ao ler o banco.</b> '+esc(errs.join(' · ')),true);
   else showStatus(`✅ Carregado: ${ENTRIES.length} lançamentos, ${CATS.length} categorias, ${STORES.length} empresas, ${CONTAS.length} contas.`,false);

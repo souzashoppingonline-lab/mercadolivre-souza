@@ -254,19 +254,24 @@ const nfDe=b=>b.numero_nf||b.nf||b.nota_fiscal||'';
 function showStatus(t,err){ const el=document.getElementById('boStatus'); el.style.display='block'; el.style.borderColor=err?'var(--red)':'var(--border)'; el.innerHTML=t; }
 
 async function load(){
-  const rB=await DB.getFinanceiroDados('boletos_mensais',5000,'date.asc'); BOLETOS=rB.rows||[];
-  const rR=await DB.getFinanceiroDados('receivables',3000,'date.asc'); RECS=rR.rows||[];
-  const rCa=await DB.getFinanceiroDados('cartoes',500); CARTOES=rCa.rows||[];
+  // As 8 leituras saem JUNTAS (antes em fila: os tempos do Supabase somavam). O servidor ainda guarda 60 s em cache.
+  if(!BOLETOS.length) showStatus('⏳ Carregando boletos…',false);
+  const L=(n,l,o)=>DB.getFinanceiroDados(n,l,o);
+  const [rB,rR,rCa,rCt,rRe,rPc,rBk,rCe]=await Promise.all([L('boletos_mensais',5000,'date.asc'),L('receivables',3000,'date.asc'),L('cartoes',500),
+    L('boleto_categories',1000),L('boletos_recorrentes',2000),L('parcelas_cartao',10000,'data_vencimento.asc'),L('contas_bancarias',1000),L('conta_empresas',3000)]);
+  BOLETOS=(rB&&rB.rows)||[];
+  RECS=(rR&&rR.rows)||[];
+  CARTOES=(rCa&&rCa.rows)||[];
   // boleto_categories guarda DUAS coisas na mesma tabela, separadas por `type`:
   // categorias de despesa e fornecedores. Sem esse split o select de categoria
   // listava fornecedor (MARTINS ATACADO, SANTANDER…) junto com Aluguel/Imposto.
-  const rCt=await DB.getFinanceiroDados('boleto_categories',1000); CATS=rCt.rows||[]; CATMAP={}; CATS.forEach(c=>CATMAP[c.id]=c.name);
+  CATS=(rCt&&rCt.rows)||[]; CATMAP={}; CATS.forEach(c=>CATMAP[c.id]=c.name);
   CATEGORIAS=CATS.filter(c=>String(c.type||'').toLowerCase()!=='fornecedor');
   FORNS=CATS.filter(c=>String(c.type||'').toLowerCase()==='fornecedor');
-  const rRe=await DB.getFinanceiroDados('boletos_recorrentes',2000); RECORRENTES=rRe.rows||[];
-  const rPc=await DB.getFinanceiroDados('parcelas_cartao',10000,'data_vencimento.asc'); PARCELAS=rPc.rows||[];
-  const rBk=await DB.getFinanceiroDados('contas_bancarias',1000); CONTAS=(rBk.error?[]:rBk.rows)||[];
-  const rCe=await DB.getFinanceiroDados('conta_empresas',3000); CONTAEMP=(rCe.error?[]:rCe.rows)||[];
+  RECORRENTES=(rRe&&rRe.rows)||[];
+  PARCELAS=(rPc&&rPc.rows)||[];
+  CONTAS=(rBk&&!rBk.error&&rBk.rows)||[];
+  CONTAEMP=(rCe&&!rCe.error&&rCe.rows)||[];
   const errs=[['boletos_mensais',rB],['receivables',rR],['cartoes',rCa],['boleto_categories',rCt]].filter(([,r])=>r&&r.error).map(([n,r])=>`${n}: ${r.error}`);
   // Recorrentes do mês atual + próximo: gerados sozinhos 1x por mês (ver js/recorrentesFin.js).
   let autoMsg='';

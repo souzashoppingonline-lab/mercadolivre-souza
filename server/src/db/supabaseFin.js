@@ -102,7 +102,7 @@ async function previewTable(nome, limit = 50) {
 // simples. Teto 20000 (o maior pedido hoje: cash_flow_entries).
 const PAGINA = 1000;
 const MAX_LINHAS = 20000;
-async function selectRows(nome, limit = 1000, order = '', filtro = '') {
+async function selectRowsDireto(nome, limit = 1000, order = '', filtro = '') {
   if (!/^[a-zA-Z0-9_]+$/.test(String(nome || ''))) {
     const e = new Error('nome de tabela inválido'); e.status = 400; throw e;
   }
@@ -134,6 +134,39 @@ async function selectRows(nome, limit = 1000, order = '', filtro = '') {
   return out;
 }
 
+// ── Cache curto das leituras (16/12/2026) ────────────────────────────────────
+// O banco responde em ms, mas cada ida à API do Supabase leva 0,2–3,5 s. Guarda o resultado no Redis
+// por CACHE_SEG por (tabela, limite, ordem, filtro). Toda gravação feita por este módulo sobe a "versão"
+// da tabela (fin:ver:<tabela>), então a leitura seguinte já busca de novo — o que se salva pela tela
+// aparece na hora. Gravação feita FORA do sistema (direto no Supabase) aparece em até CACHE_SEG.
+// Redis fora do ar ou lento (> 300 ms) → lê direto, nunca trava a tela.
+const CACHE_SEG = 60;
+const CACHE_MAX_BYTES = 5 * 1024 * 1024;
+let _redis = null;
+const redis = () => (_redis || (_redis = require('./redis')));
+const comPrazo = (p, ms = 300) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('redis lento')), ms))]);
+async function versaoTabela(nome) { return (await comPrazo(redis().get(`fin:ver:${nome}`))) || '0'; }
+async function invalidarTabela(nome) {
+  try { await comPrazo(redis().incr(`fin:ver:${nome}`)); }
+  catch (e) { console.warn('[supabaseFin] não invalidou cache de', nome, '-', e.message); }
+}
+async function selectRows(nome, limit = 1000, order = '', filtro = '') {
+  let chave = null;
+  try {
+    if (/^[a-zA-Z0-9_]+$/.test(String(nome || ''))) {
+      chave = `fin:sel:${nome}:${await versaoTabela(nome)}:${limit}:${order || ''}:${filtro || ''}`;
+      const hit = await comPrazo(redis().get(chave));
+      if (hit) return JSON.parse(hit);
+    }
+  } catch (_) { chave = null; }   // sem Redis: segue direto
+  const rows = await selectRowsDireto(nome, limit, order, filtro);
+  if (chave && Array.isArray(rows)) {
+    const json = JSON.stringify(rows);
+    if (json.length <= CACHE_MAX_BYTES) comPrazo(redis().set(chave, json, 'EX', CACHE_SEG)).catch(() => {});
+  }
+  return rows;
+}
+
 // ── ESCRITA (migração: este sistema passa a gravar no Supabase) ──────────────
 // Allowlist de tabelas que a UI pode gravar — cresce conforme as telas ficam
 // prontas. Nunca gravar em tabela fora desta lista. Escrita exige chave
@@ -158,9 +191,11 @@ async function writeReq(method, path, body, extraHeaders) {
   }
   return b;
 }
-async function insertRow(nome, obj) { assertWritable(nome); return writeReq('POST', `/${nome}`, obj); }
-async function updateRow(nome, id, obj) { assertWritable(nome); return writeReq('PATCH', `/${nome}?id=eq.${encodeURIComponent(id)}`, obj); }
-async function deleteRow(nome, id) { assertWritable(nome); return writeReq('DELETE', `/${nome}?id=eq.${encodeURIComponent(id)}`); }
+// Toda gravação invalida o cache de leitura da tabela (mesmo se falhar no meio — melhor reler que mostrar velho).
+async function gravar(nome, fn) { try { return await fn(); } finally { await invalidarTabela(nome); } }
+async function insertRow(nome, obj) { assertWritable(nome); return gravar(nome, () => writeReq('POST', `/${nome}`, obj)); }
+async function updateRow(nome, id, obj) { assertWritable(nome); return gravar(nome, () => writeReq('PATCH', `/${nome}?id=eq.${encodeURIComponent(id)}`, obj)); }
+async function deleteRow(nome, id) { assertWritable(nome); return gravar(nome, () => writeReq('DELETE', `/${nome}?id=eq.${encodeURIComponent(id)}`)); }
 // Upsert por coluna(s) alternativa(s) à PK (ex. month,year em monthly_closing,
 // que não tem UNIQUE por id) — usa o `Prefer: resolution=merge-duplicates` do
 // PostgREST + `?on_conflict=`. Exige que o Supabase tenha uma constraint
@@ -169,7 +204,7 @@ async function deleteRow(nome, id) { assertWritable(nome); return writeReq('DELE
 async function upsertRow(nome, obj, onConflict) {
   assertWritable(nome);
   if (!/^[a-zA-Z0-9_,]+$/.test(String(onConflict || ''))) { const e = new Error('onConflict inválido'); e.status = 400; throw e; }
-  return writeReq('POST', `/${nome}?on_conflict=${onConflict}`, obj, { Prefer: 'resolution=merge-duplicates,return=representation' });
+  return gravar(nome, () => writeReq('POST', `/${nome}?on_conflict=${onConflict}`, obj, { Prefer: 'resolution=merge-duplicates,return=representation' }));
 }
 
 // ── STORAGE (comprovantes fiscais) ──────────────────────────────────────────
@@ -248,4 +283,4 @@ async function ping() {
   }
 }
 
-module.exports = { isConfigured, get, listTables, previewTable, selectRows, insertRow, updateRow, deleteRow, upsertRow, ping, keyHint, uploadObject, downloadObject, baixarDoProprioStorage, BUCKET };
+module.exports = { isConfigured, get, listTables, previewTable, selectRows, selectRowsDireto, invalidarTabela, insertRow, updateRow, deleteRow, upsertRow, ping, keyHint, uploadObject, downloadObject, baixarDoProprioStorage, BUCKET };

@@ -1209,3 +1209,6 @@ Resposta de pergunta já tinha escrita no ML (`answerQuestion`), então "Aprovar
 
 ## IA da Central responde com números já calculados, não escreve SQL (12/12/2026)
 A habilidade de produtividade da embalagem calcula tudo no servidor (`embalagemProdutividade.analisar()`, consultas fixas e indexadas em `packing_videos`) e manda à IA só o resultado + as contas da pergunta. Motivos: regra do usuário "não inventar dados" (a IA não tem como errar uma consulta nem um cálculo), performance previsível, segurança (nada de SQL gerado por modelo no banco de produção) e funciona sem IA (resposta pelos números). Nova pergunta = nova habilidade com cálculo próprio, acionada por palavras-chave.
+
+## Financeiro: cache curto com versão por tabela, não índice (16/12/2026)
+Telas do Financeiro demoravam 5–10 s. Medido: o Postgres do Supabase executa as leituras em 2–6 ms (tabelas pequenas, leitura completa — índice não muda nada); o tempo estava na API do Supabase (0,2–3,5 s por chamada) somado por leituras em fila. Correção: leituras em paralelo nas páginas (Cartões, Boletos, Fluxo de Caixa) + cache de 60 s no servidor com **versão por tabela** (`fin:ver:<tabela>`, incrementada a cada gravação do próprio sistema) em vez de apagar chaves por padrão — invalidação O(1) e sem SCAN.

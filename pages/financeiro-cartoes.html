@@ -143,11 +143,16 @@ let tab='cards', filtroCartoes=new Set(), chGeral1, chGeral2, chTags1, chTags2, 
 function showStatus(t,err){ const el=document.getElementById('ctStatus'); el.style.display='block'; el.style.borderColor=err?'var(--red)':'var(--border)'; el.innerHTML=t; }
 
 async function load(){
-  const rP=await DB.getFinanceiroDados('parcelas_cartao',10000,'data_vencimento.asc'); PARCELAS=rP.rows||[];
-  const rC=await DB.getFinanceiroDados('cartoes',500); CARTOES=rC.rows||[]; CARTMAP={}; CARTOES.forEach(c=>CARTMAP[c.id]=c);
-  const rB=await DB.getFinanceiroDados('boletos_mensais',10000); BOLETOS=rB.rows||[]; BOLMAP={}; BOLETOS.forEach(b=>BOLMAP[b.id]=b);
-  const rT=await DB.getFinanceiroDados('parcela_tags',500); TAGS=rT.rows||[]; TAGMAP={}; TAGS.forEach(t=>TAGMAP[t.id]=t);
-  const rG=await DB.getFinanceiroDados('fatura_pagamentos',3000); PAGTOS=rG.rows||[];
+  // As 5 leituras saem JUNTAS (antes iam uma depois da outra e os tempos do Supabase somavam — até 10 s+).
+  if(!PARCELAS.length) showStatus('⏳ Carregando cartões e parcelas…',false);
+  const [rP,rC,rB,rT,rG]=await Promise.all([
+    DB.getFinanceiroDados('parcelas_cartao',10000,'data_vencimento.asc'), DB.getFinanceiroDados('cartoes',500),
+    DB.getFinanceiroDados('boletos_mensais',10000), DB.getFinanceiroDados('parcela_tags',500), DB.getFinanceiroDados('fatura_pagamentos',3000)]);
+  PARCELAS=(rP&&rP.rows)||[];
+  CARTOES=(rC&&rC.rows)||[]; CARTMAP={}; CARTOES.forEach(c=>CARTMAP[c.id]=c);
+  BOLETOS=(rB&&rB.rows)||[]; BOLMAP={}; BOLETOS.forEach(b=>BOLMAP[b.id]=b);
+  TAGS=(rT&&rT.rows)||[]; TAGMAP={}; TAGS.forEach(t=>TAGMAP[t.id]=t);
+  PAGTOS=(rG&&rG.rows)||[];
   const errs=[['parcelas_cartao',rP],['cartoes',rC],['boletos_mensais',rB],['parcela_tags',rT]].filter(([,r])=>r&&r.error).map(([n,r])=>`${n}: ${r.error}`);
   if(errs.length) showStatus('⚠️ <b>Falha ao ler o banco.</b> '+esc(errs.join(' · ')),true);
   else showStatus(`✅ Carregado: ${PARCELAS.length} parcelas, ${CARTOES.length} cartões, ${TAGS.length} tags.`,false);

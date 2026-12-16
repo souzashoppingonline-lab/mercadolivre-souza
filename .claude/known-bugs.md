@@ -299,3 +299,5 @@ Revisão do código inteiro a pedido do usuário. **OK** (conferido): SQL sempre
 - **Correção:** `recarregarDevAoVivo` em `pages/devolucoes.html` agrupa os eventos (devolução 2 s, venda 30 s); com a aba Provas aberta ou a página em segundo plano só marca pendente e recarrega ao voltar.
 - **Diagnóstico:** `server.js` registra `[lento]` para toda `/api` acima de 1,5 s, com o estado do pool (`esperando > 0` = faltou conexão). Ver: `journalctl -u ml-dashboard-novo | grep '\[lento\]'`. Se ainda aparecer lentidão, olhar esse log antes de mexer no pool.
 
+
+- **Corrigido (16/12/2026) — Financeiro "carregando para sempre":** `supabaseFin.js` chamava o Supabase sem prazo; uma conexão travada no caminho (o Supabase nem recebia o pedido) deixava a tela vazia indefinidamente. Agora toda chamada REST tem prazo (leitura 15 s com 1 nova tentativa; gravação 30 s, sem repetir) e o erro chega na tela ("O Supabase não respondeu a tempo"). As chamadas de Storage (comprovantes) e a listagem de tabelas ainda não têm prazo.

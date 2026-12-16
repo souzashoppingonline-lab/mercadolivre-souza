@@ -35,6 +35,24 @@ function keyHint() {
   return `${k.slice(0, 14)}…(${k.length})`;
 }
 
+// Toda chamada ao Supabase tem prazo (16/12/2026): sem isso, uma conexão que travava no caminho deixava a
+// tela do Financeiro carregando para sempre. Leitura que estoura o prazo ou cai a rede tenta 1× de novo
+// (conexão nova); gravação NÃO repete (poderia gravar 2×) — devolve o erro para a tela mostrar.
+const PRAZO_LEITURA_MS = 15000, PRAZO_GRAVACAO_MS = 30000;
+async function fetchComPrazo(url, opts, leitura) {
+  const tentar = () => fetch(url, { ...opts, signal: AbortSignal.timeout(leitura ? PRAZO_LEITURA_MS : PRAZO_GRAVACAO_MS) });
+  try { return await tentar(); } catch (e) {
+    if (!leitura) throw prazoErro(e);
+    console.warn('[supabaseFin] leitura falhou, tentando de novo:', e.name || e.message);
+    try { return await tentar(); } catch (e2) { throw prazoErro(e2); }
+  }
+}
+function prazoErro(e) {
+  const tempo = e && (e.name === 'TimeoutError' || e.name === 'AbortError');
+  const err = new Error(tempo ? 'O Supabase não respondeu a tempo — tente de novo em instantes.' : `Sem conexão com o Supabase (${e && e.message}).`);
+  err.status = 504; return err;
+}
+
 // GET cru no PostgREST. `path` começa com '/'. Lança erro com status legível.
 async function get(path) {
   if (!isConfigured()) {
@@ -43,7 +61,7 @@ async function get(path) {
     throw e;
   }
   const url = `${BASE()}/rest/v1${path}`;
-  const r = await fetch(url, { headers: headers() });
+  const r = await fetchComPrazo(url, { headers: headers() }, true);
   const text = await r.text();
   let body; try { body = text ? JSON.parse(text) : null; } catch (_) { body = text; }
   if (!r.ok) {
@@ -179,11 +197,11 @@ function assertWritable(nome) {
 }
 async function writeReq(method, path, body, extraHeaders) {
   if (!isConfigured()) { const e = new Error('Módulo Financeiro não configurado.'); e.code = 'NOT_CONFIGURED'; throw e; }
-  const r = await fetch(`${BASE()}/rest/v1${path}`, {
+  const r = await fetchComPrazo(`${BASE()}/rest/v1${path}`, {
     method,
     headers: { ...headers(), 'Content-Type': 'application/json', Prefer: 'return=representation', ...extraHeaders },
     body: body ? JSON.stringify(body) : undefined,
-  });
+  }, false);
   const text = await r.text(); let b; try { b = text ? JSON.parse(text) : null; } catch (_) { b = text; }
   if (!r.ok) {
     const msg = typeof b === 'string' ? b : (b?.message || b?.hint || JSON.stringify(b));

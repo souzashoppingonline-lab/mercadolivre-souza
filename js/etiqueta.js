@@ -21,3 +21,7 @@ function parseShippingId(raw) {
   if (/^BR[0-9A-Z]{8,}$/.test(up)) return up;
   return raw.replace(/[^0-9]/g, '') || raw;
 }
+
+// Miniatura do ML vem pequena (sufixo -I, ~90px) e borra ao ampliar; o sufixo -O é a mesma foto em ~500px.
+// Quem usa põe a original em data-orig e, no onerror, volta para ela se a grande falhar.
+function fotoGrande(u) { return String(u || '').replace(/^http:\/\//, 'https://').replace(/-I\.(jpg|jpeg|png|webp)$/i, '-O.$1'); }

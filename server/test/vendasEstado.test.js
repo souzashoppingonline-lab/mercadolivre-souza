@@ -52,3 +52,44 @@ test('variantes do nome do estado para casar orders.buyer_state_name', () => {
   const { variantesUf } = require('../src/routes/vendasEstado');
   assert.deepStrictEqual(variantesUf('SP'), ['são paulo', 'sao paulo', 'sp', 'br-sp']);
 });
+
+test('variação por estado: compara com o período anterior; estado novo = null', () => {
+  const { agregar } = require('../src/routes/vendasEstado');
+  const linhas = [{ mp: 'ML', loja: 'A', estado: 'São Paulo', pedidos: 2, unidades: 2, fat: '120' },
+    { mp: 'ML', loja: 'A', estado: 'Bahia', pedidos: 1, unidades: 1, fat: '50' }];
+  const d = agregar(linhas, { pedidos: 1, fat: 100, estados: [{ estado: 'SP', pedidos: 1, fat: '100' }] }, J, '7', '');
+  const sp = d.estados.find((x) => x.uf === 'SP'), ba = d.estados.find((x) => x.uf === 'BA');
+  assert.equal(sp.var_fat, 20); assert.equal(sp.anterior_fat, 100);
+  assert.equal(ba.var_fat, null); assert.equal(ba.anterior_fat, 0);
+});
+
+test('agregarCidades: capital × interior, sem cidade fora dos %, acento não duplica', () => {
+  const { agregarCidades } = require('../src/routes/vendasEstado');
+  const r = agregarCidades([
+    { estado: 'São Paulo', cidade: 'São Paulo', pedidos: 3, fat: '300' },
+    { estado: 'SP', cidade: 'Sao Paulo', pedidos: 1, fat: '100' },
+    { estado: 'São Paulo', cidade: 'Campinas', pedidos: 1, fat: '100' },
+    { estado: 'São Paulo', cidade: null, pedidos: 5, fat: '500' },
+    { estado: 'Bahia', cidade: 'Salvador', pedidos: 1, fat: '50' },
+  ], 'SP');
+  assert.equal(r.cidades.length, 2);
+  assert.equal(r.cidades[0].cidade, 'São Paulo'); assert.equal(r.cidades[0].pedidos, 4); assert.equal(r.cidades[0].capital, true);
+  assert.equal(r.capital.pct_fat, 80); assert.equal(r.interior.pct_fat, 20);
+  assert.equal(r.sem_cidade.pedidos, 5); assert.equal(r.cobertura, 50);
+});
+
+test('agregarEvolucao: 12 meses, faixas SP/12%/7%/sem estado, mês atual parcial', () => {
+  const { agregarEvolucao } = require('../src/routes/vendasEstado');
+  const m = agregarEvolucao([
+    { mes: '2026-12', estado: 'São Paulo', pedidos: 2, fat: '200' },
+    { mes: '2026-12', estado: 'Rio de Janeiro', pedidos: 1, fat: '100' },
+    { mes: '2026-12', estado: 'Bahia', pedidos: 1, fat: '100' },
+    { mes: '2026-12', estado: null, pedidos: 1, fat: '100' },
+    { mes: '2025-01', estado: 'Bahia', pedidos: 9, fat: '900' }, // fora da janela
+  ], '2026-12');
+  assert.equal(m.length, 12); assert.equal(m[0].mes, '2026-01'); assert.equal(m[11].mes, '2026-12');
+  const d = m[11];
+  assert.equal(d.parcial, true); assert.equal(d.fat, 500); assert.equal(d.cobertura, 80);
+  assert.equal(d.sp.pct_com_estado, 50); assert.equal(d.a12.pct_com_estado, 25); assert.equal(d.a7.pct_com_estado, 25);
+  assert.equal(m[0].fat, 0); assert.equal(m[0].parcial, false);
+});

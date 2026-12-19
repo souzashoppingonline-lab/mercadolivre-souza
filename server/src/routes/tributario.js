@@ -163,3 +163,5 @@ router.patch('/lojas', async (req, res) => {
 });
 
 module.exports = router;
+module.exports.empresasFin = empresasFin;
+module.exports.lojasComEmpresa = lojasComEmpresa;

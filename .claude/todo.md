@@ -9,6 +9,11 @@
 
 > Lista viva de itens acionáveis e concretos — granularidade de tarefa, não de direção estratégica (`roadmap.md`) nem de defeito documentado sem plano de ação definido (`known-bugs.md`, embora todo item de `known-bugs.md` com "Correção esperada" definida vire candidato natural a entrar aqui). Marque `[x]` ao concluir e mova o resultado relevante para `decisions.md`/`database.md`/etc. conforme o caso. Adicione itens novos sempre que uma tarefa ficar pendente ao final de uma sessão.
 
+## Vendas por Estado — Shopee no mapa (aguardando o usuário)
+- [ ] Usuário pede "Acesso a dados sensíveis" no console da Shopee (app `financeecom`). Código já pronto (`getRecipientRegion`, ver `shopee.md`).
+- [ ] Quando aprovar: rodar `node test-shopee-estado.js` no servidor; se vier estado → `SHOPEE_ESTADO_COMPRADOR=true` no `.env` + restart `ml-worker-novo`. Pedidos antigos só ganham estado quando forem atualizados de novo (avaliar backfill se precisar).
+- [ ] Fase 2 do painel: DIFAL em R$ por UF (precisa da tabela de alíquotas internas conferida pelo contador).
+
 ## Simulação de Ponto de Equilíbrio (v109, `financeiro-despesas.html`) — deixado fora do V1 por escolha explícita do usuário
 
 - [ ] Gráfico de barras Real × Simulado (Chart.js, já usado na página).

@@ -329,7 +329,7 @@ async function carregarProdutos() {
     $('veProdSub').textContent = r.produtos.length ? `top ${r.produtos.length} por faturamento` : '';
     if (!r.produtos.length) { $('veProd').innerHTML = `<div class="ve-vazio">Nenhum anúncio vendido para ${esc(nome)} neste período.</div>`; return; }
     $('veProd').innerHTML = '<div class="ve-prod">' + r.produtos.map((p, i) => `<div class="ve-pi ss-pop" style="animation-delay:${i * 30}ms">
-        ${p.foto ? `<img src="${esc(p.foto)}" alt="" loading="lazy" onerror="this.outerHTML='<div class=&quot;sf&quot;>📦</div>'">` : '<div class="sf">📦</div>'}
+        ${p.foto ? `<img src="${esc(String(p.foto).replace(/^http:\/\//, 'https://'))}" alt="" loading="lazy" onerror="this.outerHTML='<div class=&quot;sf&quot;>📦</div>'">` : '<div class="sf">📦</div>'}
         <div><div class="t" title="${esc(p.titulo)}">${esc(p.titulo || p.item_id)}</div>
           <div class="m"><b>${int(p.unidades)}</b> un. · ${int(p.pedidos)} pedido(s) · <b>R$ ${brl(p.fat)}</b></div>
           <div class="q">${p.pct_do_anuncio.toLocaleString('pt-BR')}% das unidades deste anúncio vão para ${uf} · ${esc(p.loja || '')}</div></div></div>`).join('') + '</div>';

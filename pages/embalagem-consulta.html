@@ -94,9 +94,6 @@ function variacoes(o) {
   const v = Array.isArray(o.variation_attributes) ? o.variation_attributes.filter(a => a && (a.value_name || a.value)) : [];
   return v.map(a => `<span class="cq-pisca"><small>${esc(a.name || 'Variação')}</small>${esc(a.value_name || a.value)}</span>`).join('');
 }
-// Miniatura do ML vem pequena (sufixo -I, ~90px) e borra ao ampliar; o sufixo -O é a mesma foto em ~500px.
-// Se a versão grande falhar, o onerror volta para a miniatura original.
-function fotoGrande(u) { return String(u || '').replace(/^http:\/\//, 'https://').replace(/-I\.(jpg|jpeg|png|webp)$/i, '-O.$1'); }
 function itemHtml(o) {
   const q = Number(o.quantity) || 1;
   return `<div class="cq-item novo">

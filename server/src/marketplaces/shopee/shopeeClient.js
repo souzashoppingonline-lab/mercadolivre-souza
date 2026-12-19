@@ -193,6 +193,23 @@ class ShopeeClient extends MarketplaceClient {
     return detail?.response?.order_list?.[0] || null;
   }
 
+  // Estado/cidade do comprador (painel Vendas por Estado — DIFAL). `recipient_address`
+  // é campo SENSÍVEL na Shopee: chamada SEPARADA da getOrder de propósito, pra que,
+  // se a Shopee recusar (app "Sem acesso a dados sensíveis"), só isto falhe e a
+  // sincronização do pedido siga normal. Devolve SÓ estado e cidade — nome,
+  // telefone e endereço completo são descartados aqui (não gravamos dado pessoal).
+  // Só é chamada com SHOPEE_ESTADO_COMPRADOR=true (ver .claude/shopee.md).
+  async getRecipientRegion(orderSn) {
+    this._assertConfigured();
+    const detail = await this._call('/api/v2/order/get_order_detail', {
+      method: 'GET',
+      query: { order_sn_list: orderSn, response_optional_fields: 'recipient_address' },
+    });
+    const a = detail?.response?.order_list?.[0]?.recipient_address || {};
+    const limpo = (v) => { const t = String(v || '').trim(); return t && !/\*/.test(t) ? t : null; }; // "****" = mascarado
+    return { state: limpo(a.state), city: limpo(a.city) };
+  }
+
   // sinceISODate: ISO 8601 — filtra por update_time (equivalente ao dateFrom do ml.searchOrders).
   // timeRangeField: 'update_time' (default, usado pelo polling — pega
   // qualquer pedido que MUDOU no período, é o certo pra sync incremental) ou

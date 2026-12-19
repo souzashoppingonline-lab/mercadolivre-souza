@@ -316,6 +316,12 @@ Página só **analisa/recomenda** — nenhuma destas rotas altera preço no Merc
 | `GET /api/financeiro/saldo-contas` (`routes/saldoContas.js`, v118) | contas bancárias ativas (Supabase `contas_bancarias`) com o saldo calculado: `[{ conta_id, nome, informado, informado_em, informado_por, saidas, entradas, movimentos, disponivel, desatualizado }]` (`informado`/`disponivel` = null se nunca informado). Movimentos = `cash_flow_entries?conta_bancaria_id=eq.X&created_at=gt.<informe>` (1 consulta por conta com informe). Montada antes de `/api/financeiro` (mesmo gate) |
 | `POST /api/financeiro/saldo-contas { conta_id, valor }` | grava novo informe em `conta_saldos_informados` (`informado_por` = usuário do login, se ligado) e devolve o saldo da conta recalculado. `valor` não numérico → 400; `conta_id` não-uuid → 400; conta inexistente → 404. Negativo é aceito (cheque especial) |
 
+## Vendas por Estado (`routes/vendasEstado.js`, montado em `/api/vendas-estado`, admin)
+
+| Endpoint | Descrição |
+|---|---|
+| `GET /api/vendas-estado?periodo=hoje\|ontem\|7\|30\|90&marketplace=\|ML\|SHOPEE\|TIKTOK` | Só leitura de `orders` (sem cancelados, sem Amazon). `{periodo, marketplace, de, ate, atualizado_em, totais:{pedidos, fat, anterior:{pedidos, fat, de, ate}, var_fat, var_pedidos}, estados:[{uf, nome, pedidos, fat, pct_fat, aliquota_interestadual}], dentro_sp, fora_sp:{pedidos, fat, pct_fat, ufs}, sem_estado:{pedidos, fat, por_marketplace:[{codigo, nome, pedidos, fat, pct_fat}]}, plataformas:[{codigo, nome, pedidos, fat, pct_fat}], lojas:[{loja, marketplace, pedidos, fat, pct_fat}]}`. Comparação: mesmo tamanho de janela logo antes ("hoje" = ontem até o mesmo horário). `pct_fat` dos estados é sobre os pedidos **com** estado; o resto vai em `sem_estado`, nunca é chutado. `var_*` = `null` sem base. Cache Redis `vendas-estado:<periodo>:<mp>` 20 s. Espelho: `DB.vendasEstado(periodo, marketplace)`. |
+
 ## Tela Telegram (v120, `routes/telegramTela.js`)
 | Rota | Descrição |
 |---|---|

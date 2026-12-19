@@ -50,6 +50,11 @@ module.exports = {
     // console. Sem isso, pedir esses campos em produção quebra a chamada — por
     // padrão NÃO pedimos (ver getOrder em shopeeClient.js e .claude/shopee.md).
     sensitiveAccess: process.env.SHOPEE_SENSITIVE_ACCESS === 'true',
+    // Estado/cidade do comprador (painel Vendas por Estado). Faz 1 chamada extra
+    // por pedido ainda sem estado pedindo `recipient_address` (sensível). Ligar
+    // só depois que `node test-shopee-estado.js` mostrar que a Shopee devolve o
+    // estado para este app (ver .claude/shopee.md).
+    estadoComprador: process.env.SHOPEE_ESTADO_COMPRADOR === 'true',
     // Webhook ("Mecanismo de Empurra"): valida a assinatura HMAC do push por
     // padrão. SHOPEE_WEBHOOK_VERIFY=false desliga a validação (escape hatch pro
     // 1º teste, enquanto se confirma o formato exato da assinatura no console).

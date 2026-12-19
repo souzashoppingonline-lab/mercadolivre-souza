@@ -37,3 +37,18 @@ test('sem base de comparação → variação null (não inventa %)', () => {
   assert.deepStrictEqual(d.estados, []);
   assert.strictEqual(d.fora_sp.pct_fat, 0);
 });
+
+test('ticket médio por estado e frete por envio (null quando não há frete conhecido)', () => {
+  const frete = [{ estado: 'São Paulo', envios: 4, frete: '40', fat: '400' }, { estado: 'Bahia', envios: 1, frete: '20', fat: '100' }];
+  const d = agregar(linhas, { pedidos: 10, fat: '1000' }, J, 'hoje', '', frete);
+  const sp = d.estados.find((x) => x.uf === 'SP'), ba = d.estados.find((x) => x.uf === 'BA'), pr = d.estados.find((x) => x.uf === 'PR');
+  assert.strictEqual(sp.ticket_medio, 100);
+  assert.deepStrictEqual([sp.frete_medio, sp.frete_pct, sp.envios_com_frete], [10, 10, 4]);
+  assert.deepStrictEqual([ba.frete_medio, ba.frete_pct], [20, 20]);
+  assert.deepStrictEqual([pr.frete_medio, pr.frete_pct, pr.envios_com_frete], [null, null, 0]);
+});
+
+test('variantes do nome do estado para casar orders.buyer_state_name', () => {
+  const { variantesUf } = require('../src/routes/vendasEstado');
+  assert.deepStrictEqual(variantesUf('SP'), ['são paulo', 'sao paulo', 'sp', 'br-sp']);
+});

@@ -67,7 +67,7 @@ Pedidos explícitos do usuário, com prints mostrando o card real: **quantidade*
 
 ### Foto e título grandes no card do pedido (19/12/2026)
 
-Pedido do usuário: ver foto e título de longe na hora da bipagem. Foto 380 px (`object-fit: contain`, fundo branco; 300 px abaixo de 1400 px de largura; largura toda abaixo de 760 px), título 28–40 px. Para caber, a coluna da câmera/cronômetro ficou mais estreita (`.emb-grid` 2.2fr/.65fr, antes 1.7fr/.7fr); o cronômetro encolhe com a coluna (`clamp`) e o SKU quebra a linha em vez de vazar. A foto usa `fotoGrande()` de `js/etiqueta.js` (mesma da Consulta): pede a versão ~500 px da miniatura do ML e volta para a original se falhar.
+Pedido do usuário: ver foto e título de longe na hora da bipagem. Foto 520 px (`object-fit: contain`, fundo branco; 420 px abaixo de 1400 px de largura, 340 px abaixo de 1150 px; largura toda abaixo de 760 px), título 28–40 px. Para caber, a coluna da câmera/cronômetro ficou mais estreita (`.emb-grid` 2.2fr/.65fr, antes 1.7fr/.7fr); o cronômetro encolhe com a coluna (`clamp`) e o SKU quebra a linha em vez de vazar. A foto usa `fotoGrande()` de `js/etiqueta.js` (mesma da Consulta): pede a versão ~500 px da miniatura do ML e volta para a original se falhar.
 
 ### Falar quantidade ao bipar (v110)
 

@@ -159,8 +159,9 @@ async function handleShopeeOrderEvent(evt) {
   const status = mapShopeeStatus(o.order_status);
   const totalAmount = Number(o.total_amount || 0);
 
-  const { rows: prevRows } = await pool.query(`SELECT status FROM orders WHERE ml_id = $1`, [o.order_sn]);
+  const { rows: prevRows } = await pool.query(`SELECT status, buyer_state_name FROM orders WHERE ml_id = $1`, [o.order_sn]);
   const previousStatus = prevRows[0]?.status || null;
+  const jaTemEstado = !!prevRows[0]?.buyer_state_name;
 
   await pool.query(
     `INSERT INTO orders (ml_id, marketplace_id, store_id, total_amount, status, date_created, updated_at)
@@ -172,6 +173,21 @@ async function handleShopeeOrderEvent(evt) {
        updated_at = now()`,
     [o.order_sn, marketplaceId, evt.storeId, totalAmount, status, o.create_time ? new Date(o.create_time * 1000) : null]
   );
+
+  // Estado/cidade do comprador (painel Vendas por Estado — DIFAL). Só com
+  // SHOPEE_ESTADO_COMPRADOR=true e só 1 vez por pedido (quando ainda não tem
+  // estado). Chamada separada e tolerante: se a Shopee recusar o campo sensível,
+  // loga e segue — nunca derruba a sincronização do pedido.
+  if (env.shopee.estadoComprador && !jaTemEstado) {
+    try {
+      const reg = await client.getRecipientRegion(o.order_sn);
+      if (reg.state || reg.city) {
+        await pool.query(
+          `UPDATE orders SET buyer_state_name = COALESCE($2, buyer_state_name), buyer_city_name = COALESCE($3, buyer_city_name) WHERE ml_id = $1`,
+          [o.order_sn, reg.state, reg.city]);
+      }
+    } catch (e) { console.warn(`[marketplace-worker] estado Shopee ${o.order_sn}: ${e.message}`); }
+  }
 
   // v191: virou cancelado agora → aviso na hora (mesmo aviso/dedup do ML, canceladosDia.js).
   if (status === 'cancelled' && previousStatus && previousStatus !== 'cancelled') {

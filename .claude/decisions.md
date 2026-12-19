@@ -1212,3 +1212,9 @@ A habilidade de produtividade da embalagem calcula tudo no servidor (`embalagemP
 
 ## Financeiro: cache curto com versão por tabela, não índice (16/12/2026)
 Telas do Financeiro demoravam 5–10 s. Medido: o Postgres do Supabase executa as leituras em 2–6 ms (tabelas pequenas, leitura completa — índice não muda nada); o tempo estava na API do Supabase (0,2–3,5 s por chamada) somado por leituras em fila. Correção: leituras em paralelo nas páginas (Cartões, Boletos, Fluxo de Caixa) + cache de 60 s no servidor com **versão por tabela** (`fin:ver:<tabela>`, incrementada a cada gravação do próprio sistema) em vez de apagar chaves por padrão — invalidação O(1) e sem SCAN.
+
+## Vendas por Estado: mapa próprio, Shopee atrás de flag (19/12/2026)
+- **Mapa SVG servido pelo próprio sistema** (`js/mapa-brasil.js`, do `@svg-maps/brazil`, CC BY 4.0) em vez de lib de mapas/CDN: 52 KB, sem dependência externa, sem logo de terceiro; crédito exigido pela licença no rodapé.
+- **Pedido sem estado nunca é chutado**: entra nos totais e aparece em "sem estado" por marketplace; os % por UF são sobre quem tem estado.
+- **Shopee**: `recipient_address` é sensível e o app não tem esse acesso. Chamada separada (falha não derruba o sync) e desligada por padrão até o script de teste confirmar que a Shopee devolve a UF. Só UF e cidade são gravadas — nada de nome/endereço.
+- **DIFAL em R$ fica para a fase 2**: depende de tabela de alíquotas internas por UF conferida pelo contador; o painel só mostra a faixa interestadual (7%/12%) já usada na Análise Tributária.

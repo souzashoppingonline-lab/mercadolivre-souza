@@ -8,6 +8,7 @@ const NAV_ITEMS = [
     { href: 'monitoramento.html', icon: 'fa-tv', label: 'Monitoramento' },
     { href: 'tela-telegram.html', icon: 'fa-paper-plane', label: 'Tela Telegram' },
     { href: 'top-vendas-online.html', icon: 'fa-bolt', label: 'Top Vendas Online' },
+    { href: 'vendas-estado.html', icon: 'fa-map-location-dot', label: 'Vendas por Estado' },
     { href: 'agenda-trello.html', icon: 'fa-clipboard-list', label: 'Agenda Trello' },
   ]},
   { section: 'Operação', items: [

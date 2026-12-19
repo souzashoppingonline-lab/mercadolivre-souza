@@ -26,12 +26,12 @@
     .cq-cab { display:flex; flex-wrap:wrap; gap:8px; align-items:center; font-size:13px; color:var(--text-muted); }
     .cq-cab b { color:var(--text-main); font-size:15px; } .cq-chip { border:1px solid var(--border); border-radius:999px; padding:3px 10px; font-size:12px; font-weight:700; }
     .cq-chip.ja { border-color:#f59e0b; color:#f59e0b; }
-    .cq-item { display:grid; grid-template-columns:340px 1fr; gap:20px; background:var(--bg-card); border:1px solid var(--border); border-radius:16px; padding:14px; }
+    .cq-item { display:grid; grid-template-columns:460px 1fr; gap:24px; background:var(--bg-card); border:1px solid var(--border); border-radius:16px; padding:14px; }
     .cq-item.novo { animation:cqEntra 260ms var(--ux-saida,ease-out); }
     @keyframes cqEntra { from { opacity:0; transform:translateY(8px) scale(.99); } to { opacity:1; transform:none; } }
-    .cq-foto { width:340px; height:340px; border-radius:14px; background:#fff; object-fit:contain; border:1px solid var(--border); }
-    .cq-sf { width:340px; height:340px; border-radius:14px; display:grid; place-items:center; font-size:80px; background:rgba(255,255,255,.05); }
-    .cq-tit { font-size:clamp(22px, 2.4vw, 30px); font-weight:800; line-height:1.25; }
+    .cq-foto { width:460px; height:460px; border-radius:14px; background:#fff; object-fit:contain; border:1px solid var(--border); }
+    .cq-sf { width:460px; height:460px; border-radius:14px; display:grid; place-items:center; font-size:80px; background:rgba(255,255,255,.05); }
+    .cq-tit { font-size:clamp(26px, 3vw, 40px); font-weight:800; line-height:1.25; }
     .cq-var { margin-top:10px; display:flex; flex-wrap:wrap; gap:8px; }
     .cq-var span { background:rgba(124,58,237,.16); border:2px solid rgba(167,139,250,.7); color:#e9e2ff; border-radius:10px; padding:8px 14px; font-size:20px; font-weight:800; }
     .cq-var span small { display:block; font-size:11px; font-weight:700; color:#c4b5fd; text-transform:uppercase; letter-spacing:.4px; }
@@ -47,8 +47,8 @@
     .cq-hist img { width:36px; height:36px; border-radius:6px; object-fit:contain; background:#fff; } .cq-hist small { color:var(--text-muted); margin-left:auto; white-space:nowrap; }
     .cq-vazio { text-align:center; padding:40px 16px; color:var(--text-muted); border:1px dashed var(--border); border-radius:14px; font-size:15px; }
     .cq-vazio i { font-size:42px; display:block; margin-bottom:10px; }
-    @media (max-width:640px) { .cq-item { grid-template-columns:1fr; } .cq-foto, .cq-sf { width:100%; height:300px; } }
-    @media (min-width:641px) and (max-width:900px) { .cq-item { grid-template-columns:260px 1fr; } .cq-foto, .cq-sf { width:260px; height:260px; } }
+    @media (max-width:640px) { .cq-item { grid-template-columns:1fr; } .cq-foto, .cq-sf { width:100%; height:360px; } }
+    @media (min-width:641px) and (max-width:1100px) { .cq-item { grid-template-columns:320px 1fr; } .cq-foto, .cq-sf { width:320px; height:320px; } }
     @media (prefers-reduced-motion: reduce) { .cq-scan.ok, .cq-scan.erro, .cq-item.novo, .cq-hist button { animation:none; transition:none; transform:none; } }
   </style>
 </head>

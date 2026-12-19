@@ -33,12 +33,20 @@
     .cq-sf { width:460px; height:460px; border-radius:14px; display:grid; place-items:center; font-size:80px; background:rgba(255,255,255,.05); }
     .cq-tit { font-size:clamp(26px, 3vw, 40px); font-weight:800; line-height:1.25; }
     .cq-var { margin-top:10px; display:flex; flex-wrap:wrap; gap:8px; }
-    .cq-var span { background:rgba(124,58,237,.16); border:2px solid rgba(167,139,250,.7); color:#e9e2ff; border-radius:10px; padding:8px 14px; font-size:20px; font-weight:800; }
-    .cq-var span small { display:block; font-size:11px; font-weight:700; color:#c4b5fd; text-transform:uppercase; letter-spacing:.4px; }
-    .cq-qtd { margin-top:12px; display:inline-flex; align-items:baseline; gap:8px; background:rgba(63,185,80,.12); border:2px solid rgba(63,185,80,.6); border-radius:12px; padding:8px 16px; }
-    .cq-qtd b { font-size:34px; color:#3fb950; line-height:1; } .cq-qtd span { font-size:14px; font-weight:700; color:#3fb950; }
-    .cq-qtd.multi { background:rgba(245,158,11,.14); border-color:#f59e0b; } .cq-qtd.multi b, .cq-qtd.multi span { color:#f59e0b; }
-    .cq-meta { margin-top:10px; font-size:13px; color:var(--text-muted); display:flex; flex-wrap:wrap; gap:6px 14px; } .cq-meta b { color:var(--text-main); }
+    .cq-var span { background:rgba(124,58,237,.18); border:3px solid #a78bfa; color:#fff; border-radius:12px; padding:10px 18px; font-size:clamp(24px, 2.4vw, 32px); font-weight:900; line-height:1.2; }
+    .cq-var span small { display:block; font-size:13px; font-weight:800; color:#c4b5fd; text-transform:uppercase; letter-spacing:.5px; }
+    .cq-qtd { margin-top:14px; display:inline-flex; align-items:baseline; gap:10px; background:rgba(63,185,80,.14); border:3px solid #3fb950; border-radius:14px; padding:10px 22px; --pisca:rgba(63,185,80,.55); }
+    .cq-qtd b { font-size:64px; color:#3fb950; line-height:1; font-weight:900; } .cq-qtd span { font-size:20px; font-weight:800; color:#3fb950; }
+    .cq-qtd.multi { background:rgba(245,158,11,.16); border-color:#f59e0b; --pisca:rgba(245,158,11,.6); } .cq-qtd.multi b, .cq-qtd.multi span { color:#f59e0b; }
+    /* Destaque piscante: só a borda/brilho pulsa (slow in/out); o texto fica sempre legível */
+    .cq-pisca { animation:cqPisca 1.4s var(--ss-suave, ease-in-out) infinite; }
+    @keyframes cqPisca { 0%, 100% { box-shadow:0 0 0 0 transparent; } 50% { box-shadow:0 0 0 6px var(--pisca, rgba(167,139,250,.5)), 0 0 22px var(--pisca, rgba(167,139,250,.5)); } }
+    .cq-var span { --pisca:rgba(167,139,250,.55); }
+    .cq-dest { margin-top:14px; display:flex; flex-wrap:wrap; gap:10px; align-items:stretch; } .cq-dest .cq-qtd { margin-top:0; }
+    .cq-dest > span { border:3px solid #38bdf8; background:rgba(56,189,248,.12); border-radius:12px; padding:8px 14px; display:flex; flex-direction:column; justify-content:center; font-size:clamp(17px, 1.4vw, 22px); font-weight:900; color:#fff; line-height:1.2; --pisca:rgba(56,189,248,.5); }
+    .cq-dest > span small { display:block; font-size:12px; font-weight:800; color:#7dd3fc; text-transform:uppercase; letter-spacing:.5px; }
+    .cq-dest > span.loja { border-color:#facc15; background:rgba(250,204,21,.12); --pisca:rgba(250,204,21,.5); } .cq-dest > span.loja small { color:#fde68a; }
+    .cq-meta { margin-top:10px; font-size:14px; color:var(--text-muted); } .cq-meta b { color:var(--text-main); }
     .cq-obs { margin-top:10px; border-left:4px solid #f59e0b; background:rgba(245,158,11,.1); padding:8px 12px; border-radius:8px; font-size:14px; font-weight:700; }
     .cq-hist { margin-top:18px; } .cq-hist h3 { font-size:12px; text-transform:uppercase; letter-spacing:.6px; color:var(--text-muted); margin:0 0 6px; }
     .cq-hist button { display:flex; width:100%; gap:10px; align-items:center; text-align:left; background:var(--bg-card); border:1px solid var(--border); border-radius:10px; padding:8px 10px; margin-bottom:6px; color:var(--text-main); cursor:pointer; min-height:44px;
@@ -49,7 +57,7 @@
     .cq-vazio i { font-size:42px; display:block; margin-bottom:10px; }
     @media (max-width:640px) { .cq-item { grid-template-columns:1fr; } .cq-foto, .cq-sf { width:100%; height:360px; } }
     @media (min-width:641px) and (max-width:1100px) { .cq-item { grid-template-columns:320px 1fr; } .cq-foto, .cq-sf { width:320px; height:320px; } }
-    @media (prefers-reduced-motion: reduce) { .cq-scan.ok, .cq-scan.erro, .cq-item.novo, .cq-hist button { animation:none; transition:none; transform:none; } }
+    @media (prefers-reduced-motion: reduce) { .cq-scan.ok, .cq-scan.erro, .cq-item.novo, .cq-hist button, .cq-pisca { animation:none; transition:none; transform:none; } }
   </style>
 </head>
 <body>
@@ -84,7 +92,7 @@ let req = 0;
 function piscar(cls) { scan.classList.remove('ok', 'erro'); void scan.offsetWidth; scan.classList.add(cls); }
 function variacoes(o) {
   const v = Array.isArray(o.variation_attributes) ? o.variation_attributes.filter(a => a && (a.value_name || a.value)) : [];
-  return v.map(a => `<span><small>${esc(a.name || 'Variação')}</small>${esc(a.value_name || a.value)}</span>`).join('');
+  return v.map(a => `<span class="cq-pisca"><small>${esc(a.name || 'Variação')}</small>${esc(a.value_name || a.value)}</span>`).join('');
 }
 // Miniatura do ML vem pequena (sufixo -I, ~90px) e borra ao ampliar; o sufixo -O é a mesma foto em ~500px.
 // Se a versão grande falhar, o onerror volta para a miniatura original.
@@ -95,9 +103,9 @@ function itemHtml(o) {
     ${o.thumbnail ? `<img class="cq-foto" src="${esc(fotoGrande(o.thumbnail))}" data-orig="${esc(o.thumbnail)}" alt="Foto de ${esc(o.title)}" onerror="if(this.dataset.orig&&this.src!==this.dataset.orig){this.src=this.dataset.orig;this.dataset.orig='';}else{this.outerHTML='<div class=&quot;cq-sf&quot;>📦</div>';}">` : '<div class="cq-sf">📦</div>'}
     <div><div class="cq-tit">${esc(o.title)}</div>
       ${variacoes(o) ? `<div class="cq-var">${variacoes(o)}</div>` : ''}
-      <div class="cq-qtd ${q > 1 ? 'multi' : ''}"><b>${q}</b><span>${q > 1 ? 'UNIDADES' : 'UNIDADE'}</span></div>
       ${o.observacao_embalagem ? `<div class="cq-obs">⚠️ ${esc(o.observacao_embalagem)}</div>` : ''}
-      <div class="cq-meta">${o.seller_sku ? `<span>SKU <b>${esc(o.seller_sku)}</b></span>` : ''}${o.item_id ? `<span>Anúncio <b>${esc(o.item_id)}</b></span>` : ''}${o.store_nickname ? `<span>Loja <b>${esc(o.store_nickname)}</b></span>` : ''}<span>Pedido <b>${esc(o.order_id)}</b></span></div>
+      <div class="cq-dest"><div class="cq-qtd cq-pisca ${q > 1 ? 'multi' : ''}"><b>${q}</b><span>${q > 1 ? 'UNIDADES' : 'UNIDADE'}</span></div>${o.store_nickname ? `<span class="loja cq-pisca"><small>Loja</small>${esc(o.store_nickname)}</span>` : ''}${o.item_id ? `<span class="cq-pisca"><small>Anúncio</small>${esc(o.item_id)}</span>` : ''}${o.seller_sku ? `<span class="cq-pisca"><small>SKU</small>${esc(o.seller_sku)}</span>` : ''}</div>
+      <div class="cq-meta">Pedido <b>${esc(o.order_id)}</b></div>
     </div></div>`;
 }
 function mostrar(r, codigo) {

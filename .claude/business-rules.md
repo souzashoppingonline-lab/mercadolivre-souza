@@ -758,3 +758,8 @@ Ação medida 7 dias antes × 7 dias depois do "Feito": vendas +10% ou mais = me
 
 ## Produtividade da embalagem (Central do Assistente)
 Dia analisado: segunda e domingo → sábado; terça a sábado → ontem. Pausa = mais de 15 min sem embalar entre dois envios do mesmo embalador. Ritmo por hora só com ≥ 30 min de trabalho no dia. Capacidade teórica (480 min ÷ tempo médio) é teto e nunca é mostrada como produtividade real; a realista é pedidos/hora observados × 8. Fórmulas completas em `assistente.md`.
+
+
+## Vendas por Estado — frete médio por UF
+
+Frete médio = custo de envio pago pelo vendedor **por envio** (um pacote com vários pedidos conta uma vez; edição manual `frete_vendedor_manual` vence `shipping_seller_cost`), só Mercado Livre (a Shopee grava 0, não é frete real). No Flex o ML cobra R$ 0 do vendedor — o custo do motoboy não entra, então SP tende a aparecer mais barato. `frete_pct` = frete ÷ faturamento desses mesmos envios.

@@ -435,6 +435,7 @@ const DB = {
   async tributarioResumo()                    { return this._get('/financeiro/tributario/resumo'); },
   // Vendas por Estado (pages/vendas-estado.html): periodo = hoje|ontem|7|30|90; marketplace = ''|ML|SHOPEE|TIKTOK.
   async vendasEstado(periodo, marketplace)   { return this._get('/vendas-estado', { periodo, marketplace: marketplace || '' }); },
+  async vendasEstadoProdutos(uf, periodo, marketplace) { return this._get('/vendas-estado/produtos', { uf, periodo, marketplace: marketplace || '' }); },
   async tributarioEstados(dias, empresa)      { return this._get('/financeiro/tributario/estados', { dias, empresa: empresa || '' }); },
   async tributarioFornecedores(empresa)       { return this._get('/financeiro/tributario/fornecedores', { empresa: empresa || '' }); },
   async tributarioSalvarLojas(mapa)           { return this._patch('/financeiro/tributario/lojas', { mapa }); },

@@ -31,7 +31,7 @@
     .ve-kpi .d { font-size:12px; color:var(--text-muted); margin-top:4px; }
     .ve-up { color:#3fb950; font-weight:800; } .ve-down { color:#f85149; font-weight:800; }
 
-    .ve-grid { display:grid; grid-template-columns:minmax(0,1.05fr) minmax(0,1fr); gap:14px; margin-bottom:14px; }
+    .ve-grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.15fr); gap:14px; margin-bottom:14px; }
     @media (max-width:1100px) { .ve-grid { grid-template-columns:1fr; } }
     .ve-card { background:var(--bg-card); border:1px solid var(--border); border-radius:14px; padding:16px; min-width:0; }
     .ve-card h3 { margin:0 0 10px; font-size:14px; font-weight:800; display:flex; align-items:center; gap:8px; }
@@ -76,6 +76,23 @@
     .ve-erro { border:1px solid #f85149; background:rgba(248,81,73,.1); border-radius:12px; padding:14px; font-size:14px; display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
     .ve-erro button { min-height:36px; padding:0 14px; border-radius:9px; border:1px solid var(--border); background:var(--bg-card2); color:var(--text-main); font-weight:700; cursor:pointer; }
     .ve-vazio { color:var(--text-muted); text-align:center; padding:28px 10px; font-size:14px; }
+    .ve-exp { display:flex; gap:6px; }
+    .ve-btn { min-height:36px; padding:0 12px; border-radius:10px; border:1px solid var(--border); background:var(--bg-card); color:var(--text-main); font-weight:700; font-size:13px; cursor:pointer; display:inline-flex; align-items:center; gap:6px;
+      transition:transform var(--ux-t-botao) var(--ux-saida), border-color var(--ux-t-hover) var(--ux-saida), background var(--ux-t-hover) var(--ux-saida); }
+    .ve-btn:hover { border-color:var(--primary); } .ve-btn:active { transform:scale(.96); } .ve-btn:focus-visible { outline:2px solid #635bff; outline-offset:2px; }
+    .ve-btn:disabled { opacity:.55; cursor:not-allowed; } .ve-btn.ok { border-color:#3fb950; color:#3fb950; }
+    body.embed-tv .ve-exp, body.embed-tv #veProdCard, body.embed-tv .ve-cred { display:none; }
+    #veRankCard .ve-rolar { overflow-x:auto; } #veRankCard .ve-tab { font-size:12.5px; } #veRankCard .ve-tab td, #veRankCard .ve-tab th { padding-left:5px; padding-right:5px; }
+    .ve-tab td small { display:block; color:var(--text-muted); font-size:11px; }
+    .ve-prod { display:grid; grid-template-columns:repeat(auto-fill, minmax(300px, 1fr)); gap:10px; }
+    .ve-pi { display:grid; grid-template-columns:64px 1fr; gap:10px; align-items:center; background:var(--bg-card2); border:1px solid var(--border); border-radius:12px; padding:10px;
+      transition:transform var(--ux-t-hover) var(--ux-saida), border-color var(--ux-t-hover) var(--ux-saida); }
+    .ve-pi:hover { transform:translateY(-2px); border-color:var(--primary); }
+    .ve-pi img, .ve-pi .sf { width:64px; height:64px; border-radius:10px; object-fit:contain; background:#fff; }
+    .ve-pi .sf { display:grid; place-items:center; background:rgba(255,255,255,.05); font-size:26px; }
+    .ve-pi .t { font-size:13px; font-weight:700; line-height:1.3; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+    .ve-pi .m { font-size:12px; color:var(--text-muted); margin-top:3px; } .ve-pi .m b { color:var(--text-main); }
+    .ve-pi .q { font-size:11.5px; margin-top:4px; color:#7dd3fc; font-weight:700; }
     .ve-cred { font-size:10.5px; color:var(--text-muted); margin-top:8px; }
     .ve-cred a { color:inherit; }
     @media (prefers-reduced-motion: reduce) { .ve-vivo i, .ve-bar i { animation:none; } .ve-mapa path, .ve-tip, .ve-donut, .ve-chips button { transition:none; } }
@@ -98,6 +115,8 @@
           <div class="ve-chips" id="veMp" role="group" aria-label="Marketplace">
             <button type="button" data-m="" class="on">Todos</button><button type="button" data-m="ML">Mercado Livre</button><button type="button" data-m="SHOPEE">Shopee</button>
           </div>
+          <div class="ve-exp"><button type="button" class="ve-btn" id="veXls" title="Baixar Excel para o contador"><i class="fas fa-file-excel" style="color:#3fb950"></i> Excel</button>
+            <button type="button" class="ve-btn" id="vePdf" title="Abrir relatório para imprimir ou salvar em PDF"><i class="fas fa-file-pdf" style="color:#f85149"></i> PDF</button></div>
           <span class="ve-vivo" title="Atualiza sozinho a cada venda nova"><i></i><span id="veAt">ao vivo</span></span>
         </div>
       </div>
@@ -115,10 +134,14 @@
           <div class="ve-mapa" id="veMapa"><div class="ux-skel" style="height:420px"></div></div>
           <div class="ve-legenda"><span>Baixo</span><span class="bar"></span><span>Alto</span><span style="margin-left:auto">cor = faturamento · clique num estado para destacar</span></div>
         </div>
-        <div class="ve-card"><h3><i class="fas fa-ranking-star"></i> Estados por faturamento <small id="veRankSub"></small></h3>
-          <div class="ve-rolar"><table class="ve-tab ss-linhas"><thead><tr><th></th><th>Estado</th><th class="n">Pedidos</th><th class="n">Faturamento</th><th class="n">%</th><th class="n" title="Alíquota interestadual de ICMS saindo de SP">ICMS interest.</th></tr></thead>
-            <tbody id="veRank"><tr><td colspan="6"><div class="ux-skel" style="height:220px"></div></td></tr></tbody></table></div>
+        <div class="ve-card" id="veRankCard"><h3><i class="fas fa-ranking-star"></i> Estados por faturamento <small id="veRankSub"></small></h3>
+          <div class="ve-rolar"><table class="ve-tab ss-linhas"><thead><tr><th></th><th>Estado</th><th class="n">Pedidos</th><th class="n">Faturamento</th><th class="n" title="Faturamento ÷ pedidos (R$)">Ticket R$</th><th class="n" title="Frete pago pelo vendedor por envio (Mercado Livre). No Flex o ML cobra R$ 0 — o motoboy não entra. Embaixo: % do valor da venda.">Frete R$</th><th class="n" title="Alíquota interestadual de ICMS saindo de SP">ICMS</th></tr></thead>
+            <tbody id="veRank"><tr><td colspan="7"><div class="ux-skel" style="height:220px"></div></td></tr></tbody></table></div>
         </div>
+      </div>
+
+      <div class="ve-card" id="veProdCard" style="margin-bottom:14px"><h3><i class="fas fa-box-open"></i> <span id="veProdTit">Produtos mais vendidos por estado</span> <small id="veProdSub"></small></h3>
+        <div id="veProd"><div class="ve-vazio">👆 Clique num estado no mapa ou na tabela para ver os produtos que mais vendem lá — e quanto das vendas de cada anúncio vai para esse estado (ajuda a decidir o Full de cada região).</div></div>
       </div>
 
       <div class="ve-grid">
@@ -170,6 +193,7 @@ async function carregar() {
     const d = await DB.vendasEstado(estado.periodo, estado.mp);
     if (meu !== estado.req) return; // resposta velha (trocou o filtro no meio)
     estado.dados = d; render();
+    if (estado.sel) carregarProdutos();
   } catch (e) {
     if (meu !== estado.req) return;
     $('veKpis').innerHTML = `<div class="ve-erro" style="grid-column:1/-1"><i class="fas fa-triangle-exclamation"></i> Não consegui carregar as vendas por estado (${esc(e.message || 'erro')}). Confira a conexão e tente de novo. <button type="button" onclick="carregar()">Tentar de novo</button></div>`;
@@ -240,7 +264,7 @@ function renderMapa() {
 
 function selecionar(uf) {
   estado.sel = estado.sel === uf ? null : uf;
-  renderMapa(); renderRank();
+  renderMapa(); renderRank(); carregarProdutos();
   const linha = document.querySelector(`#veRank tr[data-uf="${uf}"]`);
   if (linha && estado.sel) linha.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 }
@@ -248,13 +272,15 @@ function selecionar(uf) {
 function renderRank() {
   const ests = estado.dados.estados, max = ests[0]?.fat || 0;
   $('veRankSub').textContent = ests.length ? `top 5 = ${ests.slice(0, 5).reduce((s, x) => s + x.pct_fat, 0).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}% do faturamento` : '';
-  if (!ests.length) { $('veRank').innerHTML = `<tr><td colspan="6" class="ve-vazio">Nenhuma venda com estado neste período.</td></tr>`; return; }
+  if (!ests.length) { $('veRank').innerHTML = `<tr><td colspan="7" class="ve-vazio">Nenhuma venda com estado neste período.</td></tr>`; return; }
   $('veRank').innerHTML = ests.map((x, i) => {
     const al = x.aliquota_interestadual;
     const tag = al == null ? '<span class="ve-aliq int">interna</span>' : `<span class="ve-aliq a${al}">${al}%</span>`;
     return `<tr data-uf="${x.uf}" class="${x.uf === estado.sel ? 'sel' : ''}"><td class="ve-pos">${String(i + 1).padStart(2, '0')}</td>
       <td><b>${esc(x.nome)}</b> <span style="color:var(--text-muted)">${x.uf}</span><div class="ve-bar"><i style="width:${max ? (x.fat / max) * 100 : 0}%"></i></div></td>
-      <td class="n">${int(x.pedidos)}</td><td class="n">R$ ${brl(x.fat)}</td><td class="n">${x.pct_fat.toLocaleString('pt-BR')}%</td><td class="n">${tag}</td></tr>`;
+      <td class="n">${int(x.pedidos)}</td><td class="n">R$ ${brl(x.fat)}<small>${x.pct_fat.toLocaleString('pt-BR')}%</small></td>
+      <td class="n">${brl(x.ticket_medio)}</td>
+      <td class="n">${x.frete_medio == null ? '<span style="color:var(--text-muted)">—</span>' : `${brl(x.frete_medio)}${x.frete_pct == null ? '' : `<small>${x.frete_pct.toLocaleString('pt-BR')}%</small>`}`}</td><td class="n">${tag}</td></tr>`;
   }).join('');
 }
 $('veRank').addEventListener('click', (e) => { const tr = e.target.closest('tr[data-uf]'); if (tr) selecionar(tr.dataset.uf); });
@@ -284,6 +310,112 @@ function renderSp() {
   </tbody></table>
   <div class="ve-aviso info" style="margin:12px 0 0">Venda para consumidor final de outro estado gera <b>DIFAL</b> (alíquota interna do destino − interestadual). No Simples, em geral não se recolhe. A <b>estimativa em R$ do DIFAL</b> no Lucro Real é a próxima fase e depende da tabela de alíquotas internas conferida pelo contador.</div>`;
 }
+
+// ── Produtos do estado selecionado ──
+let reqProd = 0;
+async function carregarProdutos() {
+  const uf = estado.sel, meu = ++reqProd;
+  if (!uf) {
+    $('veProdTit').textContent = 'Produtos mais vendidos por estado'; $('veProdSub').textContent = '';
+    $('veProd').innerHTML = '<div class="ve-vazio">👆 Clique num estado no mapa ou na tabela para ver os produtos que mais vendem lá — e quanto das vendas de cada anúncio vai para esse estado (ajuda a decidir o Full de cada região).</div>';
+    return;
+  }
+  const nome = window.MAPA_BRASIL.estados.find((e) => e.uf === uf)?.nome || uf;
+  $('veProdTit').textContent = `Produtos mais vendidos em ${nome}`;
+  if (!$('veProd').querySelector('.ve-pi')) $('veProd').innerHTML = '<div class="ve-prod">' + '<div class="ux-skel" style="height:86px"></div>'.repeat(4) + '</div>';
+  try {
+    const r = await DB.vendasEstadoProdutos(uf, estado.periodo, estado.mp);
+    if (meu !== reqProd) return;
+    $('veProdSub').textContent = r.produtos.length ? `top ${r.produtos.length} por faturamento` : '';
+    if (!r.produtos.length) { $('veProd').innerHTML = `<div class="ve-vazio">Nenhum anúncio vendido para ${esc(nome)} neste período.</div>`; return; }
+    $('veProd').innerHTML = '<div class="ve-prod">' + r.produtos.map((p, i) => `<div class="ve-pi ss-pop" style="animation-delay:${i * 30}ms">
+        ${p.foto ? `<img src="${esc(p.foto)}" alt="" loading="lazy" onerror="this.outerHTML='<div class=&quot;sf&quot;>📦</div>'">` : '<div class="sf">📦</div>'}
+        <div><div class="t" title="${esc(p.titulo)}">${esc(p.titulo || p.item_id)}</div>
+          <div class="m"><b>${int(p.unidades)}</b> un. · ${int(p.pedidos)} pedido(s) · <b>R$ ${brl(p.fat)}</b></div>
+          <div class="q">${p.pct_do_anuncio.toLocaleString('pt-BR')}% das unidades deste anúncio vão para ${uf} · ${esc(p.loja || '')}</div></div></div>`).join('') + '</div>';
+  } catch (e) {
+    if (meu !== reqProd) return;
+    $('veProd').innerHTML = `<div class="ve-erro"><i class="fas fa-triangle-exclamation"></i> Não consegui listar os produtos de ${esc(nome)} (${esc(e.message || 'erro')}). <button type="button" onclick="carregarProdutos()">Tentar de novo</button></div>`;
+  }
+}
+
+// ── Exportar para o contador ── Excel (.xlsx, números de verdade) e PDF (relatório claro, imprime/salva).
+const ROT_PERIODO = { hoje: 'Hoje', ontem: 'Ontem', 7: 'Últimos 7 dias', 30: 'Últimos 30 dias', 90: 'Últimos 90 dias' };
+const dataBR = (iso) => new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+const faixa = (al) => (al == null ? 'Interna (SP)' : al + '%');
+function carregarScript(src) { return new Promise((ok, erro) => { if ([...document.scripts].some((x) => x.src === src)) return ok(); const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => erro(new Error('não carregou o gerador de Excel — confira a internet')); document.head.appendChild(s); }); }
+function faixas(d) {
+  const f = { 12: { p: 0, v: 0 }, 7: { p: 0, v: 0 } };
+  d.estados.forEach((x) => { if (f[x.aliquota_interestadual]) { f[x.aliquota_interestadual].p += x.pedidos; f[x.aliquota_interestadual].v += x.fat; } });
+  return f;
+}
+function feito(btn, txt) { const o = btn.innerHTML; btn.classList.add('ok'); btn.innerHTML = `<i class="fas fa-check"></i> ${txt}`; setTimeout(() => { btn.classList.remove('ok'); btn.innerHTML = o; }, 2200); }
+function falhou(btn, msg) { const o = btn.innerHTML; btn.innerHTML = `<i class="fas fa-triangle-exclamation"></i> ${esc(msg)}`; setTimeout(() => { btn.innerHTML = o; }, 4000); }
+const nomeArq = (d) => `vendas-por-estado_${String(d.de).slice(0, 10)}_${String(d.ate).slice(0, 10)}`;
+const rotMp = () => ({ '': 'Todos os marketplaces', ML: 'Mercado Livre', SHOPEE: 'Shopee' }[estado.mp]);
+
+$('veXls').addEventListener('click', async () => {
+  const d = estado.dados, btn = $('veXls'); if (!d) return;
+  btn.disabled = true;
+  try {
+    await carregarScript('https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js');
+    const cab = ['UF', 'Estado', 'Pedidos', 'Unidades', 'Faturamento (R$)', '% do faturamento com estado', 'Ticket médio (R$)', 'Frete médio por envio (R$)', 'Frete % da venda', 'Alíquota interestadual ICMS'];
+    const lin = d.estados.map((x) => [x.uf, x.nome, x.pedidos, x.unidades, x.fat, x.pct_fat / 100, x.ticket_medio, x.frete_medio, x.frete_pct == null ? null : x.frete_pct / 100, faixa(x.aliquota_interestadual)]);
+    const aoa = [[`Vendas por estado — ${ROT_PERIODO[estado.periodo]} (${dataBR(d.de)} a ${dataBR(d.ate)})`], [`${rotMp()} · cancelados não entram · gerado em ${dataBR(new Date())}`], [], cab, ...lin,
+      ['TOTAL COM ESTADO', '', d.estados.reduce((s, x) => s + x.pedidos, 0), d.estados.reduce((s, x) => s + x.unidades, 0), d.dentro_sp.fat + d.fora_sp.fat, 1]];
+    const ws = XLSX.utils.aoa_to_sheet(aoa);
+    for (let r = 4; r < aoa.length; r++) [4, 5, 6, 7, 8].forEach((c) => { const cel = ws[XLSX.utils.encode_cell({ r, c })]; if (cel && cel.v != null && cel.v !== '') cel.z = (c === 5 || c === 8) ? '0.0%' : '#,##0.00'; });
+    ws['!cols'] = cab.map((h, i) => ({ wch: i === 1 ? 22 : Math.max(12, h.length + 2) }));
+    const f = faixas(d);
+    const res = [['Resumo para o contador'], [`${ROT_PERIODO[estado.periodo]} — ${dataBR(d.de)} a ${dataBR(d.ate)} · ${rotMp()}`], [],
+      ['Faixa', 'Pedidos', 'Faturamento (R$)', '% do faturamento com estado'],
+      ['Dentro de SP (ICMS interno)', d.dentro_sp.pedidos, d.dentro_sp.fat, d.dentro_sp.pct_fat / 100],
+      ['Fora de SP — 12% (Sul e Sudeste, menos ES)', f[12].p, f[12].v, d.dentro_sp.fat + d.fora_sp.fat ? f[12].v / (d.dentro_sp.fat + d.fora_sp.fat) : 0],
+      ['Fora de SP — 7% (N, NE, CO e ES)', f[7].p, f[7].v, d.dentro_sp.fat + d.fora_sp.fat ? f[7].v / (d.dentro_sp.fat + d.fora_sp.fat) : 0],
+      ['Total fora de SP', d.fora_sp.pedidos, d.fora_sp.fat, d.fora_sp.pct_fat / 100], [],
+      ['Pedidos sem estado (não entram nos % acima)', d.sem_estado.pedidos, d.sem_estado.fat, ''],
+      ...d.sem_estado.por_marketplace.map((x) => ['   ' + x.nome, x.pedidos, x.fat, '']), [],
+      ['Total geral do período', d.totais.pedidos, d.totais.fat, ''], [],
+      ['Observação: venda a consumidor final de outro estado gera DIFAL (alíquota interna do destino − interestadual). Valores de DIFAL não calculados aqui.']];
+    const ws2 = XLSX.utils.aoa_to_sheet(res);
+    for (let r = 4; r < res.length; r++) { [2].forEach((c) => { const cel = ws2[XLSX.utils.encode_cell({ r, c })]; if (cel && typeof cel.v === 'number') cel.z = '#,##0.00'; }); const p = ws2[XLSX.utils.encode_cell({ r, c: 3 })]; if (p && typeof p.v === 'number') p.z = '0.0%'; }
+    ws2['!cols'] = [{ wch: 46 }, { wch: 10 }, { wch: 18 }, { wch: 26 }];
+    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws2, 'Resumo'); XLSX.utils.book_append_sheet(wb, ws, 'Por estado');
+    XLSX.writeFile(wb, nomeArq(d) + '.xlsx');
+    feito(btn, 'Baixado');
+  } catch (e) { falhou(btn, e.message || 'Falhou'); } finally { btn.disabled = false; }
+});
+
+$('vePdf').addEventListener('click', () => {
+  const d = estado.dados, btn = $('vePdf'); if (!d) return;
+  const w = window.open('', '_blank');
+  if (!w) return falhou(btn, 'Libere pop-ups');
+  const f = faixas(d), tot = d.dentro_sp.fat + d.fora_sp.fat, p = (v) => (tot ? (v / tot * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) : '0') + '%';
+  const linhas = d.estados.map((x, i) => `<tr><td>${i + 1}</td><td>${esc(x.nome)} (${x.uf})</td><td>${int(x.pedidos)}</td><td>R$ ${brl(x.fat)}</td><td>${x.pct_fat.toLocaleString('pt-BR')}%</td><td>R$ ${brl(x.ticket_medio)}</td><td>${faixa(x.aliquota_interestadual)}</td></tr>`).join('');
+  const sem = d.sem_estado.pedidos ? `<p class="obs">Pedidos sem estado (fora dos % por estado): ${int(d.sem_estado.pedidos)} · R$ ${brl(d.sem_estado.fat)} — ${d.sem_estado.por_marketplace.map((x) => `${esc(x.nome)}: ${int(x.pedidos)}`).join(', ')}.</p>` : '';
+  w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${nomeArq(d)}</title><style>
+    @page { size: A4; margin: 14mm; } * { box-sizing: border-box; } body { font-family: -apple-system, 'Segoe UI', Roboto, Arial, sans-serif; color: #111827; margin: 0; font-size: 12px; }
+    h1 { font-size: 19px; margin: 0; } .sub { color: #6b7280; margin: 4px 0 14px; }
+    .kp { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 14px; } .kp div { border: 1px solid #e5e7eb; border-radius: 8px; padding: 8px 10px; }
+    .kp small { color: #6b7280; font-size: 9.5px; font-weight: 700; text-transform: uppercase; } .kp b { display: block; font-size: 15px; margin-top: 2px; }
+    h2 { font-size: 13px; margin: 16px 0 6px; } table { width: 100%; border-collapse: collapse; } th, td { padding: 5px 7px; border-bottom: 1px solid #eef0f3; text-align: right; }
+    th:nth-child(-n+2), td:nth-child(-n+2) { text-align: left; } th { background: #f8fafc; font-size: 9.5px; text-transform: uppercase; color: #4b5563; } tr { page-break-inside: avoid; }
+    .obs { color: #4b5563; font-size: 10.5px; margin: 8px 0 0; line-height: 1.45; } .rod { margin-top: 14px; font-size: 9.5px; color: #9ca3af; }</style></head><body>
+    <h1>Vendas por estado</h1><div class="sub">${ROT_PERIODO[estado.periodo]} · ${dataBR(d.de)} a ${dataBR(d.ate)} · ${rotMp()} · cancelados não entram</div>
+    <div class="kp"><div><small>Faturamento</small><b>R$ ${brl(d.totais.fat)}</b></div><div><small>Pedidos</small><b>${int(d.totais.pedidos)}</b></div>
+      <div><small>Dentro de SP</small><b>${d.dentro_sp.pct_fat.toLocaleString('pt-BR')}%</b></div><div><small>Fora de SP</small><b>${d.fora_sp.pct_fat.toLocaleString('pt-BR')}%</b></div></div>
+    <h2>Resumo por faixa de ICMS</h2><table><thead><tr><th>Faixa</th><th></th><th>Pedidos</th><th>Faturamento</th><th>%</th></tr></thead><tbody>
+      <tr><td>Dentro de SP</td><td>ICMS interno</td><td>${int(d.dentro_sp.pedidos)}</td><td>R$ ${brl(d.dentro_sp.fat)}</td><td>${p(d.dentro_sp.fat)}</td></tr>
+      <tr><td>Fora de SP — 12%</td><td>Sul e Sudeste (menos ES)</td><td>${int(f[12].p)}</td><td>R$ ${brl(f[12].v)}</td><td>${p(f[12].v)}</td></tr>
+      <tr><td>Fora de SP — 7%</td><td>Norte, Nordeste, Centro-Oeste e ES</td><td>${int(f[7].p)}</td><td>R$ ${brl(f[7].v)}</td><td>${p(f[7].v)}</td></tr>
+      <tr><td><b>Total fora de SP</b></td><td></td><td><b>${int(d.fora_sp.pedidos)}</b></td><td><b>R$ ${brl(d.fora_sp.fat)}</b></td><td><b>${p(d.fora_sp.fat)}</b></td></tr></tbody></table>${sem}
+    <h2>Por estado</h2><table><thead><tr><th>#</th><th>Estado</th><th>Pedidos</th><th>Faturamento</th><th>%</th><th>Ticket médio</th><th>ICMS interest.</th></tr></thead><tbody>${linhas}</tbody></table>
+    <p class="obs">Venda a consumidor final de outro estado gera DIFAL (alíquota interna do destino − alíquota interestadual). Este relatório não calcula o valor do DIFAL.</p>
+    <div class="rod">Gerado em ${dataBR(new Date())} pelo ML Dashboard.</div>
+    <script>window.onload = () => setTimeout(() => window.print(), 300);<\/script></body></html>`);
+  w.document.close();
+  feito(btn, 'Aberto');
+});
 
 // Ao vivo: cada venda/alteração recarrega (com folga de 3 s pra juntar rajadas) + 60 s de garantia.
 let tmr = null;

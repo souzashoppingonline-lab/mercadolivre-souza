@@ -763,3 +763,7 @@ Dia analisado: segunda e domingo → sábado; terça a sábado → ontem. Pausa 
 ## Vendas por Estado — frete médio por UF
 
 Frete médio = custo de envio pago pelo vendedor **por envio** (um pacote com vários pedidos conta uma vez; edição manual `frete_vendedor_manual` vence `shipping_seller_cost`), só Mercado Livre (a Shopee grava 0, não é frete real). No Flex o ML cobra R$ 0 do vendedor — o custo do motoboy não entra, então SP tende a aparecer mais barato. `frete_pct` = frete ÷ faturamento desses mesmos envios.
+
+## Vendas por Estado — cobertura dos dados de destino
+
+O Mercado Livre só passou a gravar o **estado** do comprador em set/2026 (out/2026 é o 1º mês completo) e a **cidade** no fim de nov/2026 (dez/2026 completo). O painel nunca estima o que falta: meses/pedidos sem estado aparecem como "sem estado", e os % de cidade são só sobre pedidos com cidade, com a cobertura exibida.

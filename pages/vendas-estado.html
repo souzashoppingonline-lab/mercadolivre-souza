@@ -93,6 +93,31 @@
     .ve-pi .t { font-size:13px; font-weight:700; line-height:1.3; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
     .ve-pi .m { font-size:12px; color:var(--text-muted); margin-top:3px; } .ve-pi .m b { color:var(--text-main); }
     .ve-pi .q { font-size:11.5px; margin-top:4px; color:#7dd3fc; font-weight:700; }
+    .ve-var { font-weight:800; } .ve-var.up { color:#3fb950; } .ve-var.dn { color:#f85149; } .ve-var.nv { color:#7dd3fc; }
+    .ve-ci { display:grid; grid-template-columns:22px minmax(0,1fr) auto; gap:4px 10px; align-items:center; padding:7px 4px; border-bottom:1px solid rgba(255,255,255,.04);
+      transition:transform var(--ux-t-hover) var(--ux-saida), background var(--ux-t-hover) var(--ux-saida); border-radius:8px; }
+    .ve-ci:hover { transform:translateX(3px); background:rgba(255,255,255,.03); }
+    .ve-ci .p { color:var(--text-muted); font-size:12px; font-weight:700; } .ve-ci .c { font-weight:700; font-size:13.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .ve-ci .c small { color:var(--text-muted); font-weight:600; } .ve-ci .v { text-align:right; font-size:13px; font-variant-numeric:tabular-nums; white-space:nowrap; }
+    .ve-ci .v small { display:block; color:var(--text-muted); font-size:11px; } .ve-ci .ve-bar { grid-column:2 / 4; margin-top:0; }
+    .ve-cap { display:inline-block; font-size:10px; font-weight:800; padding:1px 6px; border-radius:10px; background:rgba(255,214,10,.16); color:#ffd60a; margin-left:4px; vertical-align:1px; }
+    .ve-split { display:flex; height:12px; border-radius:6px; overflow:hidden; background:rgba(255,255,255,.06); margin:6px 0 4px; }
+    .ve-split i { display:block; height:100%; transform-origin:left; animation:veBarra 420ms var(--ux-saida) both; }
+    .ve-split-leg { display:flex; justify-content:space-between; gap:10px; font-size:12.5px; margin-bottom:10px; flex-wrap:wrap; }
+    .ve-nota { font-size:11.5px; color:var(--text-muted); margin-top:8px; line-height:1.4; }
+    .ve-evo { display:flex; align-items:flex-end; gap:6px; height:clamp(230px, 34vh, 380px); padding-top:18px; }
+    .ve-evo .col { flex:1; min-width:0; display:flex; flex-direction:column; align-items:center; height:100%; justify-content:flex-end; cursor:default; }
+    .ve-evo .pilha { width:100%; max-width:46px; display:flex; flex-direction:column-reverse; border-radius:6px 6px 2px 2px; overflow:hidden; transform-origin:bottom;
+      animation:veSobe 480ms var(--ux-saida) both; transition:filter var(--ux-t-hover) var(--ux-saida); }
+    .ve-evo .col:hover .pilha { filter:brightness(1.2); }
+    .ve-evo .pilha i { display:block; width:100%; }
+    .ve-evo .tot { font-size:10.5px; color:var(--text-muted); margin-bottom:3px; white-space:nowrap; font-variant-numeric:tabular-nums; }
+    .ve-evo .mes { font-size:11px; color:var(--text-muted); margin-top:5px; font-weight:700; white-space:nowrap; }
+    .ve-evo .col.parc .pilha { opacity:.75; outline:1px dashed rgba(255,255,255,.35); outline-offset:1px; }
+    @keyframes veSobe { from { transform:scaleY(0); } 70% { transform:scaleY(1.04); } to { transform:scaleY(1); } }
+    .ve-evo-leg { display:flex; gap:12px; flex-wrap:wrap; font-size:12px; margin-top:10px; color:var(--text-muted); }
+    .ve-evo-leg span::before { content:''; display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:5px; vertical-align:-1px; background:var(--c); }
+    @media (prefers-reduced-motion: reduce) { .ve-evo .pilha, .ve-split i { animation:none; } .ve-ci { transition:none; } }
     .ve-cred { font-size:10.5px; color:var(--text-muted); margin-top:8px; }
     .ve-cred a { color:inherit; }
     @media (prefers-reduced-motion: reduce) { .ve-vivo i, .ve-bar i { animation:none; } .ve-mapa path, .ve-tip, .ve-donut, .ve-chips button { transition:none; } }
@@ -115,6 +140,7 @@
           <div class="ve-chips" id="veMp" role="group" aria-label="Marketplace">
             <button type="button" data-m="" class="on">Todos</button><button type="button" data-m="ML">Mercado Livre</button><button type="button" data-m="SHOPEE">Shopee</button>
           </div>
+          <div class="ve-chips" id="veEmp" role="group" aria-label="Empresa (CNPJ)" hidden></div>
           <div class="ve-exp"><button type="button" class="ve-btn" id="veXls" title="Baixar Excel para o contador"><i class="fas fa-file-excel" style="color:#3fb950"></i> Excel</button>
             <button type="button" class="ve-btn" id="vePdf" title="Abrir relatório para imprimir ou salvar em PDF"><i class="fas fa-file-pdf" style="color:#f85149"></i> PDF</button></div>
           <span class="ve-vivo" title="Atualiza sozinho a cada venda nova"><i></i><span id="veAt">ao vivo</span></span>
@@ -145,6 +171,15 @@
       </div>
 
       <div class="ve-grid">
+        <div class="ve-card"><h3><i class="fas fa-city"></i> <span id="veCidTit">Cidades que mais compram</span> <small id="veCidSub"></small></h3>
+          <div id="veCid"><div class="ux-skel" style="height:300px"></div></div>
+        </div>
+        <div class="ve-card"><h3><i class="fas fa-chart-column"></i> Evolução mês a mês — fatia do faturamento <small id="veEvoSub"></small></h3>
+          <div id="veEvo"><div class="ux-skel" style="height:260px"></div></div>
+        </div>
+      </div>
+
+      <div class="ve-grid">
         <div class="ve-card"><h3><i class="fas fa-chart-pie"></i> Percentual de vendas
           <span class="ve-chips" id="veVis" style="margin-left:auto;padding:3px"><button type="button" data-v="plat" class="on">Plataformas</button><button type="button" data-v="loja">Lojas</button></span></h3>
           <div class="ve-pizza" id="vePizza"><div class="ux-skel" style="height:170px;width:100%"></div></div>
@@ -170,7 +205,7 @@ const brl = (n) => Number(n || 0).toLocaleString('pt-BR', { minimumFractionDigit
 const int = (n) => Number(n || 0).toLocaleString('pt-BR');
 const CORES = ['#ffd60a', '#3b82f6', '#a78bfa', '#3fb950', '#f97316', '#ec4899', '#22d3ee', '#94a3b8'];
 const ROT_PER = { hoje: 'ontem até o mesmo horário', ontem: 'anteontem', 7: '7 dias anteriores', 30: '30 dias anteriores', 90: '90 dias anteriores' };
-let estado = { periodo: 'hoje', mp: '', vis: 'plat', sel: null, dados: null, req: 0 };
+let estado = { periodo: 'hoje', mp: '', emp: '', vis: 'plat', sel: null, dados: null, req: 0 };
 
 function chips(grupo, attr, chave) {
   $(grupo).addEventListener('click', (e) => {
@@ -180,7 +215,21 @@ function chips(grupo, attr, chave) {
     if (chave === 'vis') renderPizza(); else carregar();
   });
 }
-chips('vePer', 'p', 'periodo'); chips('veMp', 'm', 'mp'); chips('veVis', 'v', 'vis');
+chips('vePer', 'p', 'periodo'); chips('veMp', 'm', 'mp'); chips('veVis', 'v', 'vis'); chips('veEmp', 'e', 'emp');
+
+// Chips de empresa (CNPJ): montados com a lista que vem da API (vínculo loja → empresa da Análise Tributária).
+function renderEmpresas(lista) {
+  const box = $('veEmp');
+  if (!lista || !lista.length) { box.hidden = true; return; }
+  const chave = lista.map((e) => e.nome).join('|');
+  if (box.dataset.k !== chave) {
+    box.dataset.k = chave;
+    box.innerHTML = '<button type="button" data-e="">Todas as empresas</button>' + lista.map((e) =>
+      `<button type="button" data-e="${esc(e.nome)}" title="${esc((e.cnpj ? 'CNPJ ' + e.cnpj + ' · ' : '') + 'Lojas: ' + e.lojas.join(', '))}">${esc(e.nome)}</button>`).join('');
+  }
+  box.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.e === estado.emp));
+  box.hidden = false;
+}
 
 function variacao(v) {
   if (v == null) return '<span>sem base de comparação</span>';
@@ -190,10 +239,11 @@ function variacao(v) {
 async function carregar() {
   const meu = ++estado.req;
   try {
-    const d = await DB.vendasEstado(estado.periodo, estado.mp);
+    const d = await DB.vendasEstado(estado.periodo, estado.mp, estado.emp);
     if (meu !== estado.req) return; // resposta velha (trocou o filtro no meio)
-    estado.dados = d; render();
+    estado.dados = d; renderEmpresas(d.empresas); render();
     if (estado.sel) carregarProdutos();
+    carregarCidades(); carregarEvolucao();
   } catch (e) {
     if (meu !== estado.req) return;
     $('veKpis').innerHTML = `<div class="ve-erro" style="grid-column:1/-1"><i class="fas fa-triangle-exclamation"></i> Não consegui carregar as vendas por estado (${esc(e.message || 'erro')}). Confira a conexão e tente de novo. <button type="button" onclick="carregar()">Tentar de novo</button></div>`;
@@ -264,9 +314,16 @@ function renderMapa() {
 
 function selecionar(uf) {
   estado.sel = estado.sel === uf ? null : uf;
-  renderMapa(); renderRank(); carregarProdutos();
+  renderMapa(); renderRank(); carregarProdutos(); carregarCidades();
   const linha = document.querySelector(`#veRank tr[data-uf="${uf}"]`);
   if (linha && estado.sel) linha.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+}
+
+// ▲▼ do faturamento do estado × período anterior (mesma janela dos KPIs).
+function seta(x) {
+  if (x.var_fat == null) return x.fat > 0 ? '<span class="ve-var nv" title="Sem venda para este estado no período anterior">novo</span>' : '';
+  const v = x.var_fat, t = `title="Antes: R$ ${brl(x.anterior_fat)} (${ROT_PER[estado.periodo]})"`;
+  return v >= 0 ? `<span class="ve-var up" ${t}>▲${v.toLocaleString('pt-BR')}%</span>` : `<span class="ve-var dn" ${t}>▼${Math.abs(v).toLocaleString('pt-BR')}%</span>`;
 }
 
 function renderRank() {
@@ -278,7 +335,7 @@ function renderRank() {
     const tag = al == null ? '<span class="ve-aliq int">interna</span>' : `<span class="ve-aliq a${al}">${al}%</span>`;
     return `<tr data-uf="${x.uf}" class="${x.uf === estado.sel ? 'sel' : ''}"><td class="ve-pos">${String(i + 1).padStart(2, '0')}</td>
       <td><b>${esc(x.nome)}</b> <span style="color:var(--text-muted)">${x.uf}</span><div class="ve-bar"><i style="width:${max ? (x.fat / max) * 100 : 0}%"></i></div></td>
-      <td class="n">${int(x.pedidos)}</td><td class="n">R$ ${brl(x.fat)}<small>${x.pct_fat.toLocaleString('pt-BR')}%</small></td>
+      <td class="n">${int(x.pedidos)}</td><td class="n">R$ ${brl(x.fat)}<small>${x.pct_fat.toLocaleString('pt-BR')}% · ${seta(x)}</small></td>
       <td class="n">${brl(x.ticket_medio)}</td>
       <td class="n">${x.frete_medio == null ? '<span style="color:var(--text-muted)">—</span>' : `${brl(x.frete_medio)}${x.frete_pct == null ? '' : `<small>${x.frete_pct.toLocaleString('pt-BR')}%</small>`}`}</td><td class="n">${tag}</td></tr>`;
   }).join('');
@@ -324,7 +381,7 @@ async function carregarProdutos() {
   $('veProdTit').textContent = `Produtos mais vendidos em ${nome}`;
   if (!$('veProd').querySelector('.ve-pi')) $('veProd').innerHTML = '<div class="ve-prod">' + '<div class="ux-skel" style="height:86px"></div>'.repeat(4) + '</div>';
   try {
-    const r = await DB.vendasEstadoProdutos(uf, estado.periodo, estado.mp);
+    const r = await DB.vendasEstadoProdutos(uf, estado.periodo, estado.mp, estado.emp);
     if (meu !== reqProd) return;
     $('veProdSub').textContent = r.produtos.length ? `top ${r.produtos.length} por faturamento` : '';
     if (!r.produtos.length) { $('veProd').innerHTML = `<div class="ve-vazio">Nenhum anúncio vendido para ${esc(nome)} neste período.</div>`; return; }
@@ -339,6 +396,76 @@ async function carregarProdutos() {
   }
 }
 
+// ── Cidades (do Brasil, ou do estado selecionado) ──
+let reqCid = 0;
+async function carregarCidades() {
+  const uf = estado.sel, meu = ++reqCid;
+  const nome = uf ? (window.MAPA_BRASIL.estados.find((e) => e.uf === uf)?.nome || uf) : null;
+  $('veCidTit').textContent = uf ? `Cidades que mais compram em ${nome}` : 'Cidades que mais compram — Brasil';
+  try {
+    const r = await DB.vendasEstadoCidades(uf, estado.periodo, estado.mp, estado.emp);
+    if (meu !== reqCid) return;
+    renderCidades(r, nome);
+  } catch (e) {
+    if (meu !== reqCid) return;
+    $('veCid').innerHTML = `<div class="ve-erro"><i class="fas fa-triangle-exclamation"></i> Não consegui listar as cidades (${esc(e.message || 'erro')}). <button type="button" onclick="carregarCidades()">Tentar de novo</button></div>`;
+  }
+}
+function renderCidades(r, nome) {
+  const cob = `cidade conhecida em ${r.cobertura.toLocaleString('pt-BR')}% dos pedidos com estado`;
+  $('veCidSub').textContent = r.cidades.length ? cob : '';
+  if (!r.cidades.length) {
+    $('veCid').innerHTML = `<div class="ve-vazio">Nenhum pedido com cidade ${nome ? 'para ' + esc(nome) + ' ' : ''}neste período.<br><small>O Mercado Livre passou a mandar a cidade no fim de nov/2026.</small></div>`; return;
+  }
+  const max = r.cidades[0].fat, cp = r.capital, it = r.interior;
+  const rotCap = nome ? 'Capital' : 'Capitais', rotInt = 'Interior';
+  $('veCid').innerHTML = `
+    <div class="ve-split" role="img" aria-label="${rotCap} ${cp.pct_fat}% e ${rotInt} ${it.pct_fat}%"><i style="width:${cp.pct_fat}%;background:#ffd60a"></i><i style="width:${it.pct_fat}%;background:#3b82f6"></i></div>
+    <div class="ve-split-leg"><span><b style="color:#ffd60a">● ${rotCap} ${cp.pct_fat.toLocaleString('pt-BR')}%</b> · ${int(cp.pedidos)} ped. · R$ ${brl(cp.fat)}</span>
+      <span><b style="color:#60a5fa">● ${rotInt} ${it.pct_fat.toLocaleString('pt-BR')}%</b> · ${int(it.pedidos)} ped. · R$ ${brl(it.fat)}</span></div>
+    ${r.cidades.map((c, i) => `<div class="ve-ci"><span class="p">${i + 1}</span>
+      <span class="c">${esc(c.cidade)}${nome ? '' : ` <small>${c.uf}</small>`}${c.capital ? '<span class="ve-cap">capital</span>' : ''}</span>
+      <span class="v">R$ ${brl(c.fat)}<small>${int(c.pedidos)} ped. · ${c.pct_fat.toLocaleString('pt-BR')}%</small></span>
+      <div class="ve-bar"><i style="width:${max ? (c.fat / max) * 100 : 0}%"></i></div></div>`).join('')}
+    <div class="ve-nota">${int(r.total_cidades)} cidade(s) com venda · ${r.sem_cidade.pedidos ? `${int(r.sem_cidade.pedidos)} pedido(s) sem cidade ficam fora dos % (o ML passou a mandar a cidade no fim de nov/2026)` : 'todos os pedidos com estado têm cidade'}.</div>`;
+}
+
+// ── Evolução mês a mês (não depende do período; muda com marketplace/empresa) ──
+const COR_FX = { sp: '#3fb950', a12: '#a78bfa', a7: '#3b82f6', sem: 'rgba(148,163,184,.35)' };
+const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+let reqEvo = 0, chaveEvo = null;
+async function carregarEvolucao(forcar) {
+  const chave = estado.mp + '|' + estado.emp;
+  if (!forcar && chave === chaveEvo && estado.evol) return;
+  const meu = ++reqEvo;
+  try {
+    const r = await DB.vendasEstadoEvolucao(estado.mp, estado.emp);
+    if (meu !== reqEvo) return;
+    chaveEvo = chave; estado.evol = r; renderEvolucao(r);
+  } catch (e) {
+    if (meu !== reqEvo) return;
+    $('veEvo').innerHTML = `<div class="ve-erro"><i class="fas fa-triangle-exclamation"></i> Não consegui montar a evolução (${esc(e.message || 'erro')}). <button type="button" onclick="carregarEvolucao(true)">Tentar de novo</button></div>`;
+  }
+}
+const kBRL = (v) => v >= 1e6 ? (v / 1e6).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' mi' : v >= 1e3 ? Math.round(v / 1e3) + ' mil' : Math.round(v);
+function renderEvolucao(r) {
+  // mostra a partir do 1º mês com venda (meses vazios no começo não ajudam)
+  const i0 = r.meses.findIndex((m) => m.fat > 0), meses = i0 < 0 ? [] : r.meses.slice(i0);
+  if (!meses.length) { $('veEvo').innerHTML = '<div class="ve-vazio">Nenhuma venda nos últimos 12 meses.</div>'; return; }
+  const max = Math.max(...meses.map((m) => m.fat));
+  $('veEvoSub').textContent = 'barra = faturamento do mês';
+  $('veEvo').innerHTML = `<div class="ve-evo">${meses.map((m, i) => {
+    const [a, mm] = m.mes.split('-'), rot = MESES[Number(mm) - 1] + '/' + a.slice(2);
+    const seg = (g, cor) => (m.fat ? `<i style="height:${(g / m.fat) * 100}%;background:${cor}"></i>` : '');
+    const dica = `${rot}${m.parcial ? ' (até hoje)' : ''} — R$ ${brl(m.fat)} · ${int(m.pedidos)} pedidos\nCom estado (${m.cobertura}%): SP ${m.sp.pct_com_estado}% · 12% ${m.a12.pct_com_estado}% · 7% ${m.a7.pct_com_estado}%\nSem estado: R$ ${brl(m.sem_estado.fat)}`;
+    return `<div class="col${m.parcial ? ' parc' : ''}" title="${esc(dica)}"><span class="tot">${m.cobertura >= 50 ? `SP ${Math.round(m.sp.pct_com_estado)}%` : '—'}</span>
+      <div class="pilha" style="height:${max ? Math.max((m.fat / max) * 100, 1.5) : 0}%;animation-delay:${i * 35}ms">${seg(m.sp.fat, COR_FX.sp)}${seg(m.a12.fat, COR_FX.a12)}${seg(m.a7.fat, COR_FX.a7)}${seg(m.sem_estado.fat, COR_FX.sem)}</div>
+      <span class="mes">${rot}</span></div>`;
+  }).join('')}</div>
+  <div class="ve-evo-leg"><span style="--c:${COR_FX.sp}">Dentro de SP</span><span style="--c:${COR_FX.a12}">Fora — 12%</span><span style="--c:${COR_FX.a7}">Fora — 7%</span><span style="--c:${COR_FX.sem}">Sem estado</span></div>
+  <div class="ve-nota">Em cima: % de SP no faturamento com estado. O Mercado Livre só passou a mandar o estado em set/2026 — antes disso a barra fica cinza (sem estado), nada é estimado. Mês atual tracejado (parcial). Passe o mouse para ver os %.</div>`;
+}
+
 // ── Exportar para o contador ── Excel (.xlsx, números de verdade) e PDF (relatório claro, imprime/salva).
 const ROT_PERIODO = { hoje: 'Hoje', ontem: 'Ontem', 7: 'Últimos 7 dias', 30: 'Últimos 30 dias', 90: 'Últimos 90 dias' };
 const dataBR = (iso) => new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
@@ -351,20 +478,21 @@ function faixas(d) {
 }
 function feito(btn, txt) { const o = btn.innerHTML; btn.classList.add('ok'); btn.innerHTML = `<i class="fas fa-check"></i> ${txt}`; setTimeout(() => { btn.classList.remove('ok'); btn.innerHTML = o; }, 2200); }
 function falhou(btn, msg) { const o = btn.innerHTML; btn.innerHTML = `<i class="fas fa-triangle-exclamation"></i> ${esc(msg)}`; setTimeout(() => { btn.innerHTML = o; }, 4000); }
-const nomeArq = (d) => `vendas-por-estado_${String(d.de).slice(0, 10)}_${String(d.ate).slice(0, 10)}`;
-const rotMp = () => ({ '': 'Todos os marketplaces', ML: 'Mercado Livre', SHOPEE: 'Shopee' }[estado.mp]);
+const nomeArq = (d) => `vendas-por-estado${d.empresa ? '_' + d.empresa.replace(/[^\w-]+/g, '-') : ''}_${String(d.de).slice(0, 10)}_${String(d.ate).slice(0, 10)}`;
+const rotMp = () => ({ '': 'Todos os marketplaces', ML: 'Mercado Livre', SHOPEE: 'Shopee' }[estado.mp])
+  + (estado.dados?.empresa ? ` · Empresa ${estado.dados.empresa}${estado.dados.cnpj ? ' (CNPJ ' + estado.dados.cnpj + ')' : ''}` : ' · Todas as empresas');
 
 $('veXls').addEventListener('click', async () => {
   const d = estado.dados, btn = $('veXls'); if (!d) return;
   btn.disabled = true;
   try {
     await carregarScript('https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js');
-    const cab = ['UF', 'Estado', 'Pedidos', 'Unidades', 'Faturamento (R$)', '% do faturamento com estado', 'Ticket médio (R$)', 'Frete médio por envio (R$)', 'Frete % da venda', 'Alíquota interestadual ICMS'];
-    const lin = d.estados.map((x) => [x.uf, x.nome, x.pedidos, x.unidades, x.fat, x.pct_fat / 100, x.ticket_medio, x.frete_medio, x.frete_pct == null ? null : x.frete_pct / 100, faixa(x.aliquota_interestadual)]);
+    const cab = ['UF', 'Estado', 'Pedidos', 'Unidades', 'Faturamento (R$)', '% do faturamento com estado', 'Ticket médio (R$)', 'Frete médio por envio (R$)', 'Frete % da venda', 'Alíquota interestadual ICMS', 'Faturamento período anterior (R$)', 'Variação'];
+    const lin = d.estados.map((x) => [x.uf, x.nome, x.pedidos, x.unidades, x.fat, x.pct_fat / 100, x.ticket_medio, x.frete_medio, x.frete_pct == null ? null : x.frete_pct / 100, faixa(x.aliquota_interestadual), x.anterior_fat, x.var_fat == null ? 'novo' : x.var_fat / 100]);
     const aoa = [[`Vendas por estado — ${ROT_PERIODO[estado.periodo]} (${dataBR(d.de)} a ${dataBR(d.ate)})`], [`${rotMp()} · cancelados não entram · gerado em ${dataBR(new Date())}`], [], cab, ...lin,
       ['TOTAL COM ESTADO', '', d.estados.reduce((s, x) => s + x.pedidos, 0), d.estados.reduce((s, x) => s + x.unidades, 0), d.dentro_sp.fat + d.fora_sp.fat, 1]];
     const ws = XLSX.utils.aoa_to_sheet(aoa);
-    for (let r = 4; r < aoa.length; r++) [4, 5, 6, 7, 8].forEach((c) => { const cel = ws[XLSX.utils.encode_cell({ r, c })]; if (cel && cel.v != null && cel.v !== '') cel.z = (c === 5 || c === 8) ? '0.0%' : '#,##0.00'; });
+    for (let r = 4; r < aoa.length; r++) [4, 5, 6, 7, 8, 10, 11].forEach((c) => { const cel = ws[XLSX.utils.encode_cell({ r, c })]; if (cel && cel.v != null && cel.v !== '') if (typeof cel.v === 'number') cel.z = (c === 5 || c === 8 || c === 11) ? '0.0%' : '#,##0.00'; });
     ws['!cols'] = cab.map((h, i) => ({ wch: i === 1 ? 22 : Math.max(12, h.length + 2) }));
     const f = faixas(d);
     const res = [['Resumo para o contador'], [`${ROT_PERIODO[estado.periodo]} — ${dataBR(d.de)} a ${dataBR(d.ate)} · ${rotMp()}`], [],
@@ -381,6 +509,16 @@ $('veXls').addEventListener('click', async () => {
     for (let r = 4; r < res.length; r++) { [2].forEach((c) => { const cel = ws2[XLSX.utils.encode_cell({ r, c })]; if (cel && typeof cel.v === 'number') cel.z = '#,##0.00'; }); const p = ws2[XLSX.utils.encode_cell({ r, c: 3 })]; if (p && typeof p.v === 'number') p.z = '0.0%'; }
     ws2['!cols'] = [{ wch: 46 }, { wch: 10 }, { wch: 18 }, { wch: 26 }];
     const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws2, 'Resumo'); XLSX.utils.book_append_sheet(wb, ws, 'Por estado');
+    if (estado.evol) {
+      const ev = [['Evolução mês a mês — ' + rotMp()], ['O estado só é informado pelo Mercado Livre desde set/2026; antes disso o faturamento fica em "sem estado".'], [],
+        ['Mês', 'Faturamento (R$)', 'Pedidos', 'Dentro de SP (R$)', 'Fora 12% (R$)', 'Fora 7% (R$)', 'Sem estado (R$)', '% SP (com estado)', '% 12%', '% 7%', 'Cobertura de estado'],
+        ...estado.evol.meses.filter((m) => m.fat > 0).map((m) => [m.mes + (m.parcial ? ' (parcial)' : ''), m.fat, m.pedidos, m.sp.fat, m.a12.fat, m.a7.fat, m.sem_estado.fat,
+          m.sp.pct_com_estado / 100, m.a12.pct_com_estado / 100, m.a7.pct_com_estado / 100, m.cobertura / 100])];
+      const ws3 = XLSX.utils.aoa_to_sheet(ev);
+      for (let r = 4; r < ev.length; r++) for (let c = 1; c <= 10; c++) { const cel = ws3[XLSX.utils.encode_cell({ r, c })]; if (cel && c !== 2) cel.z = c >= 7 ? '0.0%' : '#,##0.00'; }
+      ws3['!cols'] = [{ wch: 16 }, ...Array(10).fill({ wch: 16 })];
+      XLSX.utils.book_append_sheet(wb, ws3, 'Evolução mensal');
+    }
     XLSX.writeFile(wb, nomeArq(d) + '.xlsx');
     feito(btn, 'Baixado');
   } catch (e) { falhou(btn, e.message || 'Falhou'); } finally { btn.disabled = false; }

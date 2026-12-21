@@ -162,6 +162,66 @@ router.patch('/lojas', async (req, res) => {
   } catch (e) { console.error('[tributario/lojas]', e.message); res.status(500).json({ error: e.message }); }
 });
 
+// ── Cadastro fiscal (NCM) — v165 ──
+// Anúncios que venderam nos últimos N dias (mais faturamento primeiro) + o NCM
+// digitado à mão em items.ncm. Totais (cobertura) sempre sobre TODOS os anúncios do
+// período; busca/loja/"só sem NCM" filtram só a lista. `iguais` = outros anúncios com
+// o MESMO título (o banco não tem SKU) — usado em "aplicar aos iguais".
+router.get('/ncm', async (req, res) => {
+  try {
+    const dias = Math.min(Math.max(Number(req.query.dias) || 90, 7), 365);
+    const busca = String(req.query.busca || '').trim().slice(0, 80);
+    const loja = /^\d+$/.test(String(req.query.loja || '')) ? Number(req.query.loja) : null;
+    const soSem = req.query.so_sem === '1';
+    const { rows } = await pool.query(
+      `WITH v AS (
+         SELECT o.item_id, COUNT(*)::int AS pedidos, COALESCE(SUM(o.total_amount), 0) AS fat
+           FROM orders o LEFT JOIN marketplaces m ON m.id = o.marketplace_id
+          WHERE o.status != 'cancelled' AND COALESCE(m.code, 'ML') != 'AMAZON' AND o.item_id IS NOT NULL
+            AND o.date_created >= now() - ($1::int || ' days')::interval
+          GROUP BY o.item_id),
+       t AS (SELECT lower(trim(title)) AS tit, COUNT(*)::int AS n FROM items GROUP BY 1)
+       SELECT i.ml_id AS item_id, i.title AS titulo, i.thumbnail AS foto, i.store_id, s.nickname AS loja, COALESCE(m.code, 'ML') AS mkt,
+              v.pedidos, v.fat, i.ncm, i.ncm_updated_at, GREATEST(COALESCE(t.n, 1) - 1, 0) AS iguais
+         FROM v JOIN items i ON i.ml_id = v.item_id
+         LEFT JOIN stores s ON s.id = i.store_id LEFT JOIN marketplaces m ON m.id = i.marketplace_id
+         LEFT JOIN t ON t.tit = lower(trim(i.title))
+        ORDER BY v.fat DESC`, [dias]);
+    const tot = { anuncios: rows.length, com_ncm: 0, fat: 0, fat_com_ncm: 0 };
+    for (const r of rows) { tot.fat += Number(r.fat); if (r.ncm) { tot.com_ncm++; tot.fat_com_ncm += Number(r.fat); } }
+    const b = busca.toLowerCase();
+    const lista = rows.filter((r) => (!soSem || !r.ncm) && (!loja || Number(r.store_id) === loja)
+      && (!b || String(r.titulo || '').toLowerCase().includes(b) || String(r.item_id).toLowerCase().includes(b) || (r.ncm || '').includes(b.replace(/\D/g, '') || '#')));
+    const lojas = [...new Map(rows.map((r) => [r.store_id, { store_id: r.store_id, nickname: r.loja, mkt: r.mkt }])).values()];
+    res.json({ dias, totais: { ...tot, fat: r2(tot.fat), fat_com_ncm: r2(tot.fat_com_ncm),
+        pct_anuncios: tot.anuncios ? Math.round((tot.com_ncm / tot.anuncios) * 1000) / 10 : 0,
+        pct_fat: tot.fat ? Math.round((tot.fat_com_ncm / tot.fat) * 1000) / 10 : 0 },
+      filtrados: lista.length, lojas,
+      itens: lista.slice(0, 300).map((r) => ({ ...r, fat: r2(r.fat), ncm_fmt: trib.formatarNcm(r.ncm) })) });
+  } catch (e) { console.error('[tributario/ncm]', e.message); res.status(500).json({ error: 'Não foi possível listar os anúncios. Tente de novo em instantes.' }); }
+});
+
+// PATCH /ncm/:itemId { ncm, aplicar_iguais } — grava o NCM digitado (vazio limpa).
+// aplicar_iguais: preenche também os anúncios com o MESMO título que ainda estão SEM NCM
+// (nunca sobrescreve um NCM já cadastrado).
+router.patch('/ncm/:itemId', async (req, res) => {
+  try {
+    const ncm = trib.normalizarNcm(req.body && req.body.ncm);
+    if (ncm === false) return res.status(400).json({ error: 'NCM precisa ter 8 números — ex.: 3924.10.00.' });
+    const { rows: [it] } = await pool.query(
+      `UPDATE items SET ncm = $2, ncm_updated_at = now() WHERE ml_id = $1 RETURNING ml_id, title`, [req.params.itemId, ncm]);
+    if (!it) return res.status(404).json({ error: 'Anúncio não encontrado no sistema.' });
+    let aplicados = 0;
+    if (ncm && req.body.aplicar_iguais === true) {
+      const r = await pool.query(
+        `UPDATE items SET ncm = $2, ncm_updated_at = now()
+          WHERE lower(trim(title)) = lower(trim($3)) AND ml_id != $1 AND ncm IS NULL`, [it.ml_id, ncm, it.title]);
+      aplicados = r.rowCount;
+    }
+    res.json({ ok: true, item_id: it.ml_id, ncm, ncm_fmt: trib.formatarNcm(ncm), aplicados });
+  } catch (e) { console.error('[tributario/ncm patch]', e.message); res.status(500).json({ error: 'Não foi possível salvar o NCM. Tente de novo.' }); }
+});
+
 module.exports = router;
 module.exports.empresasFin = empresasFin;
 module.exports.lojasComEmpresa = lojasComEmpresa;

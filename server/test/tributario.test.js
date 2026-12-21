@@ -100,3 +100,17 @@ test('sugestão loja → empresa pelo apelido', () => {
   assert.strictEqual(t.sugerirEmpresa('Shopee R SOUZA', emp), 'R SOUZA');
   assert.strictEqual(t.sugerirEmpresa('RICOPI_MULTIMERCADO', emp), null);
 });
+
+test('normalizarNcm: aceita com pontos/espaços, grava 8 dígitos; vazio limpa; inválido = false', () => {
+  const { normalizarNcm, formatarNcm } = require('../src/tributario');
+  assert.equal(normalizarNcm('3924.10.00'), '39241000');
+  assert.equal(normalizarNcm(' 3924 10 00 '), '39241000');
+  assert.equal(normalizarNcm('39241000'), '39241000');
+  assert.equal(normalizarNcm(''), null);
+  assert.equal(normalizarNcm(null), null);
+  assert.equal(normalizarNcm('3924.10'), false);
+  assert.equal(normalizarNcm('39241000A'), false);
+  assert.equal(normalizarNcm('392410001'), false);
+  assert.equal(formatarNcm('39241000'), '3924.10.00');
+  assert.equal(formatarNcm(null), '');
+});

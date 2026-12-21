@@ -160,7 +160,19 @@ function sugerirEmpresa(nickname, empresas) {
   return ord.find((e) => n.includes(' ' + semAcento(e).replace(/_+/g, ' ') + ' ') || n.includes(semAcento(e).replace(/_+/g, ' '))) || null;
 }
 
+// NCM digitado à mão (Lei de Postel: aceita "3924.10.00", "3924 10 00", "39241000") →
+// 8 dígitos canônicos. Vazio → null (limpa). Formato inválido → false.
+function normalizarNcm(v) {
+  const s = String(v == null ? '' : v).trim();
+  if (!s) return null;
+  if (!/^[\d.\s-]+$/.test(s)) return false;
+  const d = s.replace(/\D/g, '');
+  return d.length === 8 ? d : false;
+}
+const formatarNcm = (d) => (/^\d{8}$/.test(String(d || '')) ? `${d.slice(0, 4)}.${d.slice(4, 6)}.${d.slice(6)}` : '');
+
 module.exports = {
   SIMPLES_ANEXO_I, SUBLIMITE_SP, TETO_SIMPLES, faixaSimples, UFS, ufDe, aliquotaInterestadualSP,
   parseNfe, creditosNota, resumoFornecedores, itemTemST, REGIME_CRT, PIS_COFINS_NC, sugerirEmpresa,
+  normalizarNcm, formatarNcm,
 };

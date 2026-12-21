@@ -52,6 +52,29 @@
     .at-fases { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:10px; }
     .at-fase { background:var(--bg-card2); border:1px dashed var(--border); border-radius:12px; padding:10px 12px; font-size:12.5px; line-height:1.45; color:var(--text-muted); }
     .at-fase b { display:block; color:var(--text-main); margin-bottom:3px; }
+    /* v165 — Cadastro fiscal (NCM) */
+    .nc-prog { display:flex; gap:14px; align-items:center; flex-wrap:wrap; margin-bottom:12px; }
+    .nc-prog .bar { flex:1; min-width:200px; height:10px; border-radius:999px; background:var(--bg-card2); overflow:hidden; }
+    .nc-prog .bar i { display:block; height:100%; background:linear-gradient(90deg,#3fb950,#22d3ee); border-radius:999px; transform-origin:left; transition:width 250ms ease-out; }
+    .nc-prog .txt { font-size:12.5px; color:var(--text-muted); } .nc-prog .txt b { color:var(--text-main); }
+    .nc-filtros { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:10px; }
+    .nc-filtros input[type=search] { background:var(--bg-card2); color:var(--text-main); border:1px solid var(--border); border-radius:10px; padding:8px 11px; font-size:13px; min-width:220px; min-height:36px; }
+    .nc-filtros input[type=search]:focus-visible, .nc-in:focus-visible, .at-btn:focus-visible { outline:2px solid #635bff; outline-offset:2px; }
+    .nc-chk { display:inline-flex; align-items:center; gap:6px; font-size:12.5px; cursor:pointer; min-height:36px; padding:0 4px; }
+    .nc-t td { vertical-align:middle; } .nc-t tbody tr { transition:transform 150ms ease-out, background 150ms ease-out; }
+    .nc-t tbody tr:hover { transform:translateX(3px); background:rgba(255,255,255,.025); }
+    .nc-foto { width:40px; height:40px; border-radius:8px; object-fit:contain; background:#fff; vertical-align:middle; }
+    .nc-tit { font-weight:700; font-size:12.5px; white-space:normal; max-width:440px; line-height:1.3; }
+    .nc-sub { font-size:11px; color:var(--text-muted); margin-top:2px; }
+    .nc-cel { display:flex; align-items:center; gap:6px; justify-content:flex-end; }
+    .nc-in { width:118px; min-height:36px; background:var(--bg-card2); color:var(--text-main); border:1px solid var(--border); border-radius:9px; padding:6px 9px; font-size:13.5px; font-family:inherit;
+      font-variant-numeric:tabular-nums; letter-spacing:.3px; transition:border-color 150ms ease-out, box-shadow 150ms ease-out; }
+    .nc-in:hover { border-color:rgba(255,255,255,.25); } .nc-in.ok { border-color:#3fb950; box-shadow:0 0 0 3px rgba(63,185,80,.15); }
+    .nc-in.erro { border-color:#f87171; box-shadow:0 0 0 3px rgba(248,113,113,.15); } .nc-in:disabled { opacity:.6; cursor:progress; }
+    .nc-st { width:18px; text-align:center; font-size:13px; } .nc-st.gira i { animation:ncGira .8s linear infinite; } @keyframes ncGira { to { transform:rotate(360deg); } }
+    .nc-ig { font-size:11px; color:var(--text-muted); display:flex; align-items:center; gap:4px; justify-content:flex-end; margin-top:3px; cursor:pointer; }
+    .nc-msg { font-size:11px; margin-top:3px; text-align:right; } .nc-msg.erro { color:#f87171; } .nc-msg.ok { color:#3fb950; }
+    @media (prefers-reduced-motion: reduce) { .nc-t tbody tr, .nc-in, .nc-prog .bar i { transition:none; } .nc-st.gira i { animation:none; } }
   </style>
 </head>
 <body>
@@ -96,6 +119,22 @@
           <div class="dir"><button class="at-btn" onclick="salvarLojas()"><i class="fas fa-save"></i> Salvar</button></div></div>
         <div id="atLojas"><div class="at-vazio">Carregando…</div></div>
         <div id="atLojasMsg" style="font-size:12px;margin-top:6px"></div>
+      </div>
+
+      <!-- 5. Cadastro fiscal (NCM) — v165 -->
+      <div class="at-card" id="ncCard">
+        <div class="at-card-h"><h3>🏷️ Cadastro fiscal (NCM)</h3><span class="desc">digite o NCM de cada anúncio — base para simular a CBS/IBS da Reforma Tributária</span>
+          <div class="dir"><span id="ncDias"><button class="at-btn" data-d="30" onclick="ncSetDias(30)">30 dias</button><button class="at-btn on" data-d="90" onclick="ncSetDias(90)">90 dias</button><button class="at-btn" data-d="365" onclick="ncSetDias(365)">12 meses</button></span></div></div>
+        <div id="ncProg" class="nc-prog"><div class="bar"><i style="width:0"></i></div><span class="txt">Carregando…</span></div>
+        <div class="nc-filtros">
+          <input type="search" id="ncBusca" placeholder="Buscar título, MLB ou NCM…" aria-label="Buscar anúncio">
+          <select class="at-sel" id="ncLoja" aria-label="Loja"><option value="">Todas as lojas</option></select>
+          <label class="nc-chk"><input type="checkbox" id="ncSoSem" checked> só os sem NCM</label>
+        </div>
+        <div id="ncLista"><div class="at-vazio">Carregando…</div></div>
+        <div class="at-ex">Aceita com ou sem pontos (<b>3924.10.00</b> ou <b>39241000</b>) — salva ao sair do campo ou com <b>Enter</b>; apagar o campo limpa.
+          “<b>+ iguais</b>” preenche também os anúncios com o <b>mesmo título</b> em outras lojas que ainda estão sem NCM (nunca troca um NCM já cadastrado).
+          O sistema confere só o formato — o código certo do produto vem da nota de compra ou do seu contador. A ordem é por faturamento: comece pelo topo.</div>
       </div>
 
       <!-- Próximas fases -->
@@ -215,7 +254,72 @@ async function salvarLojas(){
   carregarResumo(); carregarEstados(); carregarFornecedores();
 }
 
-(async () => { await carregarResumo(); carregarEstados(); carregarFornecedores(); })();
+// ── Cadastro fiscal (NCM) — v165 ──
+let NC_DIAS = 90, ncReq = 0, ncTimer = null;
+const ncFmt = d => /^\d{8}$/.test(d||'') ? `${d.slice(0,4)}.${d.slice(4,6)}.${d.slice(6)}` : '';
+function ncSetDias(d){ NC_DIAS = d; document.querySelectorAll('#ncDias .at-btn').forEach(b=>b.classList.toggle('on', +b.dataset.d===d)); carregarNcm(); }
+document.getElementById('ncBusca').addEventListener('input', () => { clearTimeout(ncTimer); ncTimer = setTimeout(carregarNcm, 300); });
+document.getElementById('ncLoja').addEventListener('change', carregarNcm);
+document.getElementById('ncSoSem').addEventListener('change', carregarNcm);
+function ncProgresso(t){
+  document.querySelector('#ncProg .bar i').style.width = t.pct_fat + '%';
+  document.querySelector('#ncProg .txt').innerHTML = `<b>${t.com_ncm} de ${t.anuncios}</b> anúncios com NCM · cobrem <b>${PCT(t.pct_fat)}</b> do faturamento (${BRL0(t.fat_com_ncm)} de ${BRL0(t.fat)})`;
+}
+async function carregarNcm(){
+  const el = document.getElementById('ncLista'), meu = ++ncReq;
+  const params = { dias: NC_DIAS, busca: document.getElementById('ncBusca').value, loja: document.getElementById('ncLoja').value, so_sem: document.getElementById('ncSoSem').checked ? '1' : '' };
+  const r = await DB.tributarioNcm(params);
+  if (meu !== ncReq) return;
+  if (!r || r.error) { el.innerHTML = `<div class="at-grupo alerta">⚠️ Não consegui listar os anúncios (${esc((r&&r.error)||DB.lastError||'sem resposta')}). <button class="at-btn" onclick="carregarNcm()">Tentar de novo</button></div>`; return; }
+  ncProgresso(r.totais);
+  const sel = document.getElementById('ncLoja'), atual = sel.value;
+  sel.innerHTML = '<option value="">Todas as lojas</option>' + r.lojas.map(l=>`<option value="${l.store_id}"${String(l.store_id)===atual?' selected':''}>${esc(l.nickname||l.store_id)}</option>`).join('');
+  if (!r.itens.length) { el.innerHTML = `<div class="at-vazio">${params.so_sem && !params.busca && !params.loja ? '🎉 Todos os anúncios vendidos no período já têm NCM.' : 'Nenhum anúncio com esses filtros.'}</div>`; return; }
+  el.innerHTML = `<div style="overflow:auto"><table class="at-t nc-t"><thead><tr><th>Anúncio</th><th>Pedidos</th><th>Faturamento</th><th style="text-align:right">NCM</th></tr></thead><tbody>
+    ${r.itens.map(x=>`<tr data-id="${esc(x.item_id)}"><td class="l"><div style="display:flex;gap:10px;align-items:center">${x.foto?`<img class="nc-foto" src="${esc(String(x.foto).replace(/^http:\/\//,'https://'))}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">`:'<span class="nc-foto" style="display:inline-block"></span>'}
+        <div><div class="nc-tit">${esc(x.titulo||x.item_id)}</div><div class="nc-sub">${esc(x.loja||'')} · ${esc(x.mkt)} · ${esc(x.item_id)}</div></div></div></td>
+      <td>${x.pedidos.toLocaleString('pt-BR')}</td><td>${BRL(x.fat)}</td>
+      <td><div class="nc-cel"><input class="nc-in" inputmode="numeric" autocomplete="off" maxlength="12" placeholder="0000.00.00" value="${esc(x.ncm_fmt)}" data-orig="${esc(x.ncm||'')}" aria-label="NCM de ${esc(x.titulo||x.item_id)}"><span class="nc-st">${x.ncm?'<span style="color:#3fb950">✓</span>':''}</span></div>
+        ${x.iguais>0?`<label class="nc-ig" title="Preencher também os anúncios com o mesmo título que ainda estão sem NCM"><input type="checkbox" class="nc-igc" checked> + ${x.iguais} igua${x.iguais>1?'is':'l'}</label>`:''}
+        <div class="nc-msg"></div></td></tr>`).join('')}
+    </tbody></table></div>${r.filtrados>r.itens.length?`<div class="at-vazio">Mostrando ${r.itens.length} de ${r.filtrados} — use a busca para achar os outros.</div>`:''}`;
+}
+async function salvarNcm(inp){
+  const tr = inp.closest('tr'), st = tr.querySelector('.nc-st'), msg = tr.querySelector('.nc-msg');
+  const dig = inp.value.replace(/\D/g,''), val = inp.value.trim();
+  if (dig === inp.dataset.orig && (dig.length === 8 || !val)) { inp.classList.remove('erro'); msg.textContent=''; return; }
+  if (val && (!/^[\d.\s-]+$/.test(val) || dig.length !== 8)) { inp.classList.add('erro'); msg.className='nc-msg erro'; msg.textContent='NCM tem 8 números — ex.: 3924.10.00'; return; }
+  inp.classList.remove('erro','ok'); msg.textContent=''; inp.disabled = true;
+  const gira = setTimeout(()=>{ st.className='nc-st gira'; st.innerHTML='<i class="fas fa-circle-notch"></i>'; }, 400); // Doherty: só gira se demorar
+  const r = await DB.tributarioSalvarNcm(tr.dataset.id, val, tr.querySelector('.nc-igc')?.checked);
+  clearTimeout(gira); inp.disabled = false; st.className='nc-st';
+  if (!r || r.error) { inp.classList.add('erro'); st.innerHTML=''; msg.className='nc-msg erro'; msg.textContent='Não salvou: ' + ((r&&r.error)||DB.lastError||'sem resposta') + ' — tente de novo.'; return; }
+  inp.value = r.ncm_fmt; inp.dataset.orig = r.ncm || ''; inp.classList.add('ok'); setTimeout(()=>inp.classList.remove('ok'), 1200);
+  st.innerHTML = r.ncm ? '<span style="color:#3fb950">✓</span>' : '';
+  msg.className='nc-msg ok'; msg.textContent = r.ncm ? (r.aplicados ? `Salvo + ${r.aplicados} anúncio(s) igual(is)` : 'Salvo') : 'NCM apagado';
+  if (r.aplicados) { // preenche na tela os iguais visíveis (mesmo título) que estavam vazios
+    const tit = tr.querySelector('.nc-tit').textContent.trim().toLowerCase();
+    document.querySelectorAll('#ncLista tr[data-id]').forEach(o => {
+      const i2 = o.querySelector('.nc-in');
+      if (o !== tr && !i2.dataset.orig && o.querySelector('.nc-tit').textContent.trim().toLowerCase() === tit) {
+        i2.value = r.ncm_fmt; i2.dataset.orig = r.ncm; o.querySelector('.nc-st').innerHTML = '<span style="color:#3fb950">✓</span>';
+      }
+    });
+  }
+  ncAtualizarProgresso(); // só a barra — recarregar a lista tiraria o foco de quem está digitando
+}
+async function ncAtualizarProgresso(){
+  const r = await DB.tributarioNcm({ dias: NC_DIAS, busca: '#', so_sem: '' });
+  if (r && r.totais) ncProgresso(r.totais);
+}
+document.getElementById('ncLista').addEventListener('keydown', e => {
+  if (!e.target.classList.contains('nc-in') || e.key !== 'Enter') return;
+  e.preventDefault(); const ins = [...document.querySelectorAll('.nc-in')], i = ins.indexOf(e.target);
+  (ins[i+1] || e.target).focus(); if (!ins[i+1]) salvarNcm(e.target);
+});
+document.getElementById('ncLista').addEventListener('focusout', e => { if (e.target.classList.contains('nc-in')) salvarNcm(e.target); });
+
+(async () => { await carregarResumo(); carregarEstados(); carregarFornecedores(); carregarNcm(); })();
 </script>
 </body>
 </html>

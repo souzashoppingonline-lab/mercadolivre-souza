@@ -441,6 +441,8 @@ const DB = {
   async tributarioEstados(dias, empresa)      { return this._get('/financeiro/tributario/estados', { dias, empresa: empresa || '' }); },
   async tributarioFornecedores(empresa)       { return this._get('/financeiro/tributario/fornecedores', { empresa: empresa || '' }); },
   async tributarioSalvarLojas(mapa)           { return this._patch('/financeiro/tributario/lojas', { mapa }); },
+  async tributarioNcm(params)                 { return this._get('/financeiro/tributario/ncm', params || {}); },
+  async tributarioSalvarNcm(itemId, ncm, aplicarIguais) { return this._patch('/financeiro/tributario/ncm/' + encodeURIComponent(itemId), { ncm, aplicar_iguais: !!aplicarIguais }); },
   financeiroArquivoUrl(path)              { return `${this.BASE}/financeiro/arquivo/${String(path||'').split('/').map(encodeURIComponent).join('/')}`; },
   async addFinanceiroRow(nome, obj)        { return this._post(`/financeiro/dados/${encodeURIComponent(nome)}`, obj); },
   async updateFinanceiroRow(nome, id, obj) { return this._patch(`/financeiro/dados/${encodeURIComponent(nome)}/${encodeURIComponent(id)}`, obj); },

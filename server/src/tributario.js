@@ -202,8 +202,26 @@ function simularCbs(p) {
   };
 }
 
+// Período aceito: de/ate em AAAA-MM-DD (ou AAAA-MM = mês inteiro), até 366 dias.
+function lerPeriodo(q) {
+  let de = String(q.de || '').trim(), ate = String(q.ate || '').trim();
+  if (!de && !ate) return null;
+  const mes = /^(\d{4})-(\d{2})$/;
+  if (mes.test(de) && !ate) { const [, y, m] = de.match(mes); ate = new Date(Date.UTC(+y, +m, 0)).toISOString().slice(0, 10); de = `${de}-01`; }
+  const ok = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d + 'T00:00:00Z'));
+  if (!ok(de) || !ok(ate)) throw Object.assign(new Error('Período inválido — use a data no formato AAAA-MM-DD (ex.: 2026-12-01).'), { status: 400 });
+  const dias = (Date.parse(ate) - Date.parse(de)) / 86400000;
+  if (dias < 0) throw Object.assign(new Error('A data inicial é depois da final — troque as duas.'), { status: 400 });
+  if (dias > 366) throw Object.assign(new Error('Período de no máximo 1 ano.'), { status: 400 });
+  return { de, ate, dias: dias + 1 };
+}
+function pctFornecedorNormal(forn) {
+  const tot = forn.reduce((s, f) => s + f.total_compras, 0);
+  return tot > 0 ? { pct: Math.round(forn.filter((f) => String(f.crt) === '3').reduce((s, f) => s + f.total_compras, 0) / tot * 1000) / 10, compras: r2(tot) } : null;
+}
+
 module.exports = {
   SIMPLES_ANEXO_I, SUBLIMITE_SP, TETO_SIMPLES, faixaSimples, UFS, ufDe, aliquotaInterestadualSP,
   parseNfe, creditosNota, resumoFornecedores, itemTemST, REGIME_CRT, PIS_COFINS_NC, sugerirEmpresa,
-  normalizarNcm, formatarNcm, CBS_REFERENCIA, partilhaPisCofinsDas, simularCbs,
+  normalizarNcm, formatarNcm, CBS_REFERENCIA, partilhaPisCofinsDas, simularCbs, lerPeriodo,
 };

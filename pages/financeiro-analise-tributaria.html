@@ -77,6 +77,7 @@
     @media (prefers-reduced-motion: reduce) { .nc-t tbody tr, .nc-in, .nc-prog .bar i { transition:none; } .nc-st.gira i { animation:none; } }
     .sc-ctrl { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:12px; font-size:13px; }
     .sc-ctrl label { display:flex; align-items:center; gap:6px; min-height:36px; }
+    .sc-ctrl input[type=month], .sc-ctrl input[type=date] { background:var(--bg-card2); color:var(--text-main); border:1px solid var(--border); border-radius:10px; padding:6px 8px; font:inherit; min-height:36px; color-scheme:dark; }
     .sc-ctrl input[type=text] { width:70px; text-align:right; background:var(--bg-card2); color:var(--text-main); border:1px solid var(--border); border-radius:10px; padding:7px 9px; font:inherit; font-variant-numeric:tabular-nums; transition:border-color .15s ease-out; }
     .sc-ctrl input[type=text]:focus { outline:none; border-color:#58a6ff; box-shadow:0 0 0 3px rgba(88,166,255,.18); }
     .sc-ctrl input.erro, .sc-ctrl input.erro:focus { border-color:#f87171; box-shadow:0 0 0 3px rgba(248,113,113,.18); } .sc-ctrl .msg { font-size:12px; color:#f87171; }
@@ -143,7 +144,13 @@
 
       <!-- 5. Simulador CBS 2027 -->
       <div class="at-card" id="scCard">
-        <div class="at-card-h"><h3>🧮 Reforma 2027 — ficar com tudo no DAS × CBS por fora</h3><span class="desc">por empresa, com os últimos 12 meses</span></div>
+        <div class="at-card-h"><h3>🧮 Reforma 2027 — ficar com tudo no DAS × CBS por fora</h3><span class="desc" id="scDesc">por empresa, com os últimos 12 meses</span></div>
+        <div class="sc-ctrl" id="scPer">
+          <span id="scPresets"><button class="at-btn" data-p="mes">Este mês</button> <button class="at-btn" data-p="ant">Mês passado</button> <button class="at-btn on" data-p="12m">12 meses</button></span>
+          <label>Mês <input type="month" id="scMes" aria-label="Escolher mês"></label>
+          <label>De <input type="date" id="scDe" aria-label="Data inicial"></label>
+          <label>até <input type="date" id="scAte" aria-label="Data final"></label>
+        </div>
         <div class="sc-ctrl">
           <label>Alíquota da CBS <input type="text" id="scAliq" value="8,8" inputmode="decimal" aria-label="Alíquota da CBS em %"> %</label>
           <label><input type="checkbox" id="scDesp" checked> tarifa e frete do marketplace geram crédito</label>
@@ -153,6 +160,7 @@
         <div class="at-ex"><b>A — tudo no DAS:</b> como hoje; em 2027 a CBS fica dentro do DAS no lugar do PIS/COFINS (mesmo valor).
           <b>B — CBS por fora:</b> o DAS perde a parte do PIS/COFINS (15,5% do DAS; 34,4% na 6ª faixa), a CBS é paga cheia sobre a venda e abate o crédito das compras
           (cheio de fornecedor do regime normal; do fornecedor do Simples só o que ele recolheu — estimado) e da tarifa/frete do marketplace.
+          <b>Período:</b> com um mês ou intervalo, a faixa usa a receita dos 12 meses <b>antes</b> do início (como no DAS de cada mês) e os valores são só do período.
           <b>Margem de virada:</b> margem bruta abaixo da qual B passa a compensar. Alíquota de 8,8% é a <b>referência</b> — a definitiva sai por resolução do Senado.
           Não aplica redução por NCM (cesta básica, 60%) nem o IBS (2029 em diante). Custo sem cadastro é estimado pela média; tarifa da Shopee não está no banco (crédito fica menor que o real).</div>
       </div>
@@ -357,7 +365,35 @@ document.getElementById('ncLista').addEventListener('keydown', e => {
 document.getElementById('ncLista').addEventListener('focusout', e => { if (e.target.classList.contains('nc-in')) salvarNcm(e.target); });
 
 // ── Simulador CBS 2027 ──
-let SC_T = null;
+let SC_T = null, SC_PER = null;   // null = 12 meses; senão { de, ate } (AAAA-MM-DD)
+const hojeSP = () => new Date(Date.now() - 3*3600e3).toISOString().slice(0,10);
+const fimMes = (y, m) => new Date(Date.UTC(y, m, 0)).toISOString().slice(0,10);
+const fmtD = d => d.split('-').reverse().join('/');
+function scPeriodo(p){
+  const [y, m] = hojeSP().split('-').map(Number);
+  if (p === 'mes') SC_PER = { de: `${y}-${String(m).padStart(2,'0')}-01`, ate: hojeSP() };
+  else if (p === 'ant') { const yy = m === 1 ? y-1 : y, mm = m === 1 ? 12 : m-1; SC_PER = { de: `${yy}-${String(mm).padStart(2,'0')}-01`, ate: fimMes(yy, mm) }; }
+  else SC_PER = null;
+  scMarcar(p); carregarSimulador();
+}
+function scMarcar(p){
+  document.querySelectorAll('#scPresets .at-btn').forEach(b => b.classList.toggle('on', b.dataset.p === p));
+  if (p !== 'mesesc') document.getElementById('scMes').value = '';
+  if (p !== 'livre') { document.getElementById('scDe').value = SC_PER ? SC_PER.de : ''; document.getElementById('scAte').value = SC_PER ? SC_PER.ate : ''; }
+  document.getElementById('scDesc').textContent = SC_PER ? `por empresa, de ${fmtD(SC_PER.de)} a ${fmtD(SC_PER.ate)}` : 'por empresa, com os últimos 12 meses';
+}
+document.getElementById('scPresets').addEventListener('click', e => { const b = e.target.closest('.at-btn'); if (b) scPeriodo(b.dataset.p); });
+document.getElementById('scMes').addEventListener('change', e => {
+  const v = e.target.value; if (!/^\d{4}-\d{2}$/.test(v)) return;
+  const [y, m] = v.split('-').map(Number); const fim = fimMes(y, m);
+  SC_PER = { de: `${v}-01`, ate: fim > hojeSP() ? hojeSP() : fim }; scMarcar('mesesc'); carregarSimulador();
+});
+for (const id of ['scDe','scAte']) document.getElementById(id).addEventListener('change', () => {
+  const de = document.getElementById('scDe').value, ate = document.getElementById('scAte').value, msg = document.getElementById('scMsg');
+  if (!de || !ate) return;
+  if (de > ate) { msg.textContent = 'A data inicial é depois da final — troque as duas.'; return; }
+  msg.textContent = ''; SC_PER = { de, ate }; scMarcar('livre'); carregarSimulador();
+});
 function scParam(){
   const inp = document.getElementById('scAliq'), msg = document.getElementById('scMsg');
   const v = String(inp.value).trim().replace('%','').replace(',','.');
@@ -368,10 +404,13 @@ function scParam(){
 async function carregarSimulador(){
   const aliq = scParam(); if (aliq == null) return;
   const el = document.getElementById('scLista'); el.classList.add('sc-load');
-  const r = await DB.tributarioSimuladorCbs({ aliquota: aliq, despesas: document.getElementById('scDesp').checked ? '1' : '0' });
+  const q = { aliquota: aliq, despesas: document.getElementById('scDesp').checked ? '1' : '0' };
+  if (SC_PER) { q.de = SC_PER.de; q.ate = SC_PER.ate; }
+  const r = await DB.tributarioSimuladorCbs(q);
   el.classList.remove('sc-load');
   if (!r || r.error) { el.innerHTML = `<div class="at-grupo alerta">⚠️ Não consegui simular (${esc((r&&r.error)||DB.lastError||'sem resposta')}). <button class="at-btn" onclick="carregarSimulador()">Tentar de novo</button></div>`; return; }
-  if (!r.empresas.length) { el.innerHTML = '<div class="at-vazio">Nenhuma empresa do Simples com vendas — ligue as lojas em <b>Lojas × empresas</b>.</div>'; return; }
+  if (!r.empresas.length) { el.innerHTML = `<div class="at-vazio">Nenhuma empresa do Simples com vendas ${SC_PER?'nesse período':''} — confira o período ou ligue as lojas em <b>Lojas × empresas</b>.</div>`; return; }
+  const per = r.periodo ? 'no período' : '/ano';
   const FONTE = { empresa:'notas de compra da empresa', grupo:'notas do grupo (a empresa não tem nota)', nenhuma:'sem notas — considerado 0%' };
   el.innerHTML = '<div class="sc-grid">' + r.empresas.map(e => {
     const winA = e.melhor === 'A', dif = Math.abs(e.diferenca);
@@ -380,10 +419,10 @@ async function carregarSimulador(){
       : e.margem_virada >= 100 ? 'B compensa em qualquer margem'
       : `B compensa com margem bruta abaixo de <b>${PCT(e.margem_virada)}</b> — a sua está em <b>${PCT(e.margem_atual)}</b>`;
     return `<div class="sc-e"><div class="nm">${esc(e.empresa)}</div>
-      <div class="sb">${e.cnpj?`CNPJ ${fmtCnpj(e.cnpj)} · `:''}${e.faixa}ª faixa · efetiva ≈ ${PCT(e.efetiva)} · faturamento ${BRL0(e.receita)}${e.projetada?' (projeção)':''}/ano</div>
+      <div class="sb">${e.cnpj?`CNPJ ${fmtCnpj(e.cnpj)} · `:''}${e.faixa}ª faixa · efetiva ≈ ${PCT(e.efetiva)} · faturamento ${BRL0(e.receita)} ${per}${r.periodo?` · RBT12 ${BRL0(e.rbt12)}${e.projetada?' (projeção)':''}`:e.projetada?' (projeção)':''}</div>
       <div class="sc-vs"><div class="sc-op${winA?' win':''}"><div class="t">A — tudo no DAS</div><div class="v">${BRL0(e.a.das)}</div>${winA?'<div class="w">✓ mais barato</div>':''}</div>
         <div class="sc-op${winA?'':' win'}"><div class="t">B — CBS por fora</div><div class="v">${BRL0(e.b.total)}</div>${winA?'':'<div class="w">✓ mais barato</div>'}</div></div>
-      <div class="sc-res">${winA?'Ficar no DAS':'CBS por fora'} economiza <b>${BRL0(dif)}/ano</b>. ${virada}.</div>
+      <div class="sc-res">${winA?'Ficar no DAS':'CBS por fora'} economiza <b>${BRL0(dif)} ${per}</b>. ${virada}.</div>
       <details class="sc-det"><summary>Ver a conta</summary><table>
         <tr><td>DAS sem a parte do PIS/COFINS (${PCT(e.partilha_pct)})</td><td>${BRL0(e.b.das_sem_cbs)}</td></tr>
         <tr><td>+ CBS sobre as vendas</td><td>${BRL0(e.b.cbs_debito)}</td></tr>

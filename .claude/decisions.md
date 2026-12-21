@@ -1218,3 +1218,7 @@ Telas do Financeiro demoravam 5–10 s. Medido: o Postgres do Supabase executa a
 - **Pedido sem estado nunca é chutado**: entra nos totais e aparece em "sem estado" por marketplace; os % por UF são sobre quem tem estado.
 - **Shopee**: `recipient_address` é sensível e o app não tem esse acesso. Chamada separada (falha não derruba o sync) e desligada por padrão até o script de teste confirmar que a Shopee devolve a UF. Só UF e cidade são gravadas — nada de nome/endereço.
 - **DIFAL em R$ fica para a fase 2**: depende de tabela de alíquotas internas por UF conferida pelo contador; o painel só mostra a faixa interestadual (7%/12%) já usada na Análise Tributária.
+
+## NCM manual no anúncio, replicado por título (v165)
+
+O banco não tem NCM nem SKU/GTIN (verificado em `items`/`orders`; o "sku" de `sku_costs` é o id do anúncio). Decisão: coluna `items.ncm` preenchida à mão pelo usuário (card na Análise Tributária), em vez de ler o NCM da API do ML (nem todo anúncio tem atributo fiscal) ou dos XMLs de compra (NCM do fornecedor sem vínculo confiável com o anúncio). Replicação por **mesmo título** (só para anúncios sem NCM, opcional por linha) substitui o "mesmo SKU" pedido. Guarda só os 8 dígitos (CHECK no banco); formatação na tela.

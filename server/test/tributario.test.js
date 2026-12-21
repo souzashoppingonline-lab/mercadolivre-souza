@@ -136,3 +136,12 @@ test('simularCbs: DAS inteiro × CBS por fora com crédito e ponto de virada', (
   // sem crédito de compra possível → sem ponto de virada
   assert.strictEqual(t.simularCbs({ receita: 1000, das: 100, faixa: 1, custo: 500, aliquota_cbs: 8.8, pct_fornecedor_normal: 0 }).margem_virada, null);
 });
+
+test('lerPeriodo: mês inteiro, intervalo e erros que dizem como corrigir', () => {
+  assert.strictEqual(t.lerPeriodo({}), null);
+  assert.deepStrictEqual(t.lerPeriodo({ de: '2026-02' }), { de: '2026-02-01', ate: '2026-02-28', dias: 28 });
+  assert.deepStrictEqual(t.lerPeriodo({ de: '2026-12-01', ate: '2026-12-15' }), { de: '2026-12-01', ate: '2026-12-15', dias: 15 });
+  assert.throws(() => t.lerPeriodo({ de: '2026-12-15', ate: '2026-12-01' }), /troque/);
+  assert.throws(() => t.lerPeriodo({ de: '01/12/2026', ate: '2026-12-01' }), /AAAA-MM-DD/);
+  assert.throws(() => t.lerPeriodo({ de: '2024-01-01', ate: '2026-01-01' }), /1 ano/);
+});

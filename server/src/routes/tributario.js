@@ -231,33 +231,48 @@ router.patch('/ncm/:itemId', async (req, res) => {
 // tarifa do marketplace e frete pago pelo vendedor (1× por envio). Fornecedores do regime normal
 // vêm dos XMLs de compra da empresa (ou do grupo, se a empresa não tiver nota).
 const numParam = (v, def, min, max) => { const x = parseFloat(String(v ?? '').replace(',', '.')); return Number.isFinite(x) ? Math.min(max, Math.max(min, x)) : def; };
-async function custosPorLoja() {
+// Janela: sem período → últimos 12 meses; com período → [de, ate] no fuso de SP.
+async function custosPorLoja(periodo) {
+  const params = periodo ? [periodo.de, periodo.ate] : [];
+  const janela = periodo
+    ? `o.date_created >= ($1::date)::timestamp AT TIME ZONE 'America/Sao_Paulo' AND o.date_created < ($2::date + 1)::timestamp AT TIME ZONE 'America/Sao_Paulo'`
+    : `o.date_created >= now() - interval '12 months'`;
   const base = `FROM orders o LEFT JOIN marketplaces m ON m.id = o.marketplace_id
-     WHERE o.status != 'cancelled' AND COALESCE(m.code, 'ML') != 'AMAZON' AND o.date_created >= now() - interval '12 months'`;
+     WHERE o.status != 'cancelled' AND COALESCE(m.code, 'ML') != 'AMAZON' AND ${janela}`;
   const [a, f] = await Promise.all([
     pool.query(`SELECT o.store_id, SUM(o.total_amount) AS receita,
         SUM(CASE WHEN i.cost > 0 THEN o.total_amount END) AS receita_com_custo,
         SUM(CASE WHEN i.cost > 0 THEN i.cost * COALESCE(o.quantity, 1) END) AS custo,
         SUM(COALESCE(o.tarifa_manual, o.ml_fee, 0)) AS tarifa
-      ${base.replace('FROM orders o', 'FROM orders o LEFT JOIN items i ON i.ml_id = o.item_id')} GROUP BY o.store_id`),
+      ${base.replace('FROM orders o', 'FROM orders o LEFT JOIN items i ON i.ml_id = o.item_id')} GROUP BY o.store_id`, params),
     pool.query(`SELECT store_id, SUM(frete) AS frete FROM (
         SELECT o.store_id, MAX(COALESCE(o.frete_vendedor_manual, o.shipping_seller_cost, 0)) AS frete
-        ${base} AND o.shipping_id IS NOT NULL GROUP BY o.store_id, o.shipping_id) x GROUP BY store_id`),
+        ${base} AND o.shipping_id IS NOT NULL GROUP BY o.store_id, o.shipping_id) x GROUP BY store_id`, params),
   ]);
   const por = new Map();
   for (const r of a.rows) por.set(r.store_id, { receita: +r.receita || 0, receita_com_custo: +r.receita_com_custo || 0, custo: +r.custo || 0, tarifa: +r.tarifa || 0, frete: 0 });
   for (const r of f.rows) { const x = por.get(r.store_id); if (x) x.frete = +r.frete || 0; }
   return por;
 }
-function pctFornecedorNormal(forn) {
-  const tot = forn.reduce((s, f) => s + f.total_compras, 0);
-  return tot > 0 ? { pct: Math.round(forn.filter((f) => String(f.crt) === '3').reduce((s, f) => s + f.total_compras, 0) / tot * 1000) / 10, compras: r2(tot) } : null;
+// RBT12 de um período: receita dos 12 meses ANTES do início (como o DAS de cada mês é calculado).
+async function receita12AntesDe(de) {
+  const { rows } = await pool.query(
+    `SELECT o.store_id, SUM(o.total_amount) AS receita, MIN(o.date_created) AS desde
+       FROM orders o LEFT JOIN marketplaces m ON m.id = o.marketplace_id
+      WHERE o.status != 'cancelled' AND COALESCE(m.code, 'ML') != 'AMAZON'
+        AND o.date_created >= (($1::date) - interval '12 months')::timestamp AT TIME ZONE 'America/Sao_Paulo'
+        AND o.date_created < ($1::date)::timestamp AT TIME ZONE 'America/Sao_Paulo'
+      GROUP BY o.store_id`, [de]);
+  return new Map(rows.map((r) => [r.store_id, { receita: +r.receita || 0, desde: r.desde }]));
 }
 router.get('/simulador-cbs', async (req, res) => {
   try {
     const aliquota = numParam(req.query.aliquota, trib.CBS_REFERENCIA, 0, 30);
     const comDespesas = req.query.despesas !== '0';
-    const [resumo, custos, fornGrupo] = await Promise.all([montarResumo(), custosPorLoja(),
+    let periodo;
+    try { periodo = trib.lerPeriodo(req.query); } catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
+    const [resumo, custos, fornGrupo, rbtAntes] = await Promise.all([montarResumo(), custosPorLoja(periodo),
+      periodo ? receita12AntesDe(periodo.de) : null,
       cached('tributario:fornecedores:todas', 600, () => montarFornecedores('')).catch(() => null)]);
     const grupoNormal = fornGrupo && fornGrupo.fornecedores ? pctFornecedorNormal(fornGrupo.fornecedores) : null;
     // custo médio (custo ÷ receita) do grupo, para a parte das vendas sem custo cadastrado
@@ -265,13 +280,23 @@ router.get('/simulador-cbs', async (req, res) => {
     const razaoGrupo = rc > 0 ? cc / rc : null;
     const empresas = [];
     for (const e of resumo.empresas) {
-      if (e.simples.acima_teto || !e.rbt12) continue;
       const t = { receita: 0, receita_com_custo: 0, custo: 0, tarifa: 0, frete: 0 };
       for (const id of e.store_ids) { const x = custos.get(id); if (x) for (const k in t) t[k] += x[k]; }
       if (!t.receita) continue;
+      // Faixa: sem período = RBT12 atual (resumo); com período = 12 meses antes do início (projeção se o histórico for curto).
+      let rbt12 = e.rbt12, simples = e.simples, projetada = e.projetada;
+      if (periodo) {
+        let rec = 0, desde = null;
+        for (const id of e.store_ids) { const x = rbtAntes.get(id); if (!x) continue; rec += x.receita; if (!desde || x.desde < desde) desde = x.desde; }
+        const dias = desde ? Math.max(1, Math.round((Date.parse(periodo.de + 'T03:00:00Z') - new Date(desde).getTime()) / 86400000)) : 0;
+        // sem histórico antes do período (empresa começando): usa a receita do próprio período anualizada
+        rbt12 = dias ? (dias < 335 ? rec * 365 / dias : rec) : t.receita * 365 / periodo.dias;
+        projetada = !dias || dias < 335; simples = trib.faixaSimples(rbt12);
+      }
+      if (simples.acima_teto || !rbt12) continue;
       const razao = t.receita_com_custo > 0 ? t.custo / t.receita_com_custo : razaoGrupo;
       const custo12 = t.custo + (t.receita - t.receita_com_custo) * (razao || 0);
-      const fator = e.rbt12 / t.receita;          // anualiza quando o histórico é menor que 12 meses
+      const fator = periodo ? 1 : rbt12 / t.receita;   // sem período: anualiza quando o histórico é menor que 12 meses
       let forn = null;
       if (e.empresa_id != null) {
         const fe = await cached(`tributario:fornecedores:${e.empresa}`, 600, () => montarFornecedores(e.empresa)).catch(() => null);
@@ -279,18 +304,19 @@ router.get('/simulador-cbs', async (req, res) => {
       }
       const fonteForn = forn ? 'empresa' : grupoNormal ? 'grupo' : 'nenhuma';
       const pctNormal = (forn || grupoNormal || { pct: 0 }).pct;
-      const das = e.rbt12 * e.simples.efetiva / 100;
-      const credSimples = Math.round(e.simples.efetiva * trib.partilhaPisCofinsDas(e.simples.faixa)) / 100;
-      const sim = trib.simularCbs({ receita: e.rbt12, das, faixa: e.simples.faixa, custo: custo12 * fator,
+      const receita = periodo ? t.receita : rbt12;
+      const das = receita * simples.efetiva / 100;
+      const credSimples = Math.round(simples.efetiva * trib.partilhaPisCofinsDas(simples.faixa)) / 100;
+      const sim = trib.simularCbs({ receita, das, faixa: simples.faixa, custo: custo12 * fator,
         despesas_credito: comDespesas ? (t.tarifa + t.frete) * fator : 0, aliquota_cbs: aliquota,
         pct_fornecedor_normal: pctNormal, credito_simples_pct: credSimples });
-      empresas.push({ empresa: e.empresa, cnpj: e.cnpj, faixa: e.simples.faixa, efetiva: e.simples.efetiva, receita: e.rbt12, projetada: e.projetada,
+      empresas.push({ empresa: e.empresa, cnpj: e.cnpj, faixa: simples.faixa, efetiva: simples.efetiva, receita, rbt12: r2(rbt12), projetada,
         custo: r2(custo12 * fator), cobertura_custo_pct: Math.round(t.receita_com_custo / t.receita * 1000) / 10,
         custo_estimado: t.receita_com_custo < t.receita, despesas_credito: r2(comDespesas ? (t.tarifa + t.frete) * fator : 0),
         tarifa: r2(t.tarifa * fator), frete: r2(t.frete * fator),
         pct_fornecedor_normal: pctNormal, fonte_fornecedor: fonteForn, credito_simples_pct: credSimples, ...sim });
     }
-    res.json({ aliquota_cbs: aliquota, aliquota_referencia: trib.CBS_REFERENCIA, despesas: comDespesas,
+    res.json({ aliquota_cbs: aliquota, aliquota_referencia: trib.CBS_REFERENCIA, despesas: comDespesas, periodo,
       razao_custo_grupo_pct: razaoGrupo == null ? null : Math.round(razaoGrupo * 1000) / 10, empresas });
   } catch (e) { console.error('[tributario/simulador-cbs]', e.message); res.status(500).json({ error: e.message }); }
 });

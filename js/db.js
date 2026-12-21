@@ -441,6 +441,7 @@ const DB = {
   async tributarioEstados(dias, empresa)      { return this._get('/financeiro/tributario/estados', { dias, empresa: empresa || '' }); },
   async tributarioFornecedores(empresa)       { return this._get('/financeiro/tributario/fornecedores', { empresa: empresa || '' }); },
   async tributarioSalvarLojas(mapa)           { return this._patch('/financeiro/tributario/lojas', { mapa }); },
+  async tributarioSimuladorCbs(params)       { return this._get('/financeiro/tributario/simulador-cbs', params || {}); },
   async tributarioNcm(params)                 { return this._get('/financeiro/tributario/ncm', params || {}); },
   async tributarioSalvarNcm(itemId, ncm, aplicarIguais) { return this._patch('/financeiro/tributario/ncm/' + encodeURIComponent(itemId), { ncm, aplicar_iguais: !!aplicarIguais }); },
   financeiroArquivoUrl(path)              { return `${this.BASE}/financeiro/arquivo/${String(path||'').split('/').map(encodeURIComponent).join('/')}`; },

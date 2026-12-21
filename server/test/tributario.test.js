@@ -114,3 +114,25 @@ test('normalizarNcm: aceita com pontos/espaços, grava 8 dígitos; vazio limpa; 
   assert.equal(formatarNcm('39241000'), '3924.10.00');
   assert.equal(formatarNcm(null), '');
 });
+
+test('simularCbs: DAS inteiro × CBS por fora com crédito e ponto de virada', () => {
+  const r = t.simularCbs({ receita: 1000000, das: 100000, faixa: 4, custo: 500000, despesas_credito: 200000,
+    aliquota_cbs: 8.8, pct_fornecedor_normal: 100, credito_simples_pct: 0 });
+  assert.strictEqual(r.b.das_sem_cbs, 84500);
+  assert.strictEqual(r.b.cbs_debito, 88000);
+  assert.strictEqual(r.b.credito_compras, 44000);
+  assert.strictEqual(r.b.credito_despesas, 17600);
+  assert.strictEqual(r.b.total, 110900);
+  assert.strictEqual(r.diferenca, 10900);
+  assert.strictEqual(r.melhor, 'A');
+  assert.strictEqual(r.margem_atual, 50);
+  assert.strictEqual(r.margem_virada, 37.6);
+  assert.strictEqual(t.partilhaPisCofinsDas(6), 34.4);
+  // margem baixa → por fora compensa; crédito maior que débito não vira imposto negativo
+  const b = t.simularCbs({ receita: 1000000, das: 100000, faixa: 4, custo: 900000, despesas_credito: 200000, aliquota_cbs: 8.8, pct_fornecedor_normal: 100 });
+  assert.strictEqual(b.melhor, 'B');
+  assert.strictEqual(b.b.cbs_liquida, 0);
+  assert.ok(b.b.saldo_credor > 0);
+  // sem crédito de compra possível → sem ponto de virada
+  assert.strictEqual(t.simularCbs({ receita: 1000, das: 100, faixa: 1, custo: 500, aliquota_cbs: 8.8, pct_fornecedor_normal: 0 }).margem_virada, null);
+});

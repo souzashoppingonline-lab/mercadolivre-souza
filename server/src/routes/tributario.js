@@ -45,8 +45,8 @@ async function lojasComEmpresa(empresas) {
 }
 const idsDaEmpresa = (lojas, empresa) => lojas.filter((l) => !empresa || l.empresa === empresa).map((l) => l.store_id);
 
-router.get('/resumo', async (req, res) => {
-  try {
+// Receita 12m por empresa → RBT12 e faixa do Simples (usada em /resumo e /simulador-cbs).
+async function montarResumo() {
     const empresas = await empresasFin();
     const lojas = await lojasComEmpresa(empresas);
     // Receita dos últimos 12 meses por loja (pedidos não cancelados, sem Amazon). `dias` = há quantos
@@ -67,19 +67,23 @@ router.get('/resumo', async (req, res) => {
       const projetada = dias && dias < 335 ? receita * 365 / dias : receita;
       const info = empresas.find((e) => e.nome === nome) || {};
       return { empresa: nome, cnpj: info.cnpj || null, razao_social: info.razao_social || null, lojas: ls.map((l) => l.nickname),
+        store_ids: ls.map((l) => l.store_id), empresa_id: info.id ?? null,
         receita_12m: r2(receita), pedidos_12m: pedidos, dias_historico: dias, projetada: dias && dias < 335, rbt12: r2(projetada),
         simples: trib.faixaSimples(projetada) };
     }).filter((e) => e.lojas.length || e.receita_12m).sort((a, b) => b.rbt12 - a.rbt12);
     const somaGrupo = resumo.reduce((s, e) => s + e.rbt12, 0);
     const semEmpresa = lojas.filter((l) => !l.empresa).map((l) => ({ ...l, receita_12m: r2(porLoja.get(l.store_id)?.receita || 0) }));
-    res.json({
+    return {
       empresas: resumo,
       grupo: { rbt12: r2(somaGrupo), sublimite: trib.SUBLIMITE_SP, teto: trib.TETO_SIMPLES,
         acima_sublimite: somaGrupo > trib.SUBLIMITE_SP, acima_teto: somaGrupo > trib.TETO_SIMPLES,
         pct_sublimite: Math.round((somaGrupo / trib.SUBLIMITE_SP) * 1000) / 10 },
       lojas, empresas_disponiveis: nomes, sem_empresa: semEmpresa, tabela_simples: trib.SIMPLES_ANEXO_I,
-    });
-  } catch (e) { console.error('[tributario/resumo]', e.message); res.status(500).json({ error: e.message }); }
+    };
+}
+router.get('/resumo', async (req, res) => {
+  try { res.json(await montarResumo()); }
+  catch (e) { console.error('[tributario/resumo]', e.message); res.status(500).json({ error: e.message }); }
 });
 
 router.get('/estados', async (req, res) => {
@@ -220,6 +224,75 @@ router.patch('/ncm/:itemId', async (req, res) => {
     }
     res.json({ ok: true, item_id: it.ml_id, ncm, ncm_fmt: trib.formatarNcm(ncm), aplicados });
   } catch (e) { console.error('[tributario/ncm patch]', e.message); res.status(500).json({ error: 'Não foi possível salvar o NCM. Tente de novo.' }); }
+});
+
+// ── Simulador CBS 2027 (Simples: tudo no DAS × CBS por fora) — só leitura, estimativa ──
+// Por loja (12 meses, sem Amazon/cancelados): receita, custo dos itens com custo cadastrado,
+// tarifa do marketplace e frete pago pelo vendedor (1× por envio). Fornecedores do regime normal
+// vêm dos XMLs de compra da empresa (ou do grupo, se a empresa não tiver nota).
+const numParam = (v, def, min, max) => { const x = parseFloat(String(v ?? '').replace(',', '.')); return Number.isFinite(x) ? Math.min(max, Math.max(min, x)) : def; };
+async function custosPorLoja() {
+  const base = `FROM orders o LEFT JOIN marketplaces m ON m.id = o.marketplace_id
+     WHERE o.status != 'cancelled' AND COALESCE(m.code, 'ML') != 'AMAZON' AND o.date_created >= now() - interval '12 months'`;
+  const [a, f] = await Promise.all([
+    pool.query(`SELECT o.store_id, SUM(o.total_amount) AS receita,
+        SUM(CASE WHEN i.cost > 0 THEN o.total_amount END) AS receita_com_custo,
+        SUM(CASE WHEN i.cost > 0 THEN i.cost * COALESCE(o.quantity, 1) END) AS custo,
+        SUM(COALESCE(o.tarifa_manual, o.ml_fee, 0)) AS tarifa
+      ${base.replace('FROM orders o', 'FROM orders o LEFT JOIN items i ON i.ml_id = o.item_id')} GROUP BY o.store_id`),
+    pool.query(`SELECT store_id, SUM(frete) AS frete FROM (
+        SELECT o.store_id, MAX(COALESCE(o.frete_vendedor_manual, o.shipping_seller_cost, 0)) AS frete
+        ${base} AND o.shipping_id IS NOT NULL GROUP BY o.store_id, o.shipping_id) x GROUP BY store_id`),
+  ]);
+  const por = new Map();
+  for (const r of a.rows) por.set(r.store_id, { receita: +r.receita || 0, receita_com_custo: +r.receita_com_custo || 0, custo: +r.custo || 0, tarifa: +r.tarifa || 0, frete: 0 });
+  for (const r of f.rows) { const x = por.get(r.store_id); if (x) x.frete = +r.frete || 0; }
+  return por;
+}
+function pctFornecedorNormal(forn) {
+  const tot = forn.reduce((s, f) => s + f.total_compras, 0);
+  return tot > 0 ? { pct: Math.round(forn.filter((f) => String(f.crt) === '3').reduce((s, f) => s + f.total_compras, 0) / tot * 1000) / 10, compras: r2(tot) } : null;
+}
+router.get('/simulador-cbs', async (req, res) => {
+  try {
+    const aliquota = numParam(req.query.aliquota, trib.CBS_REFERENCIA, 0, 30);
+    const comDespesas = req.query.despesas !== '0';
+    const [resumo, custos, fornGrupo] = await Promise.all([montarResumo(), custosPorLoja(),
+      cached('tributario:fornecedores:todas', 600, () => montarFornecedores('')).catch(() => null)]);
+    const grupoNormal = fornGrupo && fornGrupo.fornecedores ? pctFornecedorNormal(fornGrupo.fornecedores) : null;
+    // custo médio (custo ÷ receita) do grupo, para a parte das vendas sem custo cadastrado
+    let rc = 0, cc = 0; for (const x of custos.values()) { rc += x.receita_com_custo; cc += x.custo; }
+    const razaoGrupo = rc > 0 ? cc / rc : null;
+    const empresas = [];
+    for (const e of resumo.empresas) {
+      if (e.simples.acima_teto || !e.rbt12) continue;
+      const t = { receita: 0, receita_com_custo: 0, custo: 0, tarifa: 0, frete: 0 };
+      for (const id of e.store_ids) { const x = custos.get(id); if (x) for (const k in t) t[k] += x[k]; }
+      if (!t.receita) continue;
+      const razao = t.receita_com_custo > 0 ? t.custo / t.receita_com_custo : razaoGrupo;
+      const custo12 = t.custo + (t.receita - t.receita_com_custo) * (razao || 0);
+      const fator = e.rbt12 / t.receita;          // anualiza quando o histórico é menor que 12 meses
+      let forn = null;
+      if (e.empresa_id != null) {
+        const fe = await cached(`tributario:fornecedores:${e.empresa}`, 600, () => montarFornecedores(e.empresa)).catch(() => null);
+        forn = fe && fe.fornecedores ? pctFornecedorNormal(fe.fornecedores) : null;
+      }
+      const fonteForn = forn ? 'empresa' : grupoNormal ? 'grupo' : 'nenhuma';
+      const pctNormal = (forn || grupoNormal || { pct: 0 }).pct;
+      const das = e.rbt12 * e.simples.efetiva / 100;
+      const credSimples = Math.round(e.simples.efetiva * trib.partilhaPisCofinsDas(e.simples.faixa)) / 100;
+      const sim = trib.simularCbs({ receita: e.rbt12, das, faixa: e.simples.faixa, custo: custo12 * fator,
+        despesas_credito: comDespesas ? (t.tarifa + t.frete) * fator : 0, aliquota_cbs: aliquota,
+        pct_fornecedor_normal: pctNormal, credito_simples_pct: credSimples });
+      empresas.push({ empresa: e.empresa, cnpj: e.cnpj, faixa: e.simples.faixa, efetiva: e.simples.efetiva, receita: e.rbt12, projetada: e.projetada,
+        custo: r2(custo12 * fator), cobertura_custo_pct: Math.round(t.receita_com_custo / t.receita * 1000) / 10,
+        custo_estimado: t.receita_com_custo < t.receita, despesas_credito: r2(comDespesas ? (t.tarifa + t.frete) * fator : 0),
+        tarifa: r2(t.tarifa * fator), frete: r2(t.frete * fator),
+        pct_fornecedor_normal: pctNormal, fonte_fornecedor: fonteForn, credito_simples_pct: credSimples, ...sim });
+    }
+    res.json({ aliquota_cbs: aliquota, aliquota_referencia: trib.CBS_REFERENCIA, despesas: comDespesas,
+      razao_custo_grupo_pct: razaoGrupo == null ? null : Math.round(razaoGrupo * 1000) / 10, empresas });
+  } catch (e) { console.error('[tributario/simulador-cbs]', e.message); res.status(500).json({ error: e.message }); }
 });
 
 module.exports = router;

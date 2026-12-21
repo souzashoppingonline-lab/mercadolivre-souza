@@ -171,8 +171,39 @@ function normalizarNcm(v) {
 }
 const formatarNcm = (d) => (/^\d{8}$/.test(String(d || '')) ? `${d.slice(0, 4)}.${d.slice(4, 6)}.${d.slice(6)}` : '');
 
+// ── Reforma tributária 2027 — Simples: tudo no DAS (A) × CBS por fora do DAS (B) ──
+// Partilha do Anexo I (LC 123): PIS + COFINS = 2,76 + 12,74 = 15,5% do DAS nas faixas 1–5;
+// 6,13 + 28,27 = 34,4% na 6ª. Em 2027 a CBS substitui o PIS/COFINS: quem fica no DAS paga a CBS
+// dentro dele (mesmo valor de hoje); quem opta "por fora" tira essa parte do DAS, paga a CBS cheia
+// sobre a venda e abate o crédito das compras (cheio de fornecedor do regime normal; do fornecedor
+// do Simples só o que ele recolheu no DAS) e das despesas com crédito (tarifa e frete do marketplace).
+const CBS_REFERENCIA = 8.8;
+const partilhaPisCofinsDas = (faixa) => (faixa === 6 ? 34.4 : 15.5);
+function simularCbs(p) {
+  const n = (v) => Math.max(0, Number(v) || 0);
+  const receita = n(p.receita), das = n(p.das), custo = n(p.custo), despesas = n(p.despesas_credito);
+  const q = n(p.aliquota_cbs) / 100, partilha = partilhaPisCofinsDas(p.faixa) / 100;
+  const pNormal = Math.min(1, n(p.pct_fornecedor_normal) / 100), credSimples = n(p.credito_simples_pct) / 100;
+  const taxaCredCompra = pNormal * q + (1 - pNormal) * credSimples;     // crédito por R$ 1 de compra
+  const dasSemCbs = das * (1 - partilha);
+  const debito = receita * q, credCompras = custo * taxaCredCompra, credDespesas = despesas * q;
+  const liquida = debito - credCompras - credDespesas;
+  const totalB = dasSemCbs + Math.max(0, liquida);
+  // Ponto de virada: custo das mercadorias em que B = A (ignora saldo credor) → margem bruta.
+  const custoVirada = taxaCredCompra > 0 ? (debito - credDespesas - das * partilha) / taxaCredCompra : null;
+  const margem = (c) => (receita > 0 && c != null ? Math.round((1 - c / receita) * 1000) / 10 : null);
+  return {
+    a: { das: r2(das) },
+    b: { das_sem_cbs: r2(dasSemCbs), cbs_debito: r2(debito), credito_compras: r2(credCompras), credito_despesas: r2(credDespesas),
+      cbs_liquida: r2(Math.max(0, liquida)), saldo_credor: r2(Math.max(0, -liquida)), total: r2(totalB) },
+    diferenca: r2(totalB - das), melhor: totalB < das ? 'B' : 'A',
+    partilha_pct: partilha * 100, taxa_credito_compra_pct: Math.round(taxaCredCompra * 10000) / 100,
+    margem_atual: margem(custo), margem_virada: custoVirada == null ? null : margem(Math.max(0, custoVirada)),
+  };
+}
+
 module.exports = {
   SIMPLES_ANEXO_I, SUBLIMITE_SP, TETO_SIMPLES, faixaSimples, UFS, ufDe, aliquotaInterestadualSP,
   parseNfe, creditosNota, resumoFornecedores, itemTemST, REGIME_CRT, PIS_COFINS_NC, sugerirEmpresa,
-  normalizarNcm, formatarNcm,
+  normalizarNcm, formatarNcm, CBS_REFERENCIA, partilhaPisCofinsDas, simularCbs,
 };

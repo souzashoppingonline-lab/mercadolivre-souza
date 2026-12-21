@@ -1222,3 +1222,7 @@ Telas do Financeiro demoravam 5–10 s. Medido: o Postgres do Supabase executa a
 ## NCM manual no anúncio, replicado por título (v165)
 
 O banco não tem NCM nem SKU/GTIN (verificado em `items`/`orders`; o "sku" de `sku_costs` é o id do anúncio). Decisão: coluna `items.ncm` preenchida à mão pelo usuário (card na Análise Tributária), em vez de ler o NCM da API do ML (nem todo anúncio tem atributo fiscal) ou dos XMLs de compra (NCM do fornecedor sem vínculo confiável com o anúncio). Replicação por **mesmo título** (só para anúncios sem NCM, opcional por linha) substitui o "mesmo SKU" pedido. Guarda só os 8 dígitos (CHECK no banco); formatação na tela.
+
+## Simulador CBS 2027 em JS, sem a calculadora oficial da Receita (por ora)
+
+A calculadora oficial (`ReceitaFederal/calculadora-rtc-simples-nacional`) é um serviço Java 25 — exigiria instalar Java no servidor de produção (só com autorização). Decisão aprovada pelo usuário: simulador A (tudo no DAS) × B (CBS por fora) em JS com a **alíquota geral** de referência editável e regras puras testadas (`trib.simularCbs`); reduções por NCM e IBS ficam para quando os NCMs estiverem preenchidos e a calculadora for instalada. Cenário C (sair do Simples) adiado: depende de folha e ICMS débito/crédito — sem esses dados seria chute.

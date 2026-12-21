@@ -75,6 +75,26 @@
     .nc-ig { font-size:11px; color:var(--text-muted); display:flex; align-items:center; gap:4px; justify-content:flex-end; margin-top:3px; cursor:pointer; }
     .nc-msg { font-size:11px; margin-top:3px; text-align:right; } .nc-msg.erro { color:#f87171; } .nc-msg.ok { color:#3fb950; }
     @media (prefers-reduced-motion: reduce) { .nc-t tbody tr, .nc-in, .nc-prog .bar i { transition:none; } .nc-st.gira i { animation:none; } }
+    .sc-ctrl { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:12px; font-size:13px; }
+    .sc-ctrl label { display:flex; align-items:center; gap:6px; min-height:36px; }
+    .sc-ctrl input[type=text] { width:70px; text-align:right; background:var(--bg-card2); color:var(--text-main); border:1px solid var(--border); border-radius:10px; padding:7px 9px; font:inherit; font-variant-numeric:tabular-nums; transition:border-color .15s ease-out; }
+    .sc-ctrl input[type=text]:focus { outline:none; border-color:#58a6ff; box-shadow:0 0 0 3px rgba(88,166,255,.18); }
+    .sc-ctrl input.erro, .sc-ctrl input.erro:focus { border-color:#f87171; box-shadow:0 0 0 3px rgba(248,113,113,.18); } .sc-ctrl .msg { font-size:12px; color:#f87171; }
+    .sc-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:12px; }
+    .sc-e { background:var(--bg-card2); border:1px solid var(--border); border-radius:12px; padding:12px 14px; transition:transform .16s ease-out, border-color .16s ease-out; }
+    .sc-e:hover { transform:translateY(-2px); border-color:rgba(88,166,255,.45); }
+    .sc-e .nm { font-weight:800; font-size:14px; } .sc-e .sb { font-size:11px; color:var(--text-muted); margin-top:1px; }
+    .sc-vs { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:10px; }
+    .sc-op { border:1px solid var(--border); border-radius:10px; padding:8px 10px; background:var(--bg-card); }
+    .sc-op.win { border-color:rgba(63,185,80,.6); background:rgba(63,185,80,.07); }
+    .sc-op .t { font-size:11px; color:var(--text-muted); font-weight:700; } .sc-op .v { font-size:18px; font-weight:900; font-variant-numeric:tabular-nums; margin-top:2px; }
+    .sc-op .w { font-size:10.5px; font-weight:800; color:#3fb950; }
+    .sc-res { margin-top:9px; font-size:12.5px; line-height:1.5; }
+    .sc-det { margin-top:8px; font-size:11.5px; color:var(--text-muted); }
+    .sc-det summary { cursor:pointer; font-weight:700; min-height:32px; display:flex; align-items:center; }
+    .sc-det table { width:100%; border-collapse:collapse; } .sc-det td { padding:3px 0; border-bottom:1px dashed var(--border); } .sc-det td.nota { text-align:left; padding-top:6px; line-height:1.45; } .sc-det td:last-child:not(.nota) { text-align:right; font-variant-numeric:tabular-nums; color:var(--text-main); }
+    .sc-load { opacity:.55; transition:opacity .18s ease-out; }
+    @media (prefers-reduced-motion: reduce) { .sc-e, .sc-ctrl input, .sc-load { transition:none; } .sc-e:hover { transform:none; } }
   </style>
 </head>
 <body>
@@ -121,7 +141,23 @@
         <div id="atLojasMsg" style="font-size:12px;margin-top:6px"></div>
       </div>
 
-      <!-- 5. Cadastro fiscal (NCM) — v165 -->
+      <!-- 5. Simulador CBS 2027 -->
+      <div class="at-card" id="scCard">
+        <div class="at-card-h"><h3>🧮 Reforma 2027 — ficar com tudo no DAS × CBS por fora</h3><span class="desc">por empresa, com os últimos 12 meses</span></div>
+        <div class="sc-ctrl">
+          <label>Alíquota da CBS <input type="text" id="scAliq" value="8,8" inputmode="decimal" aria-label="Alíquota da CBS em %"> %</label>
+          <label><input type="checkbox" id="scDesp" checked> tarifa e frete do marketplace geram crédito</label>
+          <span class="msg" id="scMsg" role="alert"></span>
+        </div>
+        <div id="scLista"><div class="at-vazio">Carregando…</div></div>
+        <div class="at-ex"><b>A — tudo no DAS:</b> como hoje; em 2027 a CBS fica dentro do DAS no lugar do PIS/COFINS (mesmo valor).
+          <b>B — CBS por fora:</b> o DAS perde a parte do PIS/COFINS (15,5% do DAS; 34,4% na 6ª faixa), a CBS é paga cheia sobre a venda e abate o crédito das compras
+          (cheio de fornecedor do regime normal; do fornecedor do Simples só o que ele recolheu — estimado) e da tarifa/frete do marketplace.
+          <b>Margem de virada:</b> margem bruta abaixo da qual B passa a compensar. Alíquota de 8,8% é a <b>referência</b> — a definitiva sai por resolução do Senado.
+          Não aplica redução por NCM (cesta básica, 60%) nem o IBS (2029 em diante). Custo sem cadastro é estimado pela média; tarifa da Shopee não está no banco (crédito fica menor que o real).</div>
+      </div>
+
+      <!-- 6. Cadastro fiscal (NCM) — v165 -->
       <div class="at-card" id="ncCard">
         <div class="at-card-h"><h3>🏷️ Cadastro fiscal (NCM)</h3><span class="desc">digite o NCM de cada anúncio — base para simular a CBS/IBS da Reforma Tributária</span>
           <div class="dir"><span id="ncDias"><button class="at-btn" data-d="30" onclick="ncSetDias(30)">30 dias</button><button class="at-btn on" data-d="90" onclick="ncSetDias(90)">90 dias</button><button class="at-btn" data-d="365" onclick="ncSetDias(365)">12 meses</button></span></div></div>
@@ -142,7 +178,8 @@
         <div class="at-card-h"><h3>🧭 Próximas etapas</h3><span class="desc">planejadas — ver .claude/analise-tributaria.md</span></div>
         <div class="at-fases">
           <div class="at-fase"><b>📄 XML de venda</b>Enviar XMLs (soltos ou ZIP) + busca automática das notas do emissor do Mercado Livre. ICMS por estado, dentro × fora de SP, DIFAL.</div>
-          <div class="at-fase"><b>⚖️ Simples × Presumido × Real</b>Imposto estimado em cada regime com os seus 12 meses, diferença por ano e ponto de virada — com a folha informal × formalizada e a reforma tributária.</div>
+          <div class="at-fase"><b>⚖️ Sair do Simples (Presumido × Real)</b>Cenário C do simulador: imposto em cada regime com os seus 12 meses, folha informal × formalizada, ICMS de SP com débito e crédito.</div>
+          <div class="at-fase"><b>🏷️ CBS/IBS por NCM</b>Calculadora oficial da Receita (precisa instalar Java no servidor) para aplicar as reduções por NCM e o IBS a partir de 2029.</div>
           <div class="at-fase"><b>🤖 Parecer do contador IA</b>Texto explicando os números, perguntas livres e a lista do que levar ao seu contador.</div>
         </div>
       </div>
@@ -319,7 +356,50 @@ document.getElementById('ncLista').addEventListener('keydown', e => {
 });
 document.getElementById('ncLista').addEventListener('focusout', e => { if (e.target.classList.contains('nc-in')) salvarNcm(e.target); });
 
-(async () => { await carregarResumo(); carregarEstados(); carregarFornecedores(); carregarNcm(); })();
+// ── Simulador CBS 2027 ──
+let SC_T = null;
+function scParam(){
+  const inp = document.getElementById('scAliq'), msg = document.getElementById('scMsg');
+  const v = String(inp.value).trim().replace('%','').replace(',','.');
+  const n = parseFloat(v);
+  if (!/^\d{1,2}([.]\d{1,2})?$/.test(v) || n > 30) { inp.classList.add('erro'); msg.textContent = 'Use um número entre 0 e 30 — ex.: 8,8'; return null; }
+  inp.classList.remove('erro'); msg.textContent = ''; return n;
+}
+async function carregarSimulador(){
+  const aliq = scParam(); if (aliq == null) return;
+  const el = document.getElementById('scLista'); el.classList.add('sc-load');
+  const r = await DB.tributarioSimuladorCbs({ aliquota: aliq, despesas: document.getElementById('scDesp').checked ? '1' : '0' });
+  el.classList.remove('sc-load');
+  if (!r || r.error) { el.innerHTML = `<div class="at-grupo alerta">⚠️ Não consegui simular (${esc((r&&r.error)||DB.lastError||'sem resposta')}). <button class="at-btn" onclick="carregarSimulador()">Tentar de novo</button></div>`; return; }
+  if (!r.empresas.length) { el.innerHTML = '<div class="at-vazio">Nenhuma empresa do Simples com vendas — ligue as lojas em <b>Lojas × empresas</b>.</div>'; return; }
+  const FONTE = { empresa:'notas de compra da empresa', grupo:'notas do grupo (a empresa não tem nota)', nenhuma:'sem notas — considerado 0%' };
+  el.innerHTML = '<div class="sc-grid">' + r.empresas.map(e => {
+    const winA = e.melhor === 'A', dif = Math.abs(e.diferenca);
+    const virada = e.margem_virada == null ? 'Sem ponto de virada (nenhum crédito de compra)'
+      : e.margem_virada <= 0 ? `B não compensa em nenhuma margem — o crédito das compras não cobre a CBS (a sua margem: ${PCT(e.margem_atual)})`
+      : e.margem_virada >= 100 ? 'B compensa em qualquer margem'
+      : `B compensa com margem bruta abaixo de <b>${PCT(e.margem_virada)}</b> — a sua está em <b>${PCT(e.margem_atual)}</b>`;
+    return `<div class="sc-e"><div class="nm">${esc(e.empresa)}</div>
+      <div class="sb">${e.cnpj?`CNPJ ${fmtCnpj(e.cnpj)} · `:''}${e.faixa}ª faixa · efetiva ≈ ${PCT(e.efetiva)} · faturamento ${BRL0(e.receita)}${e.projetada?' (projeção)':''}/ano</div>
+      <div class="sc-vs"><div class="sc-op${winA?' win':''}"><div class="t">A — tudo no DAS</div><div class="v">${BRL0(e.a.das)}</div>${winA?'<div class="w">✓ mais barato</div>':''}</div>
+        <div class="sc-op${winA?'':' win'}"><div class="t">B — CBS por fora</div><div class="v">${BRL0(e.b.total)}</div>${winA?'':'<div class="w">✓ mais barato</div>'}</div></div>
+      <div class="sc-res">${winA?'Ficar no DAS':'CBS por fora'} economiza <b>${BRL0(dif)}/ano</b>. ${virada}.</div>
+      <details class="sc-det"><summary>Ver a conta</summary><table>
+        <tr><td>DAS sem a parte do PIS/COFINS (${PCT(e.partilha_pct)})</td><td>${BRL0(e.b.das_sem_cbs)}</td></tr>
+        <tr><td>+ CBS sobre as vendas</td><td>${BRL0(e.b.cbs_debito)}</td></tr>
+        <tr><td>− crédito das compras (custo ${BRL0(e.custo)} × ${PCT(e.taxa_credito_compra_pct)})</td><td>${BRL0(e.b.credito_compras)}</td></tr>
+        <tr><td>− crédito de tarifa + frete (${BRL0(e.despesas_credito)})</td><td>${BRL0(e.b.credito_despesas)}</td></tr>
+        <tr><td><b>= B</b>${e.b.saldo_credor>0?` · sobra crédito de ${BRL0(e.b.saldo_credor)}`:''}</td><td><b>${BRL0(e.b.total)}</b></td></tr>
+        <tr><td>Fornecedores do regime normal</td><td>${PCT(e.pct_fornecedor_normal)}</td></tr>
+        <tr><td colspan="2" class="nota">Fonte: ${FONTE[e.fonte_fornecedor]}. Custo cadastrado em ${PCT(e.cobertura_custo_pct)} das vendas${e.custo_estimado?' — o resto estimado pela média':''}. Crédito de fornecedor do Simples ≈ ${PCT(e.credito_simples_pct)} da compra.</td></tr>
+      </table></details></div>`;
+  }).join('') + '</div>';
+}
+document.getElementById('scAliq').addEventListener('input', () => { clearTimeout(SC_T); SC_T = setTimeout(carregarSimulador, 500); });
+document.getElementById('scAliq').addEventListener('keydown', e => { if (e.key === 'Enter') { clearTimeout(SC_T); carregarSimulador(); } });
+document.getElementById('scDesp').addEventListener('change', carregarSimulador);
+
+(async () => { await carregarResumo(); carregarEstados(); carregarFornecedores(); carregarSimulador(); carregarNcm(); })();
 </script>
 </body>
 </html>

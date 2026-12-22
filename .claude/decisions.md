@@ -1226,3 +1226,9 @@ O banco não tem NCM nem SKU/GTIN (verificado em `items`/`orders`; o "sku" de `s
 ## Simulador CBS 2027 em JS, sem a calculadora oficial da Receita (por ora)
 
 A calculadora oficial (`ReceitaFederal/calculadora-rtc-simples-nacional`) é um serviço Java 25 — exigiria instalar Java no servidor de produção (só com autorização). Decisão aprovada pelo usuário: simulador A (tudo no DAS) × B (CBS por fora) em JS com a **alíquota geral** de referência editável e regras puras testadas (`trib.simularCbs`); reduções por NCM e IBS ficam para quando os NCMs estiverem preenchidos e a calculadora for instalada. Cenário C (sair do Simples) adiado: depende de folha e ICMS débito/crédito — sem esses dados seria chute.
+
+## PGDAS-D lido no navegador, só números no banco (v166)
+
+Faturamento por CNPJ é sigiloso (nenhuma consulta pública dá a faixa), então o número oficial vem do extrato enviado pelo usuário. Leitura com pdf.js **no navegador**: não instala nada no servidor e o PDF não trafega nem é guardado. Sempre com conferência antes de salvar, porque o layout da Receita pode mudar. Chave pela raiz do CNPJ (o PGDAS é por empresa, não por filial).
+
+Lição da mesma tarefa: o simulador subiu quebrado porque a prévia usava respostas falsas da API e os testes só cobriam regras puras. Rota nova precisa de um teste que **execute a rota** (`test/tributarioRota.test.js`).

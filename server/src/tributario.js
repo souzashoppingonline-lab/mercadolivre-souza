@@ -223,5 +223,5 @@ function pctFornecedorNormal(forn) {
 module.exports = {
   SIMPLES_ANEXO_I, SUBLIMITE_SP, TETO_SIMPLES, faixaSimples, UFS, ufDe, aliquotaInterestadualSP,
   parseNfe, creditosNota, resumoFornecedores, itemTemST, REGIME_CRT, PIS_COFINS_NC, sugerirEmpresa,
-  normalizarNcm, formatarNcm, CBS_REFERENCIA, partilhaPisCofinsDas, simularCbs, lerPeriodo,
+  normalizarNcm, formatarNcm, CBS_REFERENCIA, partilhaPisCofinsDas, simularCbs, lerPeriodo, pctFornecedorNormal,
 };

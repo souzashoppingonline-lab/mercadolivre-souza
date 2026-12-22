@@ -271,10 +271,10 @@ router.get('/simulador-cbs', async (req, res) => {
     const comDespesas = req.query.despesas !== '0';
     let periodo;
     try { periodo = trib.lerPeriodo(req.query); } catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
-    const [resumo, custos, fornGrupo, rbtAntes] = await Promise.all([montarResumo(), custosPorLoja(periodo),
+    const [resumo, custos, rbtAntes, fornGrupo] = await Promise.all([montarResumo(), custosPorLoja(periodo),
       periodo ? receita12AntesDe(periodo.de) : null,
       cached('tributario:fornecedores:todas', 600, () => montarFornecedores('')).catch(() => null)]);
-    const grupoNormal = fornGrupo && fornGrupo.fornecedores ? pctFornecedorNormal(fornGrupo.fornecedores) : null;
+    const grupoNormal = fornGrupo && fornGrupo.fornecedores ? trib.pctFornecedorNormal(fornGrupo.fornecedores) : null;
     // custo médio (custo ÷ receita) do grupo, para a parte das vendas sem custo cadastrado
     let rc = 0, cc = 0; for (const x of custos.values()) { rc += x.receita_com_custo; cc += x.custo; }
     const razaoGrupo = rc > 0 ? cc / rc : null;
@@ -300,7 +300,7 @@ router.get('/simulador-cbs', async (req, res) => {
       let forn = null;
       if (e.empresa_id != null) {
         const fe = await cached(`tributario:fornecedores:${e.empresa}`, 600, () => montarFornecedores(e.empresa)).catch(() => null);
-        forn = fe && fe.fornecedores ? pctFornecedorNormal(fe.fornecedores) : null;
+        forn = fe && fe.fornecedores ? trib.pctFornecedorNormal(fe.fornecedores) : null;
       }
       const fonteForn = forn ? 'empresa' : grupoNormal ? 'grupo' : 'nenhuma';
       const pctNormal = (forn || grupoNormal || { pct: 0 }).pct;

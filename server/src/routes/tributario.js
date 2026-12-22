@@ -45,9 +45,57 @@ async function lojasComEmpresa(empresas) {
 }
 const idsDaEmpresa = (lojas, empresa) => lojas.filter((l) => !empresa || l.empresa === empresa).map((l) => l.store_id);
 
+// ── PGDAS-D oficial (v166) — só números; o PDF é lido no navegador (js/pgdas.js) ──
+const mesAtualSP = () => new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 7);
+async function listarPgdas() {
+  try {
+    const { rows } = await pool.query(`SELECT cnpj_base, periodo, rbt12, receita, das, pis_cofins, receitas, origem, enviado_por, updated_at FROM tributario_pgdas ORDER BY periodo DESC, cnpj_base`);
+    return rows.map((r) => ({ ...r, rbt12: +r.rbt12, receita: +r.receita, das: +r.das, pis_cofins: r.pis_cofins == null ? null : +r.pis_cofins }));
+  } catch (e) {
+    if (e.code !== '42P01') throw e;      // tabela ainda não criada (migrate v166 pendente): segue tudo estimado
+    console.error('[tributario/pgdas] tabela ausente — rode node src/db/migrate.js'); return [];
+  }
+}
+const pgdasDe = (regs, cnpj) => { const b = trib.cnpjBase(cnpj); return b ? regs.filter((r) => r.cnpj_base === b) : []; };
+router.get('/pgdas', async (req, res) => {
+  try {
+    const [empresas, regs] = await Promise.all([empresasFin(), listarPgdas()]);
+    const emps = empresas.map((e) => ({ nome: e.nome, cnpj: e.cnpj, cnpj_base: trib.cnpjBase(e.cnpj), razao_social: e.razao_social }));
+    res.json({ empresas: emps, registros: regs.map(({ receitas, ...r }) => ({ ...r, empresa: emps.find((e) => e.cnpj_base === r.cnpj_base)?.nome || null,
+      efetiva: r.receita > 0 ? Math.round((r.das / r.receita) * 10000) / 100 : null, meses_anteriores: receitas ? Object.keys(receitas).length : 0 })) });
+  } catch (e) { console.error('[tributario/pgdas]', e.message); res.status(500).json({ error: 'Não foi possível listar os PGDAS. Tente de novo em instantes.' }); }
+});
+router.post('/pgdas', async (req, res) => {
+  try {
+    const d = trib.validarPgdas(req.body, mesAtualSP());
+    const emp = (await empresasFin()).find((e) => trib.cnpjBase(e.cnpj) === d.cnpj_base);
+    if (!emp) return res.status(400).json({ error: 'Este CNPJ não é de nenhuma empresa cadastrada no Financeiro. Cadastre o CNPJ na empresa e envie de novo.' });
+    // Reenvio (retificação) substitui; digitar à mão não apaga os meses anteriores já lidos de um PDF.
+    await pool.query(
+      `INSERT INTO tributario_pgdas (cnpj_base, periodo, rbt12, receita, das, pis_cofins, receitas, origem, enviado_por)
+       VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9)
+       ON CONFLICT (cnpj_base, periodo) DO UPDATE SET rbt12 = EXCLUDED.rbt12, receita = EXCLUDED.receita, das = EXCLUDED.das,
+         pis_cofins = EXCLUDED.pis_cofins, receitas = COALESCE(EXCLUDED.receitas, tributario_pgdas.receitas),
+         origem = EXCLUDED.origem, enviado_por = EXCLUDED.enviado_por, updated_at = now()`,
+      [d.cnpj_base, d.periodo, d.rbt12, d.receita, d.das, d.pis_cofins, d.receitas ? JSON.stringify(d.receitas) : null, d.origem, req.staffUser?.username || null]);
+    res.json({ ok: true, empresa: emp.nome, periodo: d.periodo });
+  } catch (e) {
+    if (e.status === 400) return res.status(400).json({ error: e.message });
+    console.error('[tributario/pgdas]', e.message);
+    res.status(500).json({ error: e.code === '42P01' ? 'Falta criar a tabela: rode node src/db/migrate.js no servidor.' : 'Não foi possível salvar. Tente de novo em instantes.' });
+  }
+});
+router.delete('/pgdas/:cnpj/:periodo', async (req, res) => {
+  try {
+    const { rowCount } = await pool.query(`DELETE FROM tributario_pgdas WHERE cnpj_base = $1 AND periodo = $2`, [req.params.cnpj, req.params.periodo]);
+    if (!rowCount) return res.status(404).json({ error: 'Este PGDAS já não existe.' });
+    res.json({ ok: true });
+  } catch (e) { console.error('[tributario/pgdas]', e.message); res.status(500).json({ error: 'Não foi possível apagar. Tente de novo em instantes.' }); }
+});
+
 // Receita 12m por empresa → RBT12 e faixa do Simples (usada em /resumo e /simulador-cbs).
-async function montarResumo() {
-    const empresas = await empresasFin();
+async function montarResumo(pgdas) {
+    const [empresas, regs] = await Promise.all([empresasFin(), pgdas || listarPgdas()]);
     const lojas = await lojasComEmpresa(empresas);
     // Receita dos últimos 12 meses por loja (pedidos não cancelados, sem Amazon). `dias` = há quantos
     // dias existe histórico dentro da janela — com menos de ~11 meses, a faixa usa a projeção anual.
@@ -66,10 +114,14 @@ async function montarResumo() {
       const dias = desde ? Math.max(1, Math.round((agora - new Date(desde).getTime()) / 86400000)) : 0;
       const projetada = dias && dias < 335 ? receita * 365 / dias : receita;
       const info = empresas.find((e) => e.nome === nome) || {};
+      // PGDAS-D da empresa manda; sem ele, a estimativa pelos pedidos.
+      const oficial = trib.rbt12Atual(pgdasDe(regs, info.cnpj), mesAtualSP());
+      const rbt12 = oficial ? oficial.rbt12 : projetada;
       return { empresa: nome, cnpj: info.cnpj || null, razao_social: info.razao_social || null, lojas: ls.map((l) => l.nickname),
         store_ids: ls.map((l) => l.store_id), empresa_id: info.id ?? null,
-        receita_12m: r2(receita), pedidos_12m: pedidos, dias_historico: dias, projetada: dias && dias < 335, rbt12: r2(projetada),
-        simples: trib.faixaSimples(projetada) };
+        receita_12m: r2(receita), pedidos_12m: pedidos, dias_historico: dias, projetada: !oficial && dias && dias < 335, rbt12: r2(rbt12),
+        rbt12_estimado: r2(projetada), fonte_rbt12: oficial ? oficial.fonte : 'estimado', pgdas_periodo: oficial ? oficial.periodo : null,
+        simples: trib.faixaSimples(rbt12) };
     }).filter((e) => e.lojas.length || e.receita_12m).sort((a, b) => b.rbt12 - a.rbt12);
     const somaGrupo = resumo.reduce((s, e) => s + e.rbt12, 0);
     const semEmpresa = lojas.filter((l) => !l.empresa).map((l) => ({ ...l, receita_12m: r2(porLoja.get(l.store_id)?.receita || 0) }));
@@ -177,7 +229,7 @@ router.get('/ncm', async (req, res) => {
     const busca = String(req.query.busca || '').trim().slice(0, 80);
     const loja = /^\d+$/.test(String(req.query.loja || '')) ? Number(req.query.loja) : null;
     const soSem = req.query.so_sem === '1';
-    const { rows } = await pool.query(
+    let { rows } = await pool.query(
       `WITH v AS (
          SELECT o.item_id, COUNT(*)::int AS pedidos, COALESCE(SUM(o.total_amount), 0) AS fat
            FROM orders o LEFT JOIN marketplaces m ON m.id = o.marketplace_id
@@ -191,6 +243,12 @@ router.get('/ncm', async (req, res) => {
          LEFT JOIN stores s ON s.id = i.store_id LEFT JOIN marketplaces m ON m.id = i.marketplace_id
          LEFT JOIN t ON t.tit = lower(trim(i.title))
         ORDER BY v.fat DESC`, [dias]);
+    // Empresa (CNPJ) = todas as lojas ligadas a ela: separa a lista, o seletor de lojas e a barra de progresso.
+    const empresa = String(req.query.empresa || '').trim();
+    if (empresa) {
+      const ids = new Set(idsDaEmpresa(await lojasComEmpresa(await empresasFin()), empresa).map(String));
+      rows = rows.filter((r) => ids.has(String(r.store_id)));
+    }
     const tot = { anuncios: rows.length, com_ncm: 0, fat: 0, fat_com_ncm: 0 };
     for (const r of rows) { tot.fat += Number(r.fat); if (r.ncm) { tot.com_ncm++; tot.fat_com_ncm += Number(r.fat); } }
     const b = busca.toLowerCase();
@@ -271,7 +329,9 @@ router.get('/simulador-cbs', async (req, res) => {
     const comDespesas = req.query.despesas !== '0';
     let periodo;
     try { periodo = trib.lerPeriodo(req.query); } catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
-    const [resumo, custos, rbtAntes, fornGrupo] = await Promise.all([montarResumo(), custosPorLoja(periodo),
+    const regs = await listarPgdas();
+    const mesPedido = trib.mesInteiro(periodo);
+    const [resumo, custos, rbtAntes, fornGrupo] = await Promise.all([montarResumo(regs), custosPorLoja(periodo),
       periodo ? receita12AntesDe(periodo.de) : null,
       cached('tributario:fornecedores:todas', 600, () => montarFornecedores('')).catch(() => null)]);
     const grupoNormal = fornGrupo && fornGrupo.fornecedores ? trib.pctFornecedorNormal(fornGrupo.fornecedores) : null;
@@ -284,8 +344,14 @@ router.get('/simulador-cbs', async (req, res) => {
       for (const id of e.store_ids) { const x = custos.get(id); if (x) for (const k in t) t[k] += x[k]; }
       if (!t.receita) continue;
       // Faixa: sem período = RBT12 atual (resumo); com período = 12 meses antes do início (projeção se o histórico for curto).
-      let rbt12 = e.rbt12, simples = e.simples, projetada = e.projetada;
-      if (periodo) {
+      let rbt12 = e.rbt12, simples = e.simples, projetada = e.projetada, fonte = e.fonte_rbt12, pgdasMes = e.pgdas_periodo;
+      const meus = pgdasDe(regs, e.cnpj);
+      const oficial = periodo ? trib.rbt12Oficial(meus, periodo.de.slice(0, 7)) : null;
+      // Mês inteiro com PGDAS: receita, DAS e PIS/COFINS são os declarados (custos dos pedidos na mesma proporção).
+      const extrato = mesPedido ? meus.find((r) => r.periodo === mesPedido && r.receita > 0) : null;
+      if (oficial) { rbt12 = oficial.rbt12; projetada = false; fonte = oficial.fonte; pgdasMes = oficial.periodo; simples = trib.faixaSimples(rbt12); }
+      else if (periodo) {
+        fonte = 'estimado'; pgdasMes = null;
         let rec = 0, desde = null;
         for (const id of e.store_ids) { const x = rbtAntes.get(id); if (!x) continue; rec += x.receita; if (!desde || x.desde < desde) desde = x.desde; }
         const dias = desde ? Math.max(1, Math.round((Date.parse(periodo.de + 'T03:00:00Z') - new Date(desde).getTime()) / 86400000)) : 0;
@@ -296,7 +362,8 @@ router.get('/simulador-cbs', async (req, res) => {
       if (simples.acima_teto || !rbt12) continue;
       const razao = t.receita_com_custo > 0 ? t.custo / t.receita_com_custo : razaoGrupo;
       const custo12 = t.custo + (t.receita - t.receita_com_custo) * (razao || 0);
-      const fator = periodo ? 1 : rbt12 / t.receita;   // sem período: anualiza quando o histórico é menor que 12 meses
+      const receita = extrato ? extrato.receita : periodo ? t.receita : rbt12;
+      const fator = receita / t.receita;   // leva os custos dos pedidos à mesma base da receita (anualizada ou declarada)
       let forn = null;
       if (e.empresa_id != null) {
         const fe = await cached(`tributario:fornecedores:${e.empresa}`, 600, () => montarFornecedores(e.empresa)).catch(() => null);
@@ -304,13 +371,14 @@ router.get('/simulador-cbs', async (req, res) => {
       }
       const fonteForn = forn ? 'empresa' : grupoNormal ? 'grupo' : 'nenhuma';
       const pctNormal = (forn || grupoNormal || { pct: 0 }).pct;
-      const receita = periodo ? t.receita : rbt12;
-      const das = receita * simples.efetiva / 100;
+      const das = extrato ? extrato.das : receita * simples.efetiva / 100;
+      const partilha = extrato && extrato.pis_cofins != null && extrato.das > 0 ? (extrato.pis_cofins / extrato.das) * 100 : null;
       const credSimples = Math.round(simples.efetiva * trib.partilhaPisCofinsDas(simples.faixa)) / 100;
-      const sim = trib.simularCbs({ receita, das, faixa: simples.faixa, custo: custo12 * fator,
+      const sim = trib.simularCbs({ receita, das, faixa: simples.faixa, partilha_pct: partilha, custo: custo12 * fator,
         despesas_credito: comDespesas ? (t.tarifa + t.frete) * fator : 0, aliquota_cbs: aliquota,
         pct_fornecedor_normal: pctNormal, credito_simples_pct: credSimples });
-      empresas.push({ empresa: e.empresa, cnpj: e.cnpj, faixa: simples.faixa, efetiva: simples.efetiva, receita, rbt12: r2(rbt12), projetada,
+      empresas.push({ empresa: e.empresa, cnpj: e.cnpj, faixa: simples.faixa, efetiva: extrato ? Math.round((das / receita) * 10000) / 100 : simples.efetiva,
+        receita: r2(receita), rbt12: r2(rbt12), projetada, fonte_rbt12: fonte, pgdas_periodo: pgdasMes, das_oficial: !!extrato, receita_pedidos: r2(t.receita),
         custo: r2(custo12 * fator), cobertura_custo_pct: Math.round(t.receita_com_custo / t.receita * 1000) / 10,
         custo_estimado: t.receita_com_custo < t.receita, despesas_credito: r2(comDespesas ? (t.tarifa + t.frete) * fator : 0),
         tarifa: r2(t.tarifa * fator), frete: r2(t.frete * fator),

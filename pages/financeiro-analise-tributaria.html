@@ -75,6 +75,22 @@
     .nc-ig { font-size:11px; color:var(--text-muted); display:flex; align-items:center; gap:4px; justify-content:flex-end; margin-top:3px; cursor:pointer; }
     .nc-msg { font-size:11px; margin-top:3px; text-align:right; } .nc-msg.erro { color:#f87171; } .nc-msg.ok { color:#3fb950; }
     @media (prefers-reduced-motion: reduce) { .nc-t tbody tr, .nc-in, .nc-prog .bar i { transition:none; } .nc-st.gira i { animation:none; } }
+    @media (max-width:700px) { .main-content { min-width:0; } .at-card { overflow-x:auto; } }
+    .pg-vazio { border:1px dashed var(--border); border-radius:12px; padding:14px; font-size:13px; color:var(--text-muted); line-height:1.5; transition:border-color .15s ease-out, background .15s ease-out; }
+    .pg-vazio.sobre { border-color:#58a6ff; background:rgba(88,166,255,.08); }
+    .at-card-h .at-btn { min-height:36px; } .pg-acao { min-height:36px; min-width:36px; }
+    .pg-f { background:var(--bg-card2); border:1px solid var(--border); border-radius:12px; padding:12px 14px; margin-top:10px; }
+    .pg-f h4 { margin:0 0 2px; font-size:14px; font-weight:800; } .pg-f .sb { font-size:11.5px; color:var(--text-muted); }
+    .pg-campos { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; margin-top:10px; }
+    .pg-campos label { font-size:11.5px; font-weight:700; color:var(--text-muted); display:flex; flex-direction:column; gap:4px; }
+    .pg-campos input, .pg-campos select { background:var(--bg-card); color:var(--text-main); border:1px solid var(--border); border-radius:10px; padding:8px 10px; font:inherit; font-size:13.5px; font-weight:600; min-height:40px; width:100%; box-sizing:border-box; color-scheme:dark; transition:border-color .15s ease-out; font-variant-numeric:tabular-nums; }
+    .pg-campos input:focus, .pg-campos select:focus { outline:none; border-color:#58a6ff; box-shadow:0 0 0 3px rgba(88,166,255,.18); }
+    .pg-campos .erro { border-color:#f87171; }
+    .pg-pe { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:12px; } .pg-pe .at-btn { min-height:40px; } .pg-pe .ok { border-color:#3fb950; color:#3fb950; }
+    .pg-pe .at-btn:disabled { opacity:.5; cursor:not-allowed; }
+    .pg-msg { font-size:12.5px; line-height:1.45; } .pg-msg.erro { color:#f87171; } .pg-msg.bom { color:#3fb950; }
+    .pg-av { font-size:12.5px; color:#fbbf24; margin-top:8px; line-height:1.45; }
+    .at-tag.of { color:#3fb950; border-color:rgba(63,185,80,.45); } .at-tag.es { color:#fbbf24; border-color:rgba(245,158,11,.45); }
     .sc-ctrl { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:12px; font-size:13px; }
     .sc-ctrl label { display:flex; align-items:center; gap:6px; min-height:36px; }
     .sc-ctrl input[type=month], .sc-ctrl input[type=date] { background:var(--bg-card2); color:var(--text-main); border:1px solid var(--border); border-radius:10px; padding:6px 8px; font:inherit; min-height:36px; color-scheme:dark; }
@@ -95,7 +111,7 @@
     .sc-det summary { cursor:pointer; font-weight:700; min-height:32px; display:flex; align-items:center; }
     .sc-det table { width:100%; border-collapse:collapse; } .sc-det td { padding:3px 0; border-bottom:1px dashed var(--border); } .sc-det td.nota { text-align:left; padding-top:6px; line-height:1.45; } .sc-det td:last-child:not(.nota) { text-align:right; font-variant-numeric:tabular-nums; color:var(--text-main); }
     .sc-load { opacity:.55; transition:opacity .18s ease-out; }
-    @media (prefers-reduced-motion: reduce) { .sc-e, .sc-ctrl input, .sc-load { transition:none; } .sc-e:hover { transform:none; } }
+    @media (prefers-reduced-motion: reduce) { .pg-vazio, .pg-campos input, .pg-campos select, .sc-e, .sc-ctrl input, .sc-load { transition:none; } .sc-e:hover { transform:none; } }
   </style>
 </head>
 <body>
@@ -109,8 +125,21 @@
 
       <!-- 1. Simples por empresa -->
       <div class="at-card">
-        <div class="at-card-h"><h3>📊 Simples Nacional — onde cada empresa está</h3><span class="desc">receita dos últimos 12 meses pelos pedidos (Anexo I — comércio)</span></div>
+        <div class="at-card-h"><h3>📊 Simples Nacional — onde cada empresa está</h3><span class="desc">pelo PGDAS-D quando houver; senão, estimado pelos pedidos (Anexo I — comércio)</span></div>
         <div id="atEmp"><div class="at-vazio">Carregando…</div></div>
+      </div>
+
+      <!-- PGDAS-D oficial — v166 -->
+      <div class="at-card" id="pgCard">
+        <div class="at-card-h"><h3>📄 PGDAS-D (oficial)</h3><span class="desc">o extrato do Simples de cada empresa, mês a mês</span>
+          <div class="dir"><select class="at-sel" id="pgEmp" aria-label="Empresa"><option value="">Todas as empresas</option></select>
+            <button class="at-btn on" id="pgEnviar"><i class="fas fa-file-pdf"></i> Enviar PDF</button><button class="at-btn" id="pgManual">Digitar à mão</button>
+            <input type="file" id="pgArq" accept="application/pdf,.pdf" multiple hidden></div></div>
+        <div class="pg-msg" id="pgMsg" role="status"></div>
+        <div id="pgForms"></div>
+        <div id="pgLista"><div class="at-vazio">Carregando…</div></div>
+        <div class="at-ex">Envie o <b>Extrato do Simples Nacional</b> (Portal do Simples → PGDAS-D). O PDF é lido aqui no navegador e <b>não é guardado</b>: ficam só os números, depois que você confere e salva.
+          A empresa é reconhecida pelo CNPJ. Um extrato também traz a receita dos meses anteriores, então o sistema consegue o RBT12 oficial de outros meses a partir dele.</div>
       </div>
 
       <!-- 2. Vendas por estado -->
@@ -161,6 +190,7 @@
           <b>B — CBS por fora:</b> o DAS perde a parte do PIS/COFINS (15,5% do DAS; 34,4% na 6ª faixa), a CBS é paga cheia sobre a venda e abate o crédito das compras
           (cheio de fornecedor do regime normal; do fornecedor do Simples só o que ele recolheu — estimado) e da tarifa/frete do marketplace.
           <b>Período:</b> com um mês ou intervalo, a faixa usa a receita dos 12 meses <b>antes</b> do início (como no DAS de cada mês) e os valores são só do período.
+          <b>Com PGDAS:</b> num mês fechado que tenha extrato, a receita, o DAS e o PIS/COFINS são os <b>declarados</b>; os custos vêm dos pedidos, na mesma proporção.
           <b>Margem de virada:</b> margem bruta abaixo da qual B passa a compensar. Alíquota de 8,8% é a <b>referência</b> — a definitiva sai por resolução do Senado.
           Não aplica redução por NCM (cesta básica, 60%) nem o IBS (2029 em diante). Custo sem cadastro é estimado pela média; tarifa da Shopee não está no banco (crédito fica menor que o real).</div>
       </div>
@@ -172,6 +202,7 @@
         <div id="ncProg" class="nc-prog"><div class="bar"><i style="width:0"></i></div><span class="txt">Carregando…</span></div>
         <div class="nc-filtros">
           <input type="search" id="ncBusca" placeholder="Buscar título, MLB ou NCM…" aria-label="Buscar anúncio">
+          <select class="at-sel" id="ncEmp" aria-label="Empresa"><option value="">Todas as empresas</option></select>
           <select class="at-sel" id="ncLoja" aria-label="Loja"><option value="">Todas as lojas</option></select>
           <label class="nc-chk"><input type="checkbox" id="ncSoSem" checked> só os sem NCM</label>
         </div>
@@ -196,6 +227,8 @@
 </div>
 
 <script src="../js/db.js"></script>
+<script src="../js/ux.js"></script>
+<script src="../js/pgdas.js"></script>
 <script src="../js/layout-financeiro.js"></script>
 <script src="../js/sidebar.js"></script>
 <script>
@@ -205,9 +238,14 @@ const PCT = n => (Number(n)||0).toLocaleString('pt-BR',{minimumFractionDigits:1,
 const esc = s => String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmtCnpj = c => { const d=String(c||'').replace(/\D/g,''); return d.length===14 ? d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/,'$1.$2.$3/$4-$5') : (c||''); };
 let RESUMO = null, DIAS = 365;
+const mesBR = m => m ? m.split('-').reverse().join('/') : '';
+// De onde veio o RBT12: extrato do mês, soma dos meses do extrato, último extrato ou estimativa.
+const seloRbt = e => ({ pgdas:`<span class="at-tag of">✓ oficial — PGDAS ${mesBR(e.pgdas_periodo)}</span>`,
+  pgdas_soma:`<span class="at-tag of" title="Soma dos 12 meses anteriores impressos no extrato de ${mesBR(e.pgdas_periodo)}">✓ oficial — pelos meses do PGDAS ${mesBR(e.pgdas_periodo)}</span>`,
+  pgdas_ultimo:`<span class="at-tag es" title="Envie o extrato mais novo para atualizar">oficial, mas do PGDAS ${mesBR(e.pgdas_periodo)}</span>` })[e.fonte_rbt12] || '<span class="at-tag es">estimado pelos pedidos</span>';
 
 function preencherEmpresas(lista){
-  for (const id of ['atEstEmp','atFornEmp']) {
+  for (const id of ['atEstEmp','atFornEmp','ncEmp','pgEmp']) {
     const sel = document.getElementById(id), atual = sel.value;
     sel.innerHTML = '<option value="">Todas as empresas</option>' + lista.map(e=>`<option${e===atual?' selected':''}>${esc(e)}</option>`).join('');
   }
@@ -226,8 +264,9 @@ async function carregarResumo(){
       : `Faltam <b>${BRL0(s.falta_proxima)}</b> para a ${f+1}ª faixa.`;
     return `<div class="at-e"><div class="nm">${esc(e.empresa)}</div><div class="cnpj">${e.cnpj?`CNPJ ${fmtCnpj(e.cnpj)}`:'CNPJ não cadastrado'}${e.razao_social?` · ${esc(e.razao_social)}`:''}</div>
       <div class="lj">Lojas: ${e.lojas.length?esc(e.lojas.join(', ')):'nenhuma ligada'}</div>
-      <div class="rb">${BRL0(e.rbt12)}<small>${e.projetada?`projeção de 12 meses (${e.dias_historico} dias de histórico: ${BRL0(e.receita_12m)})`:'últimos 12 meses'}</small></div>
-      <div class="fx">${s.acima_teto?'<span class="at-tag f6">fora do Simples</span>':`<span class="at-tag f${f}">${f}ª faixa</span><span class="at-tag">nominal ${PCT(s.nominal)}</span><span class="at-tag">efetiva ≈ ${PCT(s.efetiva)}</span>`}</div>
+      <div class="rb">${BRL0(e.rbt12)}<small>${e.projetada?`projeção de 12 meses (${e.dias_historico} dias de histórico: ${BRL0(e.receita_12m)})`:e.fonte_rbt12&&e.fonte_rbt12!=='estimado'?'RBT12':'últimos 12 meses'}</small></div>
+      ${e.fonte_rbt12&&e.fonte_rbt12!=='estimado'?`<div class="lj">Pelos pedidos daria ${BRL0(e.rbt12_estimado)}</div>`:''}
+      <div class="fx">${seloRbt(e)}${s.acima_teto?'<span class="at-tag f6">fora do Simples</span>':`<span class="at-tag f${f}">${f}ª faixa</span><span class="at-tag">nominal ${PCT(s.nominal)}</span><span class="at-tag">efetiva ≈ ${PCT(s.efetiva)}</span>`}</div>
       <div class="at-trilho" title="até o teto de R$ 4,8 mi"><i style="width:${pctTeto}%"></i></div>
       <div class="ob">${obs} ${e.pedidos_12m} pedido(s).</div></div>`;
   }).join('');
@@ -305,6 +344,7 @@ const ncFmt = d => /^\d{8}$/.test(d||'') ? `${d.slice(0,4)}.${d.slice(4,6)}.${d.
 function ncSetDias(d){ NC_DIAS = d; document.querySelectorAll('#ncDias .at-btn').forEach(b=>b.classList.toggle('on', +b.dataset.d===d)); carregarNcm(); }
 document.getElementById('ncBusca').addEventListener('input', () => { clearTimeout(ncTimer); ncTimer = setTimeout(carregarNcm, 300); });
 document.getElementById('ncLoja').addEventListener('change', carregarNcm);
+document.getElementById('ncEmp').addEventListener('change', () => { document.getElementById('ncLoja').value = ''; carregarNcm(); });
 document.getElementById('ncSoSem').addEventListener('change', carregarNcm);
 function ncProgresso(t){
   document.querySelector('#ncProg .bar i').style.width = t.pct_fat + '%';
@@ -312,7 +352,7 @@ function ncProgresso(t){
 }
 async function carregarNcm(){
   const el = document.getElementById('ncLista'), meu = ++ncReq;
-  const params = { dias: NC_DIAS, busca: document.getElementById('ncBusca').value, loja: document.getElementById('ncLoja').value, so_sem: document.getElementById('ncSoSem').checked ? '1' : '' };
+  const params = { dias: NC_DIAS, empresa: document.getElementById('ncEmp').value, busca: document.getElementById('ncBusca').value, loja: document.getElementById('ncLoja').value, so_sem: document.getElementById('ncSoSem').checked ? '1' : '' };
   const r = await DB.tributarioNcm(params);
   if (meu !== ncReq) return;
   if (!r || r.error) { el.innerHTML = `<div class="at-grupo alerta">⚠️ Não consegui listar os anúncios (${esc((r&&r.error)||DB.lastError||'sem resposta')}). <button class="at-btn" onclick="carregarNcm()">Tentar de novo</button></div>`; return; }
@@ -354,7 +394,7 @@ async function salvarNcm(inp){
   ncAtualizarProgresso(); // só a barra — recarregar a lista tiraria o foco de quem está digitando
 }
 async function ncAtualizarProgresso(){
-  const r = await DB.tributarioNcm({ dias: NC_DIAS, busca: '#', so_sem: '' });
+  const r = await DB.tributarioNcm({ dias: NC_DIAS, empresa: document.getElementById('ncEmp').value, busca: '#', so_sem: '' });
   if (r && r.totais) ncProgresso(r.totais);
 }
 document.getElementById('ncLista').addEventListener('keydown', e => {
@@ -420,6 +460,8 @@ async function carregarSimulador(){
       : `B compensa com margem bruta abaixo de <b>${PCT(e.margem_virada)}</b> — a sua está em <b>${PCT(e.margem_atual)}</b>`;
     return `<div class="sc-e"><div class="nm">${esc(e.empresa)}</div>
       <div class="sb">${e.cnpj?`CNPJ ${fmtCnpj(e.cnpj)} · `:''}${e.faixa}ª faixa · efetiva ≈ ${PCT(e.efetiva)} · faturamento ${BRL0(e.receita)} ${per}${r.periodo?` · RBT12 ${BRL0(e.rbt12)}${e.projetada?' (projeção)':''}`:e.projetada?' (projeção)':''}</div>
+      <div class="fx" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${seloRbt(e)}${e.das_oficial?'<span class="at-tag of">✓ DAS do extrato</span>':''}</div>
+      ${e.das_oficial&&Math.abs(e.receita-e.receita_pedidos)>1?`<div class="sb" style="margin-top:4px">Receita declarada ${BRL0(e.receita)} · pedidos do sistema ${BRL0(e.receita_pedidos)}. A conta usa a declarada.</div>`:''}
       <div class="sc-vs"><div class="sc-op${winA?' win':''}"><div class="t">A — tudo no DAS</div><div class="v">${BRL0(e.a.das)}</div>${winA?'<div class="w">✓ mais barato</div>':''}</div>
         <div class="sc-op${winA?'':' win'}"><div class="t">B — CBS por fora</div><div class="v">${BRL0(e.b.total)}</div>${winA?'':'<div class="w">✓ mais barato</div>'}</div></div>
       <div class="sc-res">${winA?'Ficar no DAS':'CBS por fora'} economiza <b>${BRL0(dif)} ${per}</b>. ${virada}.</div>
@@ -438,7 +480,99 @@ document.getElementById('scAliq').addEventListener('input', () => { clearTimeout
 document.getElementById('scAliq').addEventListener('keydown', e => { if (e.key === 'Enter') { clearTimeout(SC_T); carregarSimulador(); } });
 document.getElementById('scDesp').addEventListener('change', carregarSimulador);
 
-(async () => { await carregarResumo(); carregarEstados(); carregarFornecedores(); carregarSimulador(); carregarNcm(); })();
+// ── PGDAS-D oficial (v166) — leitura do PDF em js/pgdas.js ──
+let PG = { empresas: [], registros: [] }, pgSeq = 0; const PG_DADOS = new Map();
+const pgEl = id => document.getElementById(id);
+const pgVal = n => n == null ? '' : Number(n).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+function pgAviso(txt, cls){ const m = pgEl('pgMsg'); m.className = 'pg-msg ' + (cls||''); m.textContent = txt || ''; }
+async function carregarPgdas(){
+  const r = await DB.tributarioPgdas(), el = pgEl('pgLista');
+  if (!r || r.error) { el.innerHTML = `<div class="at-grupo alerta">⚠️ ${esc((r&&r.error)||'sem resposta')} <button class="at-btn" onclick="carregarPgdas()">Tentar de novo</button></div>`; return; }
+  PG = r; pgListar();
+}
+function pgListar(){
+  const emp = pgEl('pgEmp').value, el = pgEl('pgLista'), l = PG.registros.filter(x => !emp || x.empresa === emp);
+  if (!l.length) { el.innerHTML = `<div class="pg-vazio" style="margin-top:10px">Nenhum PGDAS${emp?` de ${esc(emp)}`:''} ainda — as contas estão estimadas pelos pedidos. Clique em <b>Enviar PDF</b> ou arraste o extrato para cá.</div>`; return; }
+  el.innerHTML = `<div style="overflow:auto;margin-top:10px"><table class="at-t"><thead><tr><th>Empresa</th><th>Mês</th><th>Receita do mês</th><th>RBT12</th><th>DAS</th><th>Efetiva</th><th></th></tr></thead><tbody>
+    ${l.map(x=>`<tr><td class="l"><b>${esc(x.empresa||'CNPJ '+x.cnpj_base)}</b><br><span style="color:var(--text-muted);font-size:11px">${x.origem==='pdf'?'lido do PDF':'digitado'}${x.enviado_por?` · ${esc(x.enviado_por)}`:''}</span></td>
+      <td>${mesBR(x.periodo)}</td><td>${BRL(x.receita)}</td><td>${BRL(x.rbt12)}</td><td><b>${BRL(x.das)}</b></td><td>${x.efetiva==null?'—':x.efetiva.toLocaleString('pt-BR',{minimumFractionDigits:2})+'%'}</td>
+      <td><button class="at-btn pg-acao" data-ap="${esc(x.cnpj_base)}|${esc(x.periodo)}" aria-label="Apagar PGDAS de ${mesBR(x.periodo)}" title="Apagar"><i class="fas fa-trash"></i></button></td></tr>`).join('')}</tbody></table></div>`;
+}
+// Tela de conferência: nada é gravado sem o clique em Salvar. d = null → digitar à mão.
+function pgForm(d, arquivo){
+  const id = 'pg' + (++pgSeq), pdf = !!d; d = d || {}; PG_DADOS.set(id, d);
+  const emp = PG.empresas.find(e => e.cnpj_base && e.cnpj_base === d.cnpj_base);
+  const div = document.createElement('div'); div.className = 'pg-f ss-pop'; div.id = id;
+  const sem = pdf && !emp;
+  div.innerHTML = `<h4>${pdf ? esc(emp ? emp.nome : d.nome || 'Empresa não cadastrada') : 'Digitar um PGDAS'}</h4>
+    <div class="sb">${pdf ? `${esc(d.nome)} · CNPJ ${esc(d.cnpj_base.replace(/^(\d{2})(\d{3})(\d{3})$/,'$1.$2.$3'))} · ${esc(arquivo)}` : 'Copie os valores do extrato do Simples.'}</div>
+    ${sem ? `<div class="pg-av">⚠️ Este CNPJ não é de nenhuma empresa cadastrada no Financeiro. Cadastre o CNPJ na empresa e envie o PDF de novo — nada foi salvo.</div>` : ''}
+    ${(d.avisos||[]).map(a=>`<div class="pg-av">⚠️ ${esc(a)}</div>`).join('')}
+    ${sem ? '' : `<div class="pg-campos">
+      ${pdf ? '' : `<label>Empresa<select data-c="cnpj_base"><option value="">Escolha…</option>${PG.empresas.map(e=>`<option value="${esc(e.cnpj_base||'')}"${e.cnpj_base?(e.nome===pgEl('pgEmp').value?' selected':''):' disabled'}>${esc(e.nome)}${e.cnpj_base?'':' (sem CNPJ cadastrado)'}</option>`).join('')}</select></label>`}
+      <label>Mês de apuração<input type="month" data-c="periodo" value="${esc(d.periodo||'')}"${pdf?' readonly':''}></label>
+      <label>Receita do mês (RPA)<input inputmode="decimal" data-c="receita" value="${pgVal(d.receita)}" placeholder="0,00"></label>
+      <label>RBT12<input inputmode="decimal" data-c="rbt12" value="${pgVal(d.rbt12)}" placeholder="0,00"></label>
+      <label>Valor do DAS<input inputmode="decimal" data-c="das" value="${pgVal(d.das)}" placeholder="0,00"></label>
+      <label>PIS + COFINS no DAS<input inputmode="decimal" data-c="pis_cofins" value="${pgVal(d.pis_cofins)}" placeholder="opcional"></label></div>`}
+    <div class="pg-pe">${sem ? '' : '<button class="at-btn ok ss-press" data-a="salvar">Salvar</button>'}<button class="at-btn" data-a="fechar">${sem?'Fechar':'Descartar'}</button><span class="pg-msg" role="alert"></span></div>`;
+  pgEl('pgForms').appendChild(div);
+  if (!sem) { pgResumoForm(div); if (!pdf) div.querySelector('select').focus(); }
+}
+function pgLer(div){
+  const v = c => { const x = div.querySelector(`[data-c="${c}"]`); return x ? x.value.trim() : ''; }, base = PG_DADOS.get(div.id) || {};
+  return { cnpj_base: base.cnpj_base || v('cnpj_base'), periodo: v('periodo'), receita: UX.numero(v('receita')), rbt12: UX.numero(v('rbt12')), das: UX.numero(v('das')),
+    pis_cofins: v('pis_cofins') ? UX.numero(v('pis_cofins')) : null, receitas: base.receitas || null, origem: base.cnpj_base ? 'pdf' : 'manual' };
+}
+function pgResumoForm(div){   // retorno na hora: efetiva calculada + aviso de substituição
+  const d = pgLer(div), m = div.querySelector('.pg-pe .pg-msg'), p = [];
+  if (d.das > 0 && d.receita > 0) p.push(`Alíquota efetiva: ${(d.das/d.receita*100).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})}%`);
+  if (PG.registros.some(x => x.cnpj_base === d.cnpj_base && x.periodo === d.periodo)) p.push('este mês já está salvo: salvar vai substituir');
+  m.className = 'pg-msg'; m.textContent = p.join(' · ');
+}
+async function pgSalvar(div, btn){
+  const d = pgLer(div), m = div.querySelector('.pg-pe .pg-msg'); let falta = null;
+  div.querySelectorAll('.pg-campos .erro').forEach(x => x.classList.remove('erro'));
+  for (const [c, bad] of [['cnpj_base',!d.cnpj_base],['periodo',!d.periodo],['receita',d.receita==null],['rbt12',d.rbt12==null],['das',d.das==null],['pis_cofins',d.pis_cofins==null&&div.querySelector('[data-c="pis_cofins"]').value.trim()]])
+    if (bad) { const x = div.querySelector(`[data-c="${c}"]`); if (x) { x.classList.add('erro'); falta = falta || x; } }
+  if (falta) { m.className = 'pg-msg erro'; m.textContent = 'Preencha os campos em vermelho — valores como 1.234,56.'; falta.focus(); return; }
+  const r = await UX.aguardar(btn, DB.tributarioSalvarPgdas(d));
+  if (!r || r.error) { m.className = 'pg-msg erro'; m.textContent = 'Não salvou: ' + ((r&&r.error)||DB.lastError||'sem resposta'); return; }
+  PG_DADOS.delete(div.id); div.remove(); pgAviso(`✓ ${r.empresa} — PGDAS ${mesBR(r.periodo)} salvo. As contas já usam o número oficial.`, 'bom');
+  carregarPgdas(); carregarResumo(); carregarSimulador();
+}
+async function pgArquivos(files){
+  const l = [...files]; if (!l.length) return;
+  const b = pgEl('pgEnviar'); b.disabled = true; let ruins = [];
+  try {
+    for (let i = 0; i < l.length; i++) {
+      pgAviso(`Lendo ${i+1} de ${l.length}…`);
+      const d = await Pgdas.lerArquivo(l[i]).catch(e => ({ erro: e.message }));
+      if (d.erro) ruins.push(`${l[i].name}: ${d.erro}`); else pgForm(d, l[i].name);
+    }
+  } finally { b.disabled = false; pgEl('pgArq').value = ''; }
+  pgAviso(ruins.length ? ruins.join('  ') : 'Confira os valores e clique em Salvar.', ruins.length ? 'erro' : '');
+}
+pgEl('pgEnviar').addEventListener('click', () => pgEl('pgArq').click());
+pgEl('pgArq').addEventListener('change', e => pgArquivos(e.target.files));
+pgEl('pgManual').addEventListener('click', () => { pgAviso(''); pgForm(null); });
+pgEl('pgEmp').addEventListener('change', pgListar);
+pgEl('pgForms').addEventListener('input', e => { e.target.classList.remove('erro'); pgResumoForm(e.target.closest('.pg-f')); });
+pgEl('pgForms').addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (!b) return; const div = b.closest('.pg-f');
+  if (b.dataset.a === 'salvar') pgSalvar(div, b); else { PG_DADOS.delete(div.id); div.remove(); pgAviso(''); } });
+pgEl('pgLista').addEventListener('click', async e => {
+  const b = e.target.closest('[data-ap]'); if (!b) return; const [c, p] = b.dataset.ap.split('|');
+  if (!confirm(`Apagar o PGDAS de ${mesBR(p)}? As contas voltam a ser estimadas se não houver outro.`)) return;
+  const r = await UX.aguardar(b, DB.tributarioApagarPgdas(c, p));
+  if (!r || r.error) { pgAviso('Não apagou: ' + (DB.lastError||'sem resposta'), 'erro'); return; }
+  pgAviso('PGDAS apagado.'); carregarPgdas(); carregarResumo(); carregarSimulador();
+});
+for (const ev of ['dragover','dragleave','drop']) pgEl('pgCard').addEventListener(ev, e => {
+  e.preventDefault(); pgEl('pgLista').querySelector('.pg-vazio')?.classList.toggle('sobre', ev === 'dragover');
+  if (ev === 'drop' && !pgEl('pgEnviar').disabled) pgArquivos(e.dataTransfer.files);
+});
+
+(async () => { await carregarResumo(); carregarPgdas(); carregarEstados(); carregarFornecedores(); carregarSimulador(); carregarNcm(); })();
 </script>
 </body>
 </html>
